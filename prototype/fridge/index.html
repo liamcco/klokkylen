@@ -1,0 +1,273 @@
+<!doctype html>
+<!--
+  PROTOTYPE — throwaway. Answers issue #8: how the illustrated fridge shows stock.
+  Fixed (agreed): 4 category shelves, 3 drinks per shelf on mobile / 5 on desktop,
+  each shelf pages independently (arrows or swipe), sold-out drinks below the fridge,
+  List view with the same products, prices and availability.
+  Open question: how art, name, price and availability sit together on a shelf.
+  Three variants, switch with ?variant=A|B|C, the bottom bar, or ← →.
+  Open the file directly in a browser. No build, no persistence.
+-->
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Klokkylen fridge prototype</title>
+<style>
+  :root {
+    --bg: #f3efe8; --ink: #1d1b18; --muted: #6b655c; --line: #d9d2c5;
+    --fridge: #e9eef0; --fridge-edge: #b8c3c8; --interior: #f8fbfc; --shelf: #c9d6dc;
+    --ok: #1f7a4d; --low: #a65f00; --out: #8a8a8a; --accent: #2a4d69;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); padding-bottom: 96px; }
+  header { padding: 16px; max-width: 980px; margin: 0 auto; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; }
+  header h1 { font-size: 20px; margin: 0; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; background: #fff; }
+  .seg button { border: 0; background: none; padding: 6px 14px; font: inherit; cursor: pointer; color: var(--muted); }
+  .seg button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+  main { max-width: 980px; margin: 0 auto; padding: 0 16px; }
+
+  /* ---------- Fridge shell ---------- */
+  .fridge { background: var(--fridge); border: 3px solid var(--fridge-edge); border-radius: 22px; padding: 14px; box-shadow: 0 8px 24px rgba(0,0,0,.08); }
+  .fridge-top { display: flex; justify-content: space-between; align-items: center; padding: 0 4px 10px; color: var(--muted); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; }
+  .light { width: 40px; height: 6px; border-radius: 3px; background: #fff6c8; box-shadow: 0 0 12px #ffe98a; }
+  .interior { background: var(--interior); border-radius: 12px; padding: 4px 8px; box-shadow: inset 0 2px 10px rgba(0,0,0,.06); }
+  .shelf { padding: 10px 0 0; }
+  .shelf + .shelf { margin-top: 6px; }
+  .shelf-head { display: flex; justify-content: space-between; align-items: center; padding: 0 4px 6px; }
+  .shelf-name { font-weight: 600; font-size: 13px; }
+  .pager { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+  .pager button { width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--line); background: #fff; cursor: pointer; font-size: 16px; line-height: 1; }
+  .pager button:disabled { opacity: .3; cursor: default; }
+  .track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
+  .track::-webkit-scrollbar { display: none; }
+  .slot { flex: 0 0 calc(100% / var(--per)); scroll-snap-align: start; padding: 0 4px; min-width: 0; }
+  .plank { height: 10px; background: linear-gradient(var(--shelf), #b3c2c9); border-radius: 3px; margin-top: 2px; }
+  .empty { padding: 28px 8px; text-align: center; color: var(--muted); font-size: 13px; }
+  .art { display: block; margin: 0 auto; height: 92px; width: auto; }
+  @media (min-width: 640px) { .art { height: 110px; } }
+
+  .label { font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .label.in { color: var(--ok); } .label.low { color: var(--low); } .label.out { color: var(--out); }
+  .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 4px; vertical-align: 1px; background: currentColor; }
+  .name { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .price { font-variant-numeric: tabular-nums; font-weight: 700; }
+
+  /* Variant A — shelf-edge price tags */
+  .vA .slot-inner { display: flex; flex-direction: column; align-items: center; }
+  .vA .tags { display: flex; }
+  .vA .tag { flex: 0 0 calc(100% / var(--per)); padding: 0 4px; }
+  .vA .tag-inner { background: #fff; border: 1px solid var(--line); border-top: 3px solid var(--accent); border-radius: 0 0 6px 6px; padding: 4px 6px 5px; text-align: center; }
+  .vA .tag .name { font-size: 12px; }
+  .vA .tag .row { display: flex; flex-direction: column; align-items: center; }
+  .vA .tag-inner { overflow: hidden; }
+
+  /* Variant B — labelled cards standing on the shelf */
+  .vB .card { background: #fff; border-radius: 10px; border: 1px solid var(--line); padding: 6px 6px 8px; position: relative; }
+  .vB .badge { position: absolute; top: 6px; left: 6px; font-size: 10px; padding: 2px 6px; border-radius: 999px; color: #fff; font-weight: 700; }
+  .vB .badge.in { background: var(--ok); } .vB .badge.low { background: var(--low); }
+  .vB .card .art { height: 78px; margin-top: 12px; }
+  @media (min-width: 640px) { .vB .card .art { height: 96px; } }
+  .vB .card .price { font-size: 16px; }
+
+  /* Variant C — stock shown as cans on the shelf, plain text beneath */
+  .vC .stack { display: flex; justify-content: center; align-items: flex-end; height: 104px; }
+  .vC .stack svg { height: 92px; width: auto; }
+  .vC .stack svg + svg { margin-left: -26px; }
+  .vC .stack svg.ghost { opacity: .35; }
+  @media (min-width: 640px) { .vC .stack { height: 122px; } .vC .stack svg { height: 110px; } }
+  .vC .meta { text-align: center; padding-top: 4px; }
+  .vC .meta .line2 { display: flex; flex-direction: column; align-items: center; font-size: 13px; }
+
+  /* Sold out */
+  .soldout { margin-top: 20px; }
+  .soldout h2, .list h2 { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 8px; }
+  .soldout ul { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+  .soldout li { background: #fff; border: 1px dashed var(--line); border-radius: 8px; padding: 6px 10px; display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: 13px; }
+  .soldout li svg { height: 32px; width: auto; filter: grayscale(1); opacity: .5; }
+
+  /* List view */
+  .list section { margin-bottom: 18px; }
+  .list table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 10px; overflow: hidden; }
+  .list td { padding: 8px 10px; border-top: 1px solid #eee; vertical-align: middle; }
+  .list tr:first-child td { border-top: 0; }
+  .list td.thumb { width: 40px; } .list td.thumb svg { height: 32px; width: auto; display: block; }
+  .list td.p { text-align: right; white-space: nowrap; } .list td.l { text-align: right; width: 1%; white-space: nowrap; }
+  .list tr.out { color: var(--muted); } .list tr.out svg { filter: grayscale(1); opacity: .5; }
+
+  /* Prototype chrome — deliberately not part of the design */
+  .proto-state { max-width: 980px; margin: 16px auto 0; padding: 0 16px; font: 11px/1.5 ui-monospace, Menlo, monospace; color: var(--muted); }
+  .switcher { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; align-items: center; gap: 4px; background: #111; color: #fff; padding: 6px; border-radius: 999px; box-shadow: 0 6px 20px rgba(0,0,0,.35); font: 13px ui-monospace, Menlo, monospace; z-index: 10; max-width: calc(100vw - 32px); }
+  .switcher button { background: #333; color: #fff; border: 0; width: 32px; height: 32px; border-radius: 50%; cursor: pointer; font-size: 15px; flex: none; }
+  .switcher span { padding: 0 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Klokkylen</h1>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <div class="seg" id="viewSeg"><button data-view="fridge">Fridge</button><button data-view="list">List</button></div>
+    <div class="seg" id="dataSeg" title="Prototype only: sample catalogue size"><button data-data="busy">Busy day</button><button data-data="quiet">Quiet day</button></div>
+  </div>
+</header>
+<main id="app"></main>
+<div class="proto-state" id="state"></div>
+<div class="switcher" role="toolbar" aria-label="Prototype variant switcher">
+  <button id="prev" aria-label="Previous variant">←</button>
+  <span id="vlabel"></span>
+  <button id="next" aria-label="Next variant">→</button>
+</div>
+
+<script>
+const SHELVES = ['Beer', 'Cider & seltzer', 'Alcohol-free', 'Other'];
+// [name, shelf, price kr, units, container, colour or null (= no uploaded art → generic)]
+const BUSY = [
+  ['Ljus lager', 0, 18, 46, 'can', '#d9a521'], ['Mellanöl', 0, 15, 12, 'can', '#3b6fb6'],
+  ['Pilsner 5,2', 0, 20, 3, 'can', '#2f8f5b'], ['Session IPA', 0, 25, 9, 'can', '#e0662f'],
+  ['West Coast IPA', 0, 28, 2, 'can', null], ['Stout', 0, 26, 7, 'bottle', '#3a2a22'],
+  ['Veteöl', 0, 24, 5, 'bottle', '#f1c24b'], ['Mörk lager', 0, 20, 1, 'can', '#6b3b20'],
+  ['Hazy pale ale', 0, 27, 14, 'can', '#9fc93c'], ['Juleöl', 0, 22, 18, 'bottle', '#b3232f'],
+  ['Tjeckisk pils', 0, 21, 0, 'bottle', '#c9a227'], ['Sour', 0, 29, 0, 'can', '#e65c9c'],
+  ['Päroncider', 1, 22, 20, 'can', '#9ac43c'], ['Äppelcider torr', 1, 22, 4, 'can', '#c43c3c'],
+  ['Hallon & lime', 1, 22, 2, 'can', '#d63a7a'], ['Hard seltzer citron', 1, 20, 11, 'can', '#f2e25c'],
+  ['Hard seltzer mango', 1, 20, 6, 'can', null], ['Rosé cider', 1, 24, 0, 'bottle', '#f29fb0'],
+  ['Alkoholfri lager', 2, 12, 15, 'can', '#4aa3df'], ['Alkoholfri IPA', 2, 14, 3, 'can', '#ef8a3a'],
+  ['Cola', 2, 10, 24, 'can', '#c8102e'], ['Cola zero', 2, 10, 9, 'can', '#222'],
+  ['Apelsinläsk', 2, 10, 1, 'can', '#ff8c1a'], ['Mineralvatten', 2, 8, 30, 'bottle', null],
+  ['Energidryck', 2, 15, 0, 'can', '#2fd3a0'],
+  ['Glögg (alkoholfri)', 3, 12, 6, 'bottle', '#7a1531'], ['Kombucha', 3, 18, 2, 'bottle', '#b98a3e'],
+];
+const QUIET = BUSY.filter((_, i) => [0, 1, 3, 12, 15, 18, 20, 24].includes(i))
+  .map(p => p[0] === 'Mellanöl' ? [...p.slice(0, 3), 0, ...p.slice(4)] : p);
+
+const VARIANTS = { A: 'Shelf-edge price tags', B: 'Labelled cards', C: 'Stock as cans' };
+const KEYS = Object.keys(VARIANTS);
+const params = new URLSearchParams(location.search);
+const st = {
+  variant: KEYS.includes(params.get('variant')) ? params.get('variant') : 'A',
+  view: params.get('view') === 'list' ? 'list' : 'fridge',
+  data: params.get('data') === 'quiet' ? 'quiet' : 'busy',
+};
+const mq = matchMedia('(min-width: 640px)');
+const per = () => (mq.matches ? 5 : 3);
+const status = u => (u >= 4 ? 'in' : u >= 1 ? 'low' : 'out');
+const LABEL = { in: 'In stock', low: 'Low stock', out: 'Sold out' };
+const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+
+function art(p, cls = 'art') {
+  const [name, , , , kind, colour] = p;
+  const c = colour || '#9aa4aa';
+  const mark = colour ? esc(name.replace(/[^\p{L} ]/gu, '').split(' ').filter(Boolean).map(w => w[0]).join('').slice(0, 3).toUpperCase()) : '';
+  if (kind === 'can') return `<svg class="${cls}" viewBox="0 0 40 72" aria-hidden="true">
+    <rect x="4" y="6" width="32" height="62" rx="5" fill="${c}"/>
+    <rect x="7" y="2" width="26" height="6" rx="2" fill="#c7cdd1"/><rect x="4" y="62" width="32" height="6" rx="3" fill="#b8bfc4"/>
+    ${colour ? `<rect x="4" y="26" width="32" height="20" fill="#fff" opacity=".9"/><text x="20" y="40" font-size="10" font-weight="700" text-anchor="middle" fill="${c}" font-family="system-ui">${mark}</text>`
+             : `<rect x="4" y="28" width="32" height="14" fill="#fff" opacity=".35"/>`}
+    <rect x="8" y="10" width="4" height="48" rx="2" fill="#fff" opacity=".25"/></svg>`;
+  return `<svg class="${cls}" viewBox="0 0 40 92" aria-hidden="true">
+    <rect x="15" y="2" width="10" height="6" rx="1" fill="#b8bfc4"/>
+    <path d="M15 8h10v14c0 6 11 10 11 20v44a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V42c0-10 11-14 11-20z" fill="${c}"/>
+    ${colour ? `<rect x="4" y="52" width="32" height="22" fill="#fff" opacity=".9"/><text x="20" y="67" font-size="10" font-weight="700" text-anchor="middle" fill="${c}" font-family="system-ui">${mark}</text>`
+             : `<rect x="4" y="54" width="32" height="16" fill="#fff" opacity=".35"/>`}
+    <rect x="8" y="44" width="4" height="40" rx="2" fill="#fff" opacity=".25"/></svg>`;
+}
+const lbl = s => `<span class="label ${s}"><span class="dot"></span>${LABEL[s]}</span>`;
+
+function slotHTML(p) {
+  const s = status(p[3]);
+  if (st.variant === 'B') return `<div class="card"><span class="badge ${s}">${LABEL[s]}</span>${art(p)}
+      <div class="name" title="${esc(p[0])}">${esc(p[0])}</div><div class="price">${p[2]} kr</div></div>`;
+  if (st.variant === 'C') {
+    const n = s === 'in' ? 3 : 1;
+    const cans = Array.from({ length: n }, (_, i) => art(p, i < n - 1 ? 'ghost' : '')).join('');
+    return `<div class="stack">${cans}</div><div class="meta"><div class="name" title="${esc(p[0])}">${esc(p[0])}</div>
+      <div class="line2"><span class="price">${p[2]} kr</span>${lbl(s)}</div></div>`;
+  }
+  return `<div class="slot-inner">${art(p)}</div>`;
+}
+
+function shelfHTML(name, idx, items) {
+  const pages = Math.max(1, Math.ceil(items.length / per()));
+  const body = items.length
+    ? `<div class="track" data-shelf="${idx}">${items.map(p => `<div class="slot">${slotHTML(p)}</div>`).join('')}</div>`
+    : `<div class="empty">Nothing available on this shelf right now</div>`;
+  const tags = st.variant === 'A' && items.length
+    ? `<div class="tags" data-tags="${idx}">${items.map(p => `<div class="tag"><div class="tag-inner">
+        <div class="name" title="${esc(p[0])}">${esc(p[0])}</div>
+        <div class="row"><span class="price">${p[2]} kr</span>${lbl(status(p[3]))}</div></div></div>`).join('')}</div>` : '';
+  return `<div class="shelf"><div class="shelf-head"><span class="shelf-name">${name}</span>
+      ${pages > 1 ? `<span class="pager"><button data-dir="-1" data-for="${idx}" aria-label="Previous drinks on ${name}">‹</button>
+        <span data-page="${idx}">1 / ${pages}</span>
+        <button data-dir="1" data-for="${idx}" aria-label="More drinks on ${name}">›</button></span>` : ''}</div>
+      ${body}<div class="plank"></div>${tags}</div>`;
+}
+
+function render() {
+  const all = st.data === 'busy' ? BUSY : QUIET;
+  const avail = all.filter(p => p[3] > 0), sold = all.filter(p => p[3] === 0);
+  const app = document.getElementById('app');
+  if (st.view === 'list') {
+    const rows = ps => ps.map(p => { const s = status(p[3]); return `<tr class="${s}"><td class="thumb">${art(p, '')}</td>
+      <td>${esc(p[0])}</td><td class="p price">${p[2]} kr</td><td class="l">${lbl(s)}</td></tr>`; }).join('');
+    app.innerHTML = `<div class="list">${SHELVES.map((n, i) => {
+        const ps = avail.filter(p => p[1] === i);
+        return `<section><h2>${n}</h2>${ps.length ? `<table>${rows(ps)}</table>` : `<div class="empty">Nothing available right now</div>`}</section>`;
+      }).join('')}${sold.length ? `<section><h2>Sold out</h2><table>${rows(sold)}</table></section>` : ''}</div>`;
+  } else {
+    app.innerHTML = `<div class="fridge v${st.variant}" style="--per:${per()}"><div class="fridge-top"><span>Klok</span><span class="light"></span></div>
+      <div class="interior">${SHELVES.map((n, i) => shelfHTML(n, i, avail.filter(p => p[1] === i))).join('')}</div></div>
+      ${sold.length ? `<div class="soldout"><h2>Sold out</h2><ul>${sold.map(p => `<li>${art(p, '')}<span>${esc(p[0])} · ${p[2]} kr</span></li>`).join('')}</ul></div>` : ''}`;
+    wireShelves();
+  }
+  document.querySelectorAll('#viewSeg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.view === st.view));
+  document.querySelectorAll('#dataSeg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.data === st.data));
+  document.getElementById('vlabel').textContent = `${st.variant} (${VARIANTS[st.variant]})${st.view === 'list' ? ' · list view' : ''}`;
+  document.getElementById('state').textContent =
+    `state: variant=${st.variant} view=${st.view} data=${st.data} perShelf=${per()} ` +
+    `available=${avail.length} soldOut=${sold.length} ` +
+    `shelves=[${SHELVES.map((n, i) => avail.filter(p => p[1] === i).length).join(', ')}]`;
+}
+
+function wireShelves() {
+  document.querySelectorAll('.track').forEach(track => {
+    const i = track.dataset.shelf, tags = document.querySelector(`[data-tags="${i}"]`);
+    const pageEl = document.querySelector(`[data-page="${i}"]`);
+    const btns = document.querySelectorAll(`[data-for="${i}"]`);
+    const update = () => {
+      if (tags) tags.style.transform = `translateX(${-track.scrollLeft}px)`;
+      if (!pageEl) return;
+      const pages = Math.ceil(track.children.length / per());
+      const max = track.scrollWidth - track.clientWidth;
+      const page = track.scrollLeft >= max - 2 ? pages : Math.floor(track.scrollLeft / track.clientWidth + 0.01) + 1;
+      pageEl.textContent = `${page} / ${pages}`;
+      btns[0].disabled = track.scrollLeft <= 2; btns[1].disabled = track.scrollLeft >= max - 2;
+    };
+    if (tags) tags.parentElement.style.overflow = 'hidden';
+    track.addEventListener('scroll', update, { passive: true });
+    btns.forEach(b => b.onclick = () => track.scrollBy({ left: b.dataset.dir * track.clientWidth, behavior: 'smooth' }));
+    update();
+  });
+}
+
+function sync() {
+  const q = new URLSearchParams({ variant: st.variant });
+  if (st.view !== 'fridge') q.set('view', st.view);
+  if (st.data !== 'busy') q.set('data', st.data);
+  history.replaceState(null, '', '?' + q);
+  render();
+}
+const cycle = d => { st.variant = KEYS[(KEYS.indexOf(st.variant) + d + KEYS.length) % KEYS.length]; sync(); };
+document.getElementById('prev').onclick = () => cycle(-1);
+document.getElementById('next').onclick = () => cycle(1);
+document.addEventListener('keydown', e => {
+  if (e.target.closest('input, textarea, [contenteditable]')) return;
+  if (e.key === 'ArrowLeft') cycle(-1); if (e.key === 'ArrowRight') cycle(1);
+});
+document.getElementById('viewSeg').onclick = e => { if (e.target.dataset.view) { st.view = e.target.dataset.view; sync(); } };
+document.getElementById('dataSeg').onclick = e => { if (e.target.dataset.data) { st.data = e.target.dataset.data; sync(); } };
+mq.addEventListener('change', render);
+sync();
+</script>
+</body>
+</html>

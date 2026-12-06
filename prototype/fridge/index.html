@@ -60,6 +60,8 @@
   .vA .tag { flex: 0 0 calc(100% / var(--per)); padding: 0 4px; }
   .vA .tag-inner { background: #fff; border: 1px solid var(--line); border-top: 3px solid var(--accent); border-radius: 0 0 6px 6px; padding: 4px 6px 5px; text-align: center; }
   .vA .tag .name { font-size: 12px; }
+  .slot.out .art { filter: grayscale(1); opacity: .3; }
+  .vA .tag.out .tag-inner { border-top-color: var(--line); color: var(--out); background: #fafafa; }
   .vA .tag .row { display: flex; flex-direction: column; align-items: center; }
   .vA .tag-inner { overflow: hidden; }
 
@@ -190,10 +192,10 @@ function slotHTML(p) {
 function shelfHTML(name, idx, items) {
   const pages = Math.max(1, Math.ceil(items.length / per()));
   const body = items.length
-    ? `<div class="track" data-shelf="${idx}">${items.map(p => `<div class="slot">${slotHTML(p)}</div>`).join('')}</div>`
-    : `<div class="empty">Nothing available on this shelf right now</div>`;
+    ? `<div class="track" data-shelf="${idx}">${items.map(p => `<div class="slot ${status(p[3])}">${slotHTML(p)}</div>`).join('')}</div>`
+    : `<div class="empty">Nothing on this shelf right now</div>`;
   const tags = st.variant === 'A' && items.length
-    ? `<div class="tags" data-tags="${idx}">${items.map(p => `<div class="tag"><div class="tag-inner">
+    ? `<div class="tags" data-tags="${idx}">${items.map(p => `<div class="tag ${status(p[3])}"><div class="tag-inner">
         <div class="name" title="${esc(p[0])}">${esc(p[0])}</div>
         <div class="row"><span class="price">${p[2]} kr</span>${lbl(status(p[3]))}</div></div></div>`).join('')}</div>` : '';
   return `<div class="shelf"><div class="shelf-head"><span class="shelf-name">${name}</span>
@@ -206,18 +208,19 @@ function shelfHTML(name, idx, items) {
 function render() {
   const all = st.data === 'busy' ? BUSY : QUIET;
   const avail = all.filter(p => p[3] > 0), sold = all.filter(p => p[3] === 0);
+  // Sold-out drinks stay on their shelf, after the drinks that can be bought.
+  const onShelf = i => [...avail, ...sold].filter(p => p[1] === i);
   const app = document.getElementById('app');
   if (st.view === 'list') {
     const rows = ps => ps.map(p => { const s = status(p[3]); return `<tr class="${s}"><td class="thumb">${art(p, '')}</td>
       <td>${esc(p[0])}</td><td class="p price">${p[2]} kr</td><td class="l">${lbl(s)}</td></tr>`; }).join('');
     app.innerHTML = `<div class="list">${SHELVES.map((n, i) => {
-        const ps = avail.filter(p => p[1] === i);
-        return `<section><h2>${n}</h2>${ps.length ? `<table>${rows(ps)}</table>` : `<div class="empty">Nothing available right now</div>`}</section>`;
-      }).join('')}${sold.length ? `<section><h2>Sold out</h2><table>${rows(sold)}</table></section>` : ''}</div>`;
+        const ps = onShelf(i);
+        return `<section><h2>${n}</h2>${ps.length ? `<table>${rows(ps)}</table>` : `<div class="empty">Nothing right now</div>`}</section>`;
+      }).join('')}</div>`;
   } else {
     app.innerHTML = `<div class="fridge v${st.variant}" style="--per:${per()}"><div class="fridge-top"><span>Klok</span><span class="light"></span></div>
-      <div class="interior">${SHELVES.map((n, i) => shelfHTML(n, i, avail.filter(p => p[1] === i))).join('')}</div></div>
-      ${sold.length ? `<div class="soldout"><h2>Sold out</h2><ul>${sold.map(p => `<li>${art(p, '')}<span>${esc(p[0])} · ${p[2]} kr</span></li>`).join('')}</ul></div>` : ''}`;
+      <div class="interior">${SHELVES.map((n, i) => shelfHTML(n, i, onShelf(i))).join('')}</div></div>`;
     wireShelves();
   }
   document.querySelectorAll('#viewSeg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.view === st.view));
@@ -226,7 +229,7 @@ function render() {
   document.getElementById('state').textContent =
     `state: variant=${st.variant} view=${st.view} data=${st.data} perShelf=${per()} ` +
     `available=${avail.length} soldOut=${sold.length} ` +
-    `shelves=[${SHELVES.map((n, i) => avail.filter(p => p[1] === i).length).join(', ')}]`;
+    `shelves=[${SHELVES.map((n, i) => onShelf(i).length).join(', ')}]`;
 }
 
 function wireShelves() {

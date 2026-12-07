@@ -4,6 +4,7 @@ import type { LiquorProduct } from "../../../../shared/liquor";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
 import { liquorProductsQuery } from "../liquor/api";
+import { formatBottleCount } from "../liquor/format";
 import { ProductArt } from "./drink-art";
 import { FridgeShelf } from "./fridge-shelf";
 
@@ -71,7 +72,7 @@ function BottleLabel({ product }: { product: LiquorProduct }) {
   return (
     <>
       <p className="break-words font-semibold">{product.name}</p>
-      <p className="text-xs text-muted-foreground tabular-nums">{product.opened} öppnade, {product.unopened} oöppnade</p>
+      <p className="text-xs text-muted-foreground tabular-nums">{formatBottleCount(product.opened, "opened")}, {formatBottleCount(product.unopened, "unopened")}</p>
     </>
   );
 }

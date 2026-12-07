@@ -31,7 +31,7 @@ export function readPriceFields(data: FormData): Price {
 
 export const shelfLabels = {
   beer: "Öl",
-  "cider-seltzer": "Cider och seltzer",
+  "cider-seltzer": "Cider",
   "alcohol-free": "Alkoholfritt",
   other: "Övrigt",
 };

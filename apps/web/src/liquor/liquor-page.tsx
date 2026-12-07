@@ -9,6 +9,7 @@ import { NativeSelect, NativeSelectOption } from "~/shared/ui/native-select";
 import { ProductArt } from "../fridge/drink-art";
 import { liquorProductsQuery, useLiquorSave } from "./api";
 import { EmptyForm, OpeningStockForm, readEmptyingTime } from "./forms";
+import { formatBottleCount } from "./format";
 
 function LiquorRow({ product }: { product: LiquorProduct }) {
   const { id, name, imageUrl, opened, unopened } = product;
@@ -24,9 +25,9 @@ function LiquorRow({ product }: { product: LiquorProduct }) {
         <div className="min-w-0">
           <h2 className="text-lg font-semibold wrap-anywhere">{name}</h2>
           <p aria-live="polite" className="text-sm text-muted-foreground tabular-nums">
-            <strong className="font-medium text-foreground">{opened}</strong> öppnade
+            <strong className="font-medium text-foreground">{formatBottleCount(opened, "opened")}</strong>
             <span aria-hidden="true"> · </span><span className="sr-only">, </span>
-            <strong className="font-medium text-foreground">{unopened}</strong> oöppnade
+            <strong className="font-medium text-foreground">{formatBottleCount(unopened, "unopened")}</strong>
           </p>
         </div>
       </div>

@@ -1,7 +1,7 @@
-import { useRef, useState, useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ChevronLeft, ChevronRight, LayoutGrid, List } from "lucide-react";
+import { LayoutGrid, List } from "lucide-react";
 import { shelves, type FridgeDrink } from "../../../../shared/catalogue";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button, buttonVariants } from "~/shared/ui/button";
@@ -9,6 +9,8 @@ import { cn } from "~/shared/utils";
 import { catalogueRequest } from "../catalogue/api";
 import { drinkMeasurements, formatPrice, shelfLabels } from "../catalogue/format";
 import { DrinkArt } from "./drink-art";
+import { FridgeShelf } from "./fridge-shelf";
+import { LiquorDrawer } from "./liquor-drawer";
 
 const wideFridge = "(min-width: 640px)";
 
@@ -40,11 +42,9 @@ export function FridgePage() {
         <h1>Klokkylen</h1>
         <nav aria-label="Administration" className="flex flex-wrap gap-2">
           <Link to="/admin/products" className={buttonVariants({ variant: "outline" })}>Product catalogue</Link>
-          <Link to="/admin/stock-counts" className={buttonVariants({ variant: "outline" })}>Stock counts</Link>
-          <Link to="/admin/shipments" className={buttonVariants({ variant: "outline" })}>Shipments</Link>
+          <Link to="/admin/stock-records" className={buttonVariants({ variant: "outline" })}>Stock records</Link>
           <Link to="/admin/liquor" className={buttonVariants({ variant: "outline" })}>Liquor</Link>
-          <Link to="/admin/valuation" className={buttonVariants({ variant: "outline" })}>Inventory valuation</Link>
-          <Link to="/admin/history" search={{ range: "30" }} className={buttonVariants({ variant: "outline" })}>History</Link>
+          <Link to="/admin/inventory" search={{ range: "30" }} className={buttonVariants({ variant: "outline" })}>Inventory</Link>
         </nav>
       </header>
       <div role="group" aria-label="Display" className="mb-3 flex w-fit gap-1 rounded-full bg-muted p-1">
@@ -60,84 +60,41 @@ export function FridgePage() {
           <Button variant="link" className="w-fit px-0" onClick={() => void query.refetch()}>Retry</Button>
         </Alert>
       )}
-      {query.data && (
-        <div className={view === "fridge" ? "fridge-shell" : "grid gap-4"}>
-          {view === "fridge" && <div className="fridge-light" aria-hidden="true" />}
-          <div className={view === "fridge" ? "fridge-interior" : "grid gap-4"}>
-            {shelves.map((shelf) => {
-              const drinks = query.data.filter((drink) => drink.shelf === shelf);
-              return view === "fridge"
-                ? <FridgeShelf key={`${shelf}-${perPage}`} shelf={shelf} drinks={drinks} perPage={perPage} />
-                : <DrinkList key={shelf} shelf={shelf} drinks={drinks} />;
-            })}
+      <div className={view === "list" ? "grid gap-4" : undefined}>
+        {query.data && (
+          <div className={view === "fridge" ? "fridge-shell" : undefined}>
+            {view === "fridge" && <div className="fridge-light" aria-hidden="true" />}
+            <div className={view === "fridge" ? "fridge-interior" : "grid gap-4"}>
+              {shelves.map((shelf) => {
+                const drinks = query.data.filter((drink) => drink.shelf === shelf);
+                return view === "fridge" ? (
+                  <FridgeShelf key={`${shelf}-${perPage}`} name={shelfLabels[shelf]} items={drinks} perPage={perPage}
+                    emptyMessage="No drinks on this shelf." renderItem={(drink) => <DrinkSlot drink={drink} />} />
+                ) : <DrinkList key={shelf} shelf={shelf} drinks={drinks} />;
+              })}
+            </div>
           </div>
-        </div>
-      )}
+        )}
+        <LiquorDrawer view={view} perPage={perPage} />
+      </div>
     </main>
   );
 }
 
-function FridgeShelf({ shelf, drinks, perPage }: {
-  shelf: FridgeDrink["shelf"];
-  drinks: FridgeDrink[];
-  perPage: number;
-}) {
-  const [page, setPage] = useState(0);
-  const track = useRef<HTMLDivElement>(null);
-  const pageCount = Math.ceil(drinks.length / perPage);
-  const name = shelfLabels[shelf];
-  const currentPage = Math.min(page, Math.max(0, pageCount - 1));
-
-  function move(direction: number) {
-    const element = track.current;
-    if (!element) return;
-    element.scrollTo({ left: (currentPage + direction) * element.clientWidth });
-  }
-
+function DrinkSlot({ drink }: { drink: FridgeDrink }) {
+  const soldOut = drink.availability === "Sold out";
   return (
-    <section className="fridge-shelf" aria-labelledby={shelf}>
-      <div className="flex min-h-8 items-center justify-between gap-2 px-1">
-        <h2 id={shelf} className="text-sm font-semibold">{name}</h2>
-        {pageCount > 1 && (
-          <div className="flex items-center gap-1">
-            <Button variant="ghost" size="icon-sm" aria-label={`Previous drinks on ${name}`} disabled={currentPage <= 0}
-              onClick={() => move(-1)}><ChevronLeft /></Button>
-            <span className="text-xs tabular-nums text-muted-foreground" aria-live="polite">{currentPage + 1} / {pageCount}</span>
-            <Button variant="ghost" size="icon-sm" aria-label={`More drinks on ${name}`} disabled={currentPage >= pageCount - 1}
-              onClick={() => move(1)}><ChevronRight /></Button>
-          </div>
-        )}
+    <>
+      <div className={cn("fridge-art", soldOut && "opacity-35 grayscale")}>
+        <DrinkArt container={drink.container} className="h-full w-auto max-w-full" />
       </div>
-      {pageCount ? (
-        <div
-          ref={track}
-          className="fridge-track"
-          onScroll={({ currentTarget }) => setPage(Math.round(currentTarget.scrollLeft / currentTarget.clientWidth))}
-        >
-          {Array.from({ length: pageCount }, (_, index) => (
-            <ul className="fridge-page" key={index}>
-              {drinks.slice(index * perPage, (index + 1) * perPage).map((drink) => (
-                <li key={drink.id} className="fridge-slot">
-                  <div className={cn("fridge-art", drink.availability === "Sold out" && "opacity-35 grayscale")}>
-                    <DrinkArt container={drink.container} className="h-full w-auto max-w-full" />
-                  </div>
-                  <div className={cn("fridge-tag", drink.availability === "Sold out" && "border-t-border text-muted-foreground")}>
-                    <p className="break-words font-semibold">{drink.name}</p>
-                    <p className={cn("font-medium tabular-nums", drink.availability !== "Sold out" && "text-primary")}>
-                      {priceLabel(drink)}
-                    </p>
-                    <p className="font-medium">{drink.availability}</p>
-                    {drinkMeasurements(drink) && <p className="text-muted-foreground">{drinkMeasurements(drink)}</p>}
-                  </div>
-                </li>
-              ))}
-            </ul>
-          ))}
-        </div>
-      ) : (
-        <div className="fridge-empty">No drinks on this shelf.</div>
-      )}
-    </section>
+      <div className={cn("fridge-tag", soldOut && "border-t-border text-muted-foreground")}>
+        <p className="break-words font-semibold">{drink.name}</p>
+        <p className={cn("font-medium tabular-nums", !soldOut && "text-primary")}>{priceLabel(drink)}</p>
+        <p className="font-medium">{drink.availability}</p>
+        {drinkMeasurements(drink) && <p className="text-muted-foreground">{drinkMeasurements(drink)}</p>}
+      </div>
+    </>
   );
 }
 

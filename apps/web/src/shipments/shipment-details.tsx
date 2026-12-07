@@ -1,11 +1,9 @@
-import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import type { ProductList } from "../../../../shared/catalogue";
-import { recordedReceiptAmount, shipmentUnits, type Shipment, type ShipmentReceipt, type ShipmentSummary } from "../../../../shared/shipments";
+import { recordedReceiptAmount, shipmentUnits, type Shipment, type ShipmentReceipt } from "../../../../shared/shipments";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
-import { Button, buttonVariants } from "~/shared/ui/button";
-import { productsQuery } from "../catalogue/api";
+import { Button } from "~/shared/ui/button";
 import { formatPrice } from "../catalogue/format";
 import { shipmentRequest } from "./api";
 import { ShipmentForm } from "./shipment-form";
@@ -123,62 +121,5 @@ export function ShipmentDetails({ id, catalogue, onSave }: {
         </ul>
       </details>
     </div>
-  );
-}
-
-export function ShipmentPage() {
-  const [creating, setCreating] = useState(false);
-  const [selected, setSelected] = useState<string | null>(null);
-  const catalogue = useQuery(productsQuery);
-  const history = useQuery({
-    queryKey: ["shipments"],
-    queryFn: ({ signal }) => shipmentRequest<ShipmentSummary[]>("", { signal }),
-  });
-
-  return (
-    <main className="page-shell max-w-[56rem]">
-      <header className="mb-6">
-        <nav aria-label="Navigation" className="mb-2 flex flex-wrap gap-x-4">
-          <Link to="/" className={buttonVariants({ variant: "link", className: "px-0" })}>Klokkylen</Link>
-          <Link to="/admin/products" className={buttonVariants({ variant: "link", className: "px-0" })}>Product catalogue</Link>
-          <Link to="/admin/stock-counts" className={buttonVariants({ variant: "link", className: "px-0" })}>Stock counts</Link>
-          <Link to="/admin/liquor" className={buttonVariants({ variant: "link", className: "px-0" })}>Liquor</Link>
-        </nav>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1>Shipments</h1>
-          <Button disabled={creating || !catalogue.data} onClick={() => { setSelected(null); setCreating(true); }}>New shipment</Button>
-        </div>
-      </header>
-      <div className="grid gap-6">
-        {catalogue.isError && <Alert variant="destructive">
-          <AlertTitle>{catalogue.error.message}</AlertTitle>
-          <Button variant="link" onClick={() => void catalogue.refetch()}>Retry</Button>
-        </Alert>}
-        {creating && catalogue.data && <ShipmentForm catalogue={catalogue.data}
-          onCancel={() => setCreating(false)} onSave={(id) => { setCreating(false); setSelected(id); }} />}
-        <section aria-labelledby="shipment-history">
-          <h2 id="shipment-history" className="mb-3 text-lg font-semibold">Shipment history</h2>
-          {history.isPending && <p role="status" className="text-sm text-muted-foreground">Loading shipments…</p>}
-          {history.isError && <Alert variant="destructive">
-            <AlertTitle>{history.error.message}</AlertTitle>
-            <Button variant="link" onClick={() => void history.refetch()}>Retry</Button>
-          </Alert>}
-          {history.data?.length === 0 && <p className="text-sm text-muted-foreground">No shipments yet.</p>}
-          {!!history.data?.length && <ul className="divide-y rounded-xl border bg-card">
-            {history.data.map((shipment) => (
-              <li key={shipment.id}>
-                <Button type="button" variant="ghost" aria-expanded={selected === shipment.id}
-                  className="h-auto w-full justify-start whitespace-normal p-3 text-left sm:p-4"
-                  disabled={!catalogue.data || creating}
-                  onClick={() => setSelected(selected === shipment.id ? null : shipment.id)}>
-                  <ShipmentTime value={shipment.arrivedAt} />
-                </Button>
-                {selected === shipment.id && catalogue.data && <ShipmentDetails id={shipment.id} catalogue={catalogue.data} onSave={setSelected} />}
-              </li>
-            ))}
-          </ul>}
-        </section>
-      </div>
-    </main>
   );
 }

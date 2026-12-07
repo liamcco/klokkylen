@@ -40,6 +40,7 @@ export function CataloguePage() {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ["products"] }),
       queryClient.invalidateQueries({ queryKey: ["fridge"] }),
+      queryClient.invalidateQueries({ queryKey: ["liquor"] }),
       queryClient.invalidateQueries({ queryKey: ["history"] }),
       queryClient.invalidateQueries({ queryKey: ["valuation"] }),
       queryClient.invalidateQueries({ queryKey: ["selling-prices", id] }),
@@ -64,8 +65,8 @@ export function CataloguePage() {
           <Link to="/" className={buttonVariants({ variant: "link", className: "px-0" })}>
             <ArrowLeft data-icon="inline-start" /> Klokkylen
           </Link>
-          <Link to="/admin/stock-counts" className={buttonVariants({ variant: "link", className: "px-0" })}>
-            Stock counts
+          <Link to="/admin/stock-records" className={buttonVariants({ variant: "link", className: "px-0" })}>
+            Stock records
           </Link>
         </nav>
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -138,36 +139,59 @@ export function CataloguePage() {
           {listing.data?.products.length === 0 && (
             <p className="mt-4 text-sm text-muted-foreground">{term ? "No products match your search." : "No products registered yet."}</p>
           )}
-          <ul className="mt-4 divide-y rounded-xl border bg-card empty:hidden">
-            {listing.data?.products.map((item) => (
-              <li key={item.id}>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  aria-pressed={item.id === selected?.id}
-                  className="h-auto w-full justify-start gap-3 rounded-md px-3 py-2.5 text-left whitespace-normal aria-pressed:bg-muted"
-                  onClick={() => select(item)}
-                >
-                  <span className="flex h-10 w-8 shrink-0 items-end justify-center rounded bg-muted/70 p-1 text-primary/75">
-                    <DrinkArt container={item.container} className="size-full" />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block break-words font-semibold">{item.name}</span>
-                    <span className="block text-xs text-muted-foreground">
-                      {[item.shelf ? shelfLabels[item.shelf] : "Liquor", drinkMeasurements(item)].filter(Boolean).join(" / ")}
-                    </span>
-                  </span>
-                  <span className="shrink-0 text-right text-xs tabular-nums sm:text-sm">
-                    {item.kind === "unit" && <span className="block">{item.currentPriceMinor === null ? "No price set" : formatPrice(item.currentPriceMinor)}</span>}
-                    {!item.active && <Badge variant="outline">Inactive</Badge>}
-                  </span>
-                </Button>
-              </li>
-            ))}
-          </ul>
+          {!!listing.data?.products.length && (
+            <div className="mt-4 grid gap-5">
+              <ProductGroup name="Drinks" products={listing.data.products.filter(({ kind }) => kind === "unit")}
+                selectedId={selected?.id} select={select} />
+              <ProductGroup name="Liquor" products={listing.data.products.filter(({ kind }) => kind === "liquor")}
+                selectedId={selected?.id} select={select} />
+            </div>
+          )}
         </section>
       </div>
     </main>
+  );
+}
+
+function ProductGroup({ name, products, selectedId, select }: {
+  name: string;
+  products: Product[];
+  selectedId?: string;
+  select: (product: Product) => void;
+}) {
+  if (!products.length) return null;
+
+  return (
+    <section>
+      <h2 className="mb-2 text-base font-semibold">{name}</h2>
+      <ul className="divide-y rounded-xl border bg-card">
+        {products.map((item) => (
+          <li key={item.id}>
+            <Button
+              type="button"
+              variant="ghost"
+              aria-pressed={item.id === selectedId}
+              className="h-auto w-full justify-start gap-3 rounded-md px-3 py-2.5 text-left whitespace-normal aria-pressed:bg-muted"
+              onClick={() => select(item)}
+            >
+              <span className="flex h-10 w-8 shrink-0 items-end justify-center rounded bg-muted/70 p-1 text-primary/75">
+                <DrinkArt container={item.container} className="size-full" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block break-words font-semibold">{item.name}</span>
+                <span className="block text-xs text-muted-foreground">
+                  {[item.shelf && shelfLabels[item.shelf], drinkMeasurements(item)].filter(Boolean).join(" / ")}
+                </span>
+              </span>
+              <span className="shrink-0 text-right text-xs tabular-nums sm:text-sm">
+                {item.kind === "unit" && <span className="block">{item.currentPriceMinor === null ? "No price set" : formatPrice(item.currentPriceMinor)}</span>}
+                {!item.active && <Badge variant="outline">Inactive</Badge>}
+              </span>
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

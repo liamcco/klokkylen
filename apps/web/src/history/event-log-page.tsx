@@ -40,7 +40,7 @@ export function EventLogPage() {
   return <main className="page-shell max-w-[56rem]">
     <header className="mb-5">
       <nav aria-label="Navigation" className="mb-2">
-        <Link to="/admin/history" search={{ range }} className={nav}><ArrowLeft data-icon="inline-start" /> History</Link>
+        <Link to="/admin/inventory" search={{ range }} className={nav}><ArrowLeft data-icon="inline-start" /> Inventory</Link>
       </nav>
       <h1>Event log</h1>
       <div className="mt-1 flex flex-wrap items-center gap-x-4 text-sm text-muted-foreground">

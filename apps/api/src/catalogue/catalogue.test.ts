@@ -154,8 +154,9 @@ integrationTest("projects active shelf drinks and current prices for the fridge"
 integrationTest("sets, replaces and clears the image URL shown in the catalogue and fridge", async () => {
   const name = "Linked image " + crypto.randomUUID();
   const product = { ...sample, name, barcodes: [] };
-  const imageUrl = "https://example.com/drink.webp";
-  const replacement = "https://example.com/image?url=%2Fother.webp&w=400";
+  const imageUrl = "https://assets.icanet.se/images/cs_srgb,c_lpad,q_auto,f_auto,w_350,h_350,dpr_2/v1792663848/havb2fvvob0pgcyogipm/lask-cola-zero-cherry-33cl-coca-cola-2975822";
+  const cdnImage = "https://product-cdn.systembolaget.se/productimages/65773391/65773391_400.webp";
+  const replacement = `https://www.systembolaget.se/_next/image/?url=${encodeURIComponent(cdnImage)}&w=768&q=75`;
   const created = await request("", "POST", { ...product, imageUrl });
   expect(created.status).toBe(201);
   const { id } = await created.json();
@@ -172,7 +173,9 @@ integrationTest("sets, replaces and clears the image URL shown in the catalogue 
   expect((await request(path, "PUT", { ...product, imageUrl: "data:image/webp;base64,AAAA" })).status).toBe(400);
   expect((await request(path, "PUT", product)).status).toBe(200);
   await expectImage(imageUrl);
-  expect((await request(path, "PUT", { ...product, imageUrl: replacement })).status).toBe(200);
+  expect((await request(path, "PUT", { ...product, imageUrl: replacement })).status).toBe(400);
+  expect((await request(path, "PUT", { ...product, alcoholByVolume: 5 })).status).toBe(400);
+  expect((await request(path, "PUT", { ...product, alcoholByVolume: 5, imageUrl: replacement })).status).toBe(200);
   await expectImage(replacement);
   expect((await request(path, "PUT", { ...product, imageUrl: null })).status).toBe(200);
   await expectImage(null);

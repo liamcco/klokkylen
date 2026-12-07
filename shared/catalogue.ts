@@ -22,6 +22,10 @@ export type ProductDetails = {
   tags: string[];
 };
 
+export function productImageSource(kind: ProductDetails["kind"], alcoholByVolume: number | null) {
+  return kind === "liquor" || (alcoholByVolume ?? 0) > 0 ? "Systembolaget" : "ICA";
+}
+
 export type Product = ProductDetails & {
   id: string;
   active: boolean;

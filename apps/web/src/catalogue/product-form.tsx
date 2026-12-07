@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { containers, maxProductImageUrlLength, shelves } from "../../../../shared/catalogue";
+import { containers, maxProductImageUrlLength, productImageSource, shelves } from "../../../../shared/catalogue";
 import type { Product, ProductDetails } from "../../../../shared/catalogue";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
@@ -151,7 +151,7 @@ export function ProductForm({ product, today, refresh, onSave, onCancel }: {
             <FieldLabel htmlFor="product-image-url">Bildlänk (valfri)</FieldLabel>
             <Input id="product-image-url" name="imageUrl" type="url" maxLength={maxProductImageUrlLength}
               defaultValue={product?.imageUrl ?? ""} aria-describedby="product-image-hint" />
-            <FieldDescription id="product-image-hint">Klistra in en direkt HTTPS-länk till en bild. En WebP-bild med transparent bakgrund passar bra på hyllan.</FieldDescription>
+            <FieldDescription id="product-image-hint">Klistra in en direkt bildlänk från {productImageSource(kind, hasAlcohol ? 1 : null)}.</FieldDescription>
           </Field>
           <TagField tags={tags} onChange={setTags} disabled={save.isPending} />
         </div>

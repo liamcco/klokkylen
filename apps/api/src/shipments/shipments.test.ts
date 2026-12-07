@@ -146,7 +146,7 @@ integrationTest("a delivery establishes expected stock and is attributed to just
   }
 });
 
-integrationTest("liquor packs create individual bottles at arrival with a share of the net cost, and pant applies only to cans", async () => {
+integrationTest("shipments accept cans and liquor packs, with pant for cans and a share of the cost for each liquor bottle", async () => {
   const product = await request("/products", "POST", {
     name: "Shipment gin " + crypto.randomUUID(), kind: "liquor", barcodes: [],
   });
@@ -157,12 +157,15 @@ integrationTest("liquor packs create individual bottles at arrival with a share 
   expect((await request("/shipments", "POST", { arrivedAt, lines: [{ ...line, pantPerCanMinor: 100 }] })).status).toBe(400);
   const { id: bottleId } = await register("bottle");
   const bottleLine = { ...line, productId: bottleId };
-  expect((await request("/shipments", "POST", { arrivedAt, lines: [{ ...bottleLine, pantPerCanMinor: 100 }] })).status).toBe(400);
-  const response = await request("/shipments", "POST", { arrivedAt, lines: [line, bottleLine] });
+  expect((await request("/shipments", "POST", { arrivedAt, lines: [line, bottleLine] })).status).toBe(400);
+  const { id: canId } = await register("can");
+  const response = await request("/shipments", "POST", {
+    arrivedAt, lines: [line, { ...line, productId: canId, pantPerCanMinor: 100 }],
+  });
   expect(response.status).toBe(201);
   const { id } = await response.json() as { id: string };
   const saved = await details(id);
-  expect(saved.lines).toMatchObject([{ id: expect.any(String), pantMinor: null }, { pantMinor: null }]);
+  expect(saved.lines).toMatchObject([{ id: expect.any(String), pantMinor: null }, { pantMinor: 200 }]);
   const inventory = await request(`/liquor/${productId}`);
   expect(inventory.status).toBe(200);
   expect(await inventory.json()).toMatchObject({ bottles: [

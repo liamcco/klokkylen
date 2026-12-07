@@ -1,11 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { historyRangeLabels, type HistoryEvent, type HistoryEventPage } from "../../../../shared/history";
-import { apiRequest } from "~/shared/api";
+import { historyRangeLabels, type HistoryEvent } from "../../../../shared/history";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button, buttonVariants } from "~/shared/ui/button";
 import { EventDetails } from "./event-details";
+import { historyEventsQuery } from "./api";
 
 const eventRoute = getRouteApi("/admin/history/events");
 const eventLabel: Record<HistoryEvent["kind"], string> = {
@@ -23,15 +23,9 @@ const dateTime = new Intl.DateTimeFormat("sv-SE", {
 });
 
 export function EventLogPage() {
-  const { range, at, older, newer } = eventRoute.useSearch();
-  const params = new URLSearchParams({ range });
-  if (at) params.set("at", at);
-  if (older) params.set("older", older);
-  if (newer) params.set("newer", newer);
-  const events = useQuery({
-    queryKey: ["history", "events", params.toString()],
-    queryFn: ({ signal }) => apiRequest<HistoryEventPage>(`/history/events?${params}`, "Det gick inte att läsa in lagerhändelser.", { signal }),
-  });
+  const search = eventRoute.useSearch();
+  const { range, at, older, newer } = search;
+  const events = useQuery(historyEventsQuery(search));
   const page = events.data;
   const rangeLink = buttonVariants({ variant: "link", className: "px-0" });
   const pager = buttonVariants({ variant: "outline", size: "sm" });

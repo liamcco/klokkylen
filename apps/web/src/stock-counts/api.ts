@@ -1,9 +1,15 @@
-import type { QueryClient } from "@tanstack/react-query";
+import { queryOptions, type QueryClient } from "@tanstack/react-query";
+import type { StockCountSummary } from "../../../../shared/stock-counts";
 import { apiRequest } from "~/shared/api";
 
 export function stockCountRequest<T>(path: string, init?: RequestInit) {
   return apiRequest<T>("/stock-counts" + path, "Det gick inte att nå inventeringarna. Försök igen.", init);
 }
+
+export const stockCountsQuery = queryOptions({
+  queryKey: ["stock-counts"],
+  queryFn: ({ signal }) => stockCountRequest<StockCountSummary[]>("", { signal }),
+});
 
 export async function refreshStock(queryClient: QueryClient) {
   await Promise.all([

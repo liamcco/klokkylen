@@ -1,6 +1,7 @@
 import { useId, useState } from "react";
 import type { Price } from "../../../../shared/catalogue";
 import { Button } from "~/shared/ui/button";
+import { DatePicker } from "~/shared/ui/date-picker";
 import { Field, FieldLabel } from "~/shared/ui/field";
 import { Input } from "~/shared/ui/input";
 
@@ -8,6 +9,7 @@ export function PriceFields({ today, price, label = "Försäljningspris (SEK)" }
   const id = useId();
   const [choosingDate, setChoosingDate] = useState(false);
   const defaultDate = price?.effectiveDate ?? today;
+  const [date, setDate] = useState(defaultDate);
 
   return (
     <div className="grid gap-2">
@@ -25,11 +27,10 @@ export function PriceFields({ today, price, label = "Försäljningspris (SEK)" }
       {choosingDate ? (
         <Field>
           <FieldLabel htmlFor={id + "-date"}>Gäller från</FieldLabel>
-          <Input id={id + "-date"} name="effectiveDate" type="date" required max="9999-12-31" defaultValue={defaultDate} />
+          <DatePicker id={id + "-date"} value={date} onChange={setDate} />
         </Field>
-      ) : (
-        <input type="hidden" name="effectiveDate" value={defaultDate} />
-      )}
+      ) : null}
+      <input type="hidden" name="effectiveDate" value={choosingDate ? date : defaultDate} />
       <div className="flex flex-wrap items-center gap-x-3 text-sm">
         {!choosingDate && !price && <span className="text-muted-foreground">Gäller från i dag</span>}
         <Button
@@ -38,7 +39,10 @@ export function PriceFields({ today, price, label = "Försäljningspris (SEK)" }
           size="sm"
           className="px-0"
           aria-expanded={choosingDate}
-          onClick={() => setChoosingDate(!choosingDate)}
+          onClick={() => {
+            setDate(defaultDate);
+            setChoosingDate(!choosingDate);
+          }}
         >
           {choosingDate ? (price ? "Behåll ursprungligt datum" : "Använd dagens datum") : "Välj ett annat datum"}
         </Button>

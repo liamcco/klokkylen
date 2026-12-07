@@ -7,6 +7,7 @@ import { stockAvailability } from "../../../../shared/catalogue";
 import { lockInventory } from "../liquor/bottles";
 import { expectedStock } from "../stock-counts/queries";
 import { readPrice, readProduct } from "./input";
+import { catalogueTags } from "./queries";
 
 const osloDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Oslo", dateStyle: "short" });
 
@@ -62,6 +63,7 @@ export function catalogueRoutes(db: PostgresJsDatabase | undefined) {
       volumeMl: products.volumeMl,
       alcoholByVolume: products.alcoholByVolume,
       imageUrl: products.imageUrl,
+      tags: catalogueTags,
       currentPriceMinor: currentPrice(osloDate.format(new Date())),
       expectedStock,
     }).from(products)
@@ -90,10 +92,7 @@ export function catalogueRoutes(db: PostgresJsDatabase | undefined) {
         select ${productBarcodes.barcode} from ${productBarcodes}
         where ${productBarcodes.productId} = ${products.id} order by ${productBarcodes.barcode}
       )`,
-      tags: sql<string[]>`array(
-        select ${tags.name} from ${productTags} join ${tags} on ${tags.key} = ${productTags.tagKey}
-        where ${productTags.productId} = ${products.id} order by ${tags.key}
-      )`,
+      tags: catalogueTags,
       currentPriceMinor: currentPrice(today),
       expectedStock: sql<number | null>`case when ${products.kind} = 'unit' then ${expectedStock} end`,
     }).from(products)

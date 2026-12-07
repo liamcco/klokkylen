@@ -1,3 +1,9 @@
+import type { ProductDetails } from "./catalogue";
+
+export function isShipmentProduct({ kind, container }: Pick<ProductDetails, "kind" | "container">) {
+  return kind === "liquor" || container === "can";
+}
+
 export type ShipmentLine = {
   id?: string;
   productId: string;

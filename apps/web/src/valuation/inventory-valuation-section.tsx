@@ -1,18 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
 import type { InventoryValuation, InventoryView } from "../../../../shared/valuation";
-import { apiRequest } from "~/shared/api";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
 import { formatPrice } from "../catalogue/format";
+import { valuationQuery } from "./api";
 
-const dateTime = new Intl.DateTimeFormat("sv-SE", { dateStyle: "medium", timeStyle: "medium", timeZone: "Europe/Oslo" });
 const count = new Intl.NumberFormat("sv-SE");
 
 export function InventoryValuationSection({ view }: { view: InventoryView }) {
-  const valuation = useQuery({
-    queryKey: ["valuation"],
-    queryFn: ({ signal }) => apiRequest<InventoryValuation>("/valuation", "Det gick inte att läsa in lagervärdet.", { signal }),
-  });
+  const valuation = useQuery(valuationQuery);
 
   return (
     <section aria-labelledby="inventory-valuation">
@@ -32,10 +28,7 @@ function ValuationTotals({ value, view }: { value: InventoryValuation; view: Inv
   const items = view === "cans" ? "drycker" : "flaskor";
   return (
     <div className="rounded-xl border bg-card p-4 sm:p-5">
-      <p className="text-sm text-muted-foreground">
-        Per <time dateTime={value.at}>{dateTime.format(new Date(value.at))}</time> (Oslo-tid)
-      </p>
-      <div className="mt-3 grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-2">
         <section>
           <h3 className="font-semibold">Inköpsvärde</h3>
           <p className="text-2xl font-semibold tabular-nums">{formatPrice(figures.purchaseValueMinor)}</p>

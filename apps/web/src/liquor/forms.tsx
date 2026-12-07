@@ -4,6 +4,7 @@ import { readOptionalDecimal } from "../catalogue/format";
 import { localDateTime, readLocalDateTime } from "~/shared/date-time";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
+import { DateTimeField } from "~/shared/ui/date-picker";
 import { Input } from "~/shared/ui/input";
 import { Label } from "~/shared/ui/label";
 import { Textarea } from "~/shared/ui/textarea";
@@ -67,9 +68,7 @@ export function OpeningStockForm({ id, onClose }: { id: string; onClose: () => v
 }
 
 export function EmptyingTimeField({ initial }: { initial: Date }) {
-  return <Label className="grid w-fit gap-2">Tömdes
-    <Input name="emptiedAt" type="datetime-local" step={1} required defaultValue={localDateTime(initial)} />
-  </Label>;
+  return <DateTimeField name="emptiedAt" label="Tömdes" defaultValue={localDateTime(initial)} />;
 }
 
 export function readEmptyingTime(data: FormData, initial: Date) {

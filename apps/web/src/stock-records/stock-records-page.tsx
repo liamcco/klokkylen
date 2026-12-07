@@ -7,10 +7,10 @@ import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
 import { AppDialog } from "~/shared/ui/dialog";
 import { productsQuery } from "../catalogue/api";
-import { shipmentRequest } from "../shipments/api";
+import { shipmentsQuery } from "../shipments/api";
 import { ShipmentDetails } from "../shipments/shipment-details";
 import { ShipmentForm } from "../shipments/shipment-form";
-import { stockCountRequest } from "../stock-counts/api";
+import { stockCountsQuery } from "../stock-counts/api";
 import { CountDetails } from "../stock-counts/count-details";
 import { CountForm } from "../stock-counts/count-form";
 
@@ -57,14 +57,8 @@ export function StockRecordsPage() {
   const [filter, setFilter] = useState<RecordFilter>("all");
   const [selection, setSelection] = useState<RecordSelection | null>(null);
   const catalogue = useQuery(productsQuery);
-  const counts = useQuery({
-    queryKey: ["stock-counts"],
-    queryFn: ({ signal }) => stockCountRequest<StockCountSummary[]>("", { signal }),
-  });
-  const shipments = useQuery({
-    queryKey: ["shipments"],
-    queryFn: ({ signal }) => shipmentRequest<ShipmentSummary[]>("", { signal }),
-  });
+  const counts = useQuery(stockCountsQuery);
+  const shipments = useQuery(shipmentsQuery);
   const months = recordsByMonth(counts.data ?? [], shipments.data ?? [], filter);
   const type = selection && recordTypes[selection.kind];
   const record = selection?.record;
@@ -75,7 +69,7 @@ export function StockRecordsPage() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-4xl">
+    <>
       <header className="grid gap-5 border-b border-primary/25 pb-5 sm:flex sm:items-end sm:justify-between">
         <h1>Lagerposter</h1>
         <div className="grid grid-cols-2 gap-2 sm:flex">
@@ -153,7 +147,7 @@ export function StockRecordsPage() {
           : <ShipmentForm catalogue={catalogue.data} onCancel={close}
               onSave={(id, at) => showSavedRecord("shipment", id, at)} />)}
       </AppDialog>
-    </div>
+    </>
   );
 }
 

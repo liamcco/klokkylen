@@ -7,9 +7,10 @@ import { Button } from "~/shared/ui/button";
 import { Label } from "~/shared/ui/label";
 import { NativeSelect, NativeSelectOption } from "~/shared/ui/native-select";
 import { cn } from "~/shared/utils";
-import { catalogueRequest } from "../catalogue/api";
+import { fridgeQuery } from "../catalogue/api";
 import { drinkMeasurements, formatPrice, shelfLabels } from "../catalogue/format";
 import { ProductArt } from "./drink-art";
+import { DrinkTags } from "./drink-tags";
 import { FridgeShelf } from "./fridge-shelf";
 import { LiquorDrawer } from "./liquor-drawer";
 
@@ -59,10 +60,7 @@ export function FridgePage() {
   const [view, setView] = useState<"fridge" | "list">("fridge");
   const [sort, setSort] = useState<DrinkSort | "shelf">("shelf");
   const perPage = useSyncExternalStore(subscribeToWidth, drinksPerPage);
-  const query = useQuery({
-    queryKey: ["fridge"],
-    queryFn: ({ signal }) => catalogueRequest<FridgeDrink[]>("/fridge", { signal }),
-  });
+  const query = useQuery(fridgeQuery);
 
   return (
     <>
@@ -157,6 +155,7 @@ function DrinkList({ id, title, drinks, emptyMessage = "Inga drycker i kylen." }
               <p className={cn("break-words font-medium", drink.availability === "Sold out" && "text-muted-foreground")}>{drink.name}</p>
               <p className="text-xs font-medium">{availabilityLabels[drink.availability]}</p>
               {drinkMeasurements(drink) && <p className="text-muted-foreground">{drinkMeasurements(drink)}</p>}
+              <DrinkTags tags={drink.tags} />
             </div>
             <span className="tabular-nums">{priceLabel(drink)}</span>
           </li>

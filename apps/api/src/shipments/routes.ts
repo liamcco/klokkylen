@@ -106,7 +106,7 @@ export function shipmentRoutes(db: PostgresJsDatabase | undefined) {
         : await tx.insert(shipments).values({ ...header, returnedPantMinor: 0 }).returning();
       if (!shipment) throw new Error("Shipment save returned no record.");
 
-      await saveLines(tx, shipment, previousLines, lines, new Map(registered.map(({ id, kind }) => [id, kind])), reason);
+      await saveLines(tx, shipment, previousLines, lines, byId, reason);
       const prices = new Map<string, number>();
       for (const { productId, purchasePriceMinor } of submitted) {
         if (purchasePriceMinor !== undefined) prices.set(productId, purchasePriceMinor);

@@ -128,11 +128,11 @@ integrationTest("protects the Alcohol-free shelf and updates drink measurements"
 integrationTest("projects active shelf drinks and current prices for the fridge", async () => {
   const suffix = crypto.randomUUID();
   const name = "Fridge cider " + suffix;
-  const cider = await request("", "POST", { ...sample, name, volumeMl: 330, barcodes: [suffix] });
+  const cider = await request("", "POST", { ...sample, name, volumeMl: 330, barcodes: [suffix], tags: ["Torr"] });
   expect(cider.status).toBe(201);
   const { id } = await cider.json();
   const liquor = await request("", "POST", {
-    ...sample, name: "Liquor " + suffix, kind: "liquor", shelf: null, barcodes: [],
+    ...sample, name: "Liquor " + suffix, kind: "liquor", shelf: null, barcodes: [], tags: ["Ekfat"],
   });
   expect(liquor.status).toBe(201);
   const liquorId = (await liquor.json()).id;
@@ -140,9 +140,11 @@ integrationTest("projects active shelf drinks and current prices for the fridge"
   const fridge = await (await request("/fridge")).json();
   expect(fridge.find((drink: { id: string }) => drink.id === id)).toEqual({
     id, name, shelf: "cider-seltzer", container: "can", volumeMl: 330, alcoholByVolume: null, imageUrl: null,
-    currentPriceMinor: 4500, availability: "Sold out",
+    currentPriceMinor: 4500, availability: "Sold out", tags: ["Torr"],
   });
   expect(fridge.some((drink: { id: string }) => drink.id === liquorId)).toBe(false);
+  const liquorProducts = await (await app.request("/api/liquor")).json();
+  expect(liquorProducts.find((product: { id: string }) => product.id === liquorId)).toMatchObject({ tags: ["Ekfat"] });
   expect((await request("/" + id + "/status", "PATCH", { active: false })).status).toBe(200);
   const updated = await (await request("/fridge")).json();
   expect(updated.some((drink: { id: string }) => drink.id === id)).toBe(false);

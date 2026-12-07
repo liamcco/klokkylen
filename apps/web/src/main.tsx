@@ -2,6 +2,8 @@ import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-quer
 import { createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { Alert, AlertTitle } from "~/shared/ui/alert";
+import { Button } from "~/shared/ui/button";
 import "./styles.css";
 
 async function checkDatabase(signal: AbortSignal) {
@@ -27,16 +29,22 @@ function Home() {
   return (
     <main>
       <h1>Klokkylen</h1>
-      <p role="status">
-        {health.isFetching
-          ? "Checking database connection…"
-          : health.isSuccess
-            ? "Database connected"
-            : "Database connection unavailable"}
-      </p>
-      <button type="button" disabled={health.isFetching} onClick={() => void health.refetch()}>
+      <Alert
+        className="my-4"
+        role="status"
+        variant={health.isError && !health.isFetching ? "destructive" : "default"}
+      >
+        <AlertTitle>
+          {health.isFetching
+            ? "Checking database connection…"
+            : health.isSuccess
+              ? "Database connected"
+              : "Database connection unavailable"}
+        </AlertTitle>
+      </Alert>
+      <Button type="button" disabled={health.isFetching} onClick={() => void health.refetch()}>
         Check connection
-      </button>
+      </Button>
     </main>
   );
 }

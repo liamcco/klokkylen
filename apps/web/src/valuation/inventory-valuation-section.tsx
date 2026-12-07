@@ -5,8 +5,8 @@ import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
 import { formatPrice } from "../catalogue/format";
 
-const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "medium", timeZone: "Europe/Oslo" });
-const count = new Intl.NumberFormat();
+const dateTime = new Intl.DateTimeFormat("sv-SE", { dateStyle: "medium", timeStyle: "medium", timeZone: "Europe/Oslo" });
+const count = new Intl.NumberFormat("sv-SE");
 
 export function InventoryValuationSection({ view }: { view: InventoryView }) {
   const valuation = useQuery({

@@ -18,7 +18,7 @@ const eventLabel: Record<HistoryEvent["kind"], string> = {
   "bottle-open-reversed": "Flasköppning återställd",
   "bottle-empty-restored": "Tömning av flaska återställd",
 };
-const dateTime = new Intl.DateTimeFormat(undefined, {
+const dateTime = new Intl.DateTimeFormat("sv-SE", {
   dateStyle: "medium", timeStyle: "medium", timeZone: "Europe/Oslo",
 });
 

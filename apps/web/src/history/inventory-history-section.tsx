@@ -9,7 +9,7 @@ import { Button, buttonVariants } from "~/shared/ui/button";
 import { formatPrice } from "../catalogue/format";
 import { HistoryChart } from "./history-chart";
 
-const dateTime = new Intl.DateTimeFormat(undefined, {
+const dateTime = new Intl.DateTimeFormat("sv-SE", {
   dateStyle: "medium", timeStyle: "medium", timeZone: "Europe/Oslo",
 });
 
@@ -52,7 +52,7 @@ export function InventoryHistorySection({ range, view }: { range: HistoryRange; 
             : "Utgår från att varje flaska som tömts under perioden sålts som motsvarande snapsvolym."}
         </p>
         {profit.unvalued > 0 && <p className="mt-2 text-sm text-muted-foreground">
-          {profit.unvalued.toLocaleString()} {view === "cans" ? "cans" : "bottles"} excluded because data is missing.
+          {profit.unvalued.toLocaleString("sv-SE")} {view === "cans" ? "cans" : "bottles"} excluded because data is missing.
         </p>}
       </section>}
       <HistoryChart kind="value" view={view} history={history.data} selected={selected} onSelect={(point) => setSelectedAt(point.at)} />

@@ -17,8 +17,8 @@ import { CountForm } from "../stock-counts/count-form";
 type RecordKind = "count" | "shipment";
 type StockRecord = { id: string; kind: RecordKind; at: Date };
 
-const monthYear = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric", timeZone: "Europe/Oslo" });
-const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Oslo" });
+const monthYear = new Intl.DateTimeFormat("sv-SE", { month: "long", year: "numeric", timeZone: "Europe/Oslo" });
+const dateTime = new Intl.DateTimeFormat("sv-SE", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Oslo" });
 
 function recordsByMonth(counts: StockCountSummary[], shipments: ShipmentSummary[]) {
   const records: StockRecord[] = [

@@ -9,7 +9,7 @@ import { formatPrice } from "../catalogue/format";
 import { shipmentRequest } from "./api";
 import { ShipmentForm } from "./shipment-form";
 
-const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "medium" });
+const dateTime = new Intl.DateTimeFormat("sv-SE", { dateStyle: "medium", timeStyle: "medium" });
 
 function ShipmentTime({ value }: { value: string }) {
   return <time dateTime={value}>{dateTime.format(new Date(value))}</time>;

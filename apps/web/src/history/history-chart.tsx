@@ -12,11 +12,11 @@ import type { InventoryFigures, InventoryView } from "../../../../shared/valuati
 import { formatPrice } from "../catalogue/format";
 
 const oslo = "Europe/Oslo";
-const day = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", timeZone: oslo });
-const month = new Intl.DateTimeFormat(undefined, { month: "short", year: "numeric", timeZone: oslo });
-const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short", timeZone: oslo });
-const count = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
-const compact = new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 });
+const day = new Intl.DateTimeFormat("sv-SE", { month: "short", day: "numeric", timeZone: oslo });
+const month = new Intl.DateTimeFormat("sv-SE", { month: "short", year: "numeric", timeZone: oslo });
+const dateTime = new Intl.DateTimeFormat("sv-SE", { dateStyle: "medium", timeStyle: "short", timeZone: oslo });
+const count = new Intl.NumberFormat("sv-SE", { maximumFractionDigits: 2 });
+const compact = new Intl.NumberFormat("sv-SE", { notation: "compact", maximumFractionDigits: 1 });
 const stepAfter = d3Curve(curveStepAfter);
 const primary = "var(--primary)";
 const secondary = "#466b36";

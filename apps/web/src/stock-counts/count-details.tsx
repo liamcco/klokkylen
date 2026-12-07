@@ -11,7 +11,7 @@ import { jsonRequest } from "~/shared/api";
 import { formatPrice, readOptionalDecimal } from "../catalogue/format";
 import { refreshStock, stockCountRequest } from "./api";
 
-const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "medium" });
+const dateTime = new Intl.DateTimeFormat("sv-SE", { dateStyle: "medium", timeStyle: "medium" });
 
 function CountTime({ value }: { value: string }) {
   return <time dateTime={value}>{dateTime.format(new Date(value))}</time>;

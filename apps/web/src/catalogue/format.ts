@@ -1,7 +1,12 @@
 import type { Price } from "../../../../shared/catalogue";
 
-const currency = new Intl.NumberFormat("en", { style: "currency", currency: "SEK", currencyDisplay: "code" });
+const currency = new Intl.NumberFormat("sv-SE", { style: "currency", currency: "SEK", currencyDisplay: "code" });
 export const formatPrice = (amountMinor: number) => currency.format(amountMinor / 100);
+
+const date = new Intl.DateTimeFormat("sv-SE", { dateStyle: "medium", timeZone: "UTC" });
+export const formatDate = (value: string) => date.format(new Date(`${value}T00:00:00Z`));
+
+const measurement = new Intl.NumberFormat("sv-SE", { maximumFractionDigits: 2 });
 
 export function readOptionalDecimal(value: string, label: string, decimalPlaces: number) {
   const decimal = value.trim().replace(",", ".");
@@ -36,7 +41,7 @@ export function drinkMeasurements({ volumeMl, alcoholByVolume }: {
   alcoholByVolume: number | null;
 }) {
   return [
-    volumeMl == null ? null : `${volumeMl / 10} cL`,
-    alcoholByVolume == null ? null : `${alcoholByVolume}% ABV`,
+    volumeMl == null ? null : `${measurement.format(volumeMl / 10)} cl`,
+    alcoholByVolume == null ? null : `${measurement.format(alcoholByVolume)} %`,
   ].filter(Boolean).join(" / ");
 }

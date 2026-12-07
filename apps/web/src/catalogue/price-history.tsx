@@ -8,9 +8,9 @@ import { Textarea } from "~/shared/ui/textarea";
 import { Button } from "~/shared/ui/button";
 import { catalogueRequest, jsonRequest, sellingPricesQuery } from "./api";
 import { PriceFields } from "./price-fields";
-import { formatPrice, readPriceFields } from "./format";
+import { formatDate, formatPrice, readPriceFields } from "./format";
 
-const auditTime = new Intl.DateTimeFormat("en", {
+const auditTime = new Intl.DateTimeFormat("sv-SE", {
   dateStyle: "medium",
   timeStyle: "short",
   timeZone: "Europe/Oslo",
@@ -60,14 +60,14 @@ export function PriceHistory({ id, today, kind, onSave }: {
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
                 <p className="font-semibold tabular-nums">{formatPrice(entry.amountMinor)}</p>
-                <p className="text-sm text-muted-foreground">Gäller från <time>{entry.effectiveDate}</time></p>
+                <p className="text-sm text-muted-foreground">Gäller från <time>{formatDate(entry.effectiveDate)}</time></p>
               </div>
               <Button
                 variant="ghost"
                 size="sm"
                 disabled={Boolean(editing)}
                 onClick={() => setEditing(entry)}
-                aria-label={`Correct price effective ${entry.effectiveDate}`}
+                aria-label={`Correct price effective ${formatDate(entry.effectiveDate)}`}
               >
                 Correct
               </Button>
@@ -89,7 +89,7 @@ export function PriceEntryAudit({ entry }: { entry: PriceEntry }) {
       <p className="mt-2">Registrerad {auditTime.format(new Date(entry.createdAt))}</p>
       {entry.corrections.map((correction) => (
         <div key={correction.revision} className="mt-2 border-l-2 border-border pl-3">
-          <p>Tidigare {formatPrice(correction.previousAmountMinor)}, gällde från {correction.previousEffectiveDate}</p>
+          <p>Tidigare {formatPrice(correction.previousAmountMinor)}, gällde från {formatDate(correction.previousEffectiveDate)}</p>
           <p className="break-words">{correction.reason}</p>
           <p className="text-muted-foreground">
             {auditTime.format(new Date(correction.correctedAt))}
@@ -129,7 +129,7 @@ function PriceForm({ path, today, label, entry, onSave, onCancel }: {
 
   return (
     <form className="mt-3 grid gap-3 rounded-md border border-border/60 bg-background p-3" onSubmit={submit}>
-      <h4 className="font-semibold">{entry ? `Correct price effective ${entry.effectiveDate}` : "Lägg till prisändring"}</h4>
+      <h4 className="font-semibold">{entry ? `Correct price effective ${formatDate(entry.effectiveDate)}` : "Lägg till prisändring"}</h4>
       <PriceFields today={today} price={entry} label={label} />
       {entry && (
         <Field>

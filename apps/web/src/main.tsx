@@ -1,8 +1,10 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createRootRoute, createRoute, createRouter, lazyRouteComponent, Link, Outlet, redirect, RouterProvider, useMatchRoute } from "@tanstack/react-router";
+import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
+import { createRootRoute, createRoute, createRouter, lazyRouteComponent, Link, Outlet, redirect, RouterProvider, useLocation, useMatchRoute } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { fridgeQuery, productsQuery } from "./catalogue/api";
+import { hubSignInHref, sessionQuery, signOut } from "./auth/api";
+import { SignInPage } from "./auth/sign-in-page";
 import { FridgePage } from "./fridge/fridge-page";
 import { historyEventsQuery, inventoryHistoryQuery, type EventLogSearch } from "./history/api";
 import { liquorProductsQuery } from "./liquor/api";
@@ -11,22 +13,40 @@ import { stockCountsQuery } from "./stock-counts/api";
 import { valuationQuery } from "./valuation/api";
 import { readHistoryRange, type HistoryRange } from "../../../shared/history";
 import type { InventoryView } from "../../../shared/valuation";
+import { onAccessLost } from "./shared/api";
+import { Alert, AlertTitle } from "./shared/ui/alert";
+import { Button } from "./shared/ui/button";
 import "./styles.css";
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 15_000 } } });
-const rootRoute = createRootRoute({ component: AppLayout });
+const rootRoute = createRootRoute({
+  beforeLoad: async () => ({ session: await queryClient.ensureQueryData(sessionQuery) }),
+  component: AppLayout,
+});
 const homeRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/",
-  loader: () => {
-    void queryClient.prefetchQuery(fridgeQuery);
-    void queryClient.prefetchQuery(liquorProductsQuery);
+  validateSearch: (search: Record<string, unknown>): { returnTo?: string } => ({
+    returnTo: typeof search.returnTo === "string" ? search.returnTo : undefined,
+  }),
+  loader: ({ context: { session } }) => {
+    if (session) void queryClient.prefetchQuery(fridgeQuery);
+    if (session?.admin) void queryClient.prefetchQuery(liquorProductsQuery);
   },
   component: FridgePage,
 });
-const catalogueRoute = createRoute({
+/** Admin pages. Others go to the fridge, where signed-out visitors sign in and come back. */
+const adminRoute = createRoute({
   getParentRoute: () => rootRoute,
-  path: "/admin/products",
+  path: "/admin",
+  beforeLoad: ({ context: { session }, location }) => {
+    if (!session) throw redirect({ to: "/", search: { returnTo: location.href }, replace: true });
+    if (!session.admin) throw redirect({ to: "/", replace: true });
+  },
+});
+const catalogueRoute = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "/products",
   validateSearch: (search: Record<string, unknown>): { create?: true } => ({
     create: search.create === true ? true : undefined,
   }),
@@ -34,8 +54,8 @@ const catalogueRoute = createRoute({
   component: lazyRouteComponent(() => import("./catalogue/catalogue-page"), "CataloguePage"),
 });
 const stockRecordsRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/admin/stock-records",
+  getParentRoute: () => adminRoute,
+  path: "/stock-records",
   loader: () => {
     void queryClient.prefetchQuery(stockCountsQuery);
     void queryClient.prefetchQuery(shipmentsQuery);
@@ -44,18 +64,18 @@ const stockRecordsRoute = createRoute({
   component: lazyRouteComponent(() => import("./stock-records/stock-records-page"), "StockRecordsPage"),
 });
 const stockCountRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/admin/stock-counts",
+  getParentRoute: () => adminRoute,
+  path: "/stock-counts",
   beforeLoad: () => { throw redirect({ to: "/admin/stock-records", replace: true }); },
 });
 const shipmentRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/admin/shipments",
+  getParentRoute: () => adminRoute,
+  path: "/shipments",
   beforeLoad: () => { throw redirect({ to: "/admin/stock-records", replace: true }); },
 });
 const liquorRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/admin/liquor",
+  getParentRoute: () => adminRoute,
+  path: "/liquor",
   loader: () => { void queryClient.prefetchQuery(liquorProductsQuery); },
   component: lazyRouteComponent(() => import("./liquor/liquor-page"), "LiquorPage"),
 });
@@ -64,8 +84,8 @@ const readInventorySearch = (search: Record<string, unknown>): { range: HistoryR
   view: search.view === "liquor" ? "liquor" : "cans",
 });
 const inventoryRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/admin/inventory",
+  getParentRoute: () => adminRoute,
+  path: "/inventory",
   validateSearch: readInventorySearch,
   loaderDeps: ({ search }) => ({ range: search.range }),
   loader: ({ deps: { range } }) => {
@@ -75,19 +95,19 @@ const inventoryRoute = createRoute({
   component: lazyRouteComponent(() => import("./inventory/inventory-page"), "InventoryPage"),
 });
 const valuationRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/admin/valuation",
+  getParentRoute: () => adminRoute,
+  path: "/valuation",
   beforeLoad: () => { throw redirect({ to: "/admin/inventory", search: readInventorySearch({}), replace: true }); },
 });
 const historyRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/admin/history",
+  getParentRoute: () => adminRoute,
+  path: "/history",
   validateSearch: readInventorySearch,
   beforeLoad: ({ search }) => { throw redirect({ to: "/admin/inventory", search, replace: true }); },
 });
 const eventLogRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/admin/history/events",
+  getParentRoute: () => adminRoute,
+  path: "/history/events",
   validateSearch: (search: Record<string, unknown>): EventLogSearch => ({
     range: readHistoryRange(String(search.range)) ?? "30",
     at: typeof search.at === "string" && Number.isFinite(Date.parse(search.at)) ? search.at : undefined,
@@ -102,7 +122,10 @@ const router = createRouter({
   defaultPreload: "intent",
   defaultPreloadDelay: 50,
   defaultPreloadStaleTime: 0,
-  routeTree: rootRoute.addChildren([homeRoute, catalogueRoute, stockRecordsRoute, stockCountRoute, shipmentRoute, liquorRoute, inventoryRoute, valuationRoute, historyRoute, eventLogRoute]),
+  routeTree: rootRoute.addChildren([
+    homeRoute,
+    adminRoute.addChildren([catalogueRoute, stockRecordsRoute, stockCountRoute, shipmentRoute, liquorRoute, inventoryRoute, valuationRoute, historyRoute, eventLogRoute]),
+  ]),
 });
 
 declare module "@tanstack/react-router" {
@@ -111,8 +134,7 @@ declare module "@tanstack/react-router" {
   }
 }
 
-const navLinks = [
-  { to: "/", label: "Kyl" },
+const adminNavLinks = [
   { to: "/admin/products", label: "Produktkatalog" },
   { to: "/admin/stock-records", label: "Lagerposter" },
   { to: "/admin/liquor", label: "Sprit" },
@@ -121,27 +143,73 @@ const navActiveOptions = { exact: true, includeSearch: false };
 
 function AppLayout() {
   const matchRoute = useMatchRoute();
+  const location = useLocation();
   const inEventLog = Boolean(matchRoute({ to: "/admin/history/events" }));
+  const { data: session } = useQuery(sessionQuery);
+
+  if (!session) {
+    return (
+      <main className="layout-width pt-10 pb-10 sm:pt-16">
+        <SignInPage />
+      </main>
+    );
+  }
 
   return (
     <>
       <header className="sticky top-0 z-20 border-b bg-card">
-        <nav aria-label="Huvudmeny" className="layout-width flex flex-wrap gap-1 py-2">
-          {navLinks.map(({ to, label }) => (
-            <Link key={to} to={to} preload="viewport" activeOptions={navActiveOptions} className="nav-link">{label}</Link>
-          ))}
-          <Link to="/admin/inventory" search={readInventorySearch} preload="viewport" activeOptions={navActiveOptions}
-            inactiveProps={inEventLog ? { "aria-current": "location" } : undefined} className="nav-link">
-            Lager
-          </Link>
-        </nav>
+        <div className="layout-width flex flex-wrap items-center justify-between gap-2 py-2">
+          <nav aria-label="Huvudmeny" className="flex flex-wrap gap-1">
+            <Link to="/" preload="viewport" activeOptions={navActiveOptions} className="nav-link">Kyl</Link>
+            {session.admin && (
+              <>
+                {adminNavLinks.map(({ to, label }) => (
+                  <Link key={to} to={to} preload="viewport" activeOptions={navActiveOptions} className="nav-link">{label}</Link>
+                ))}
+                <Link to="/admin/inventory" search={readInventorySearch} preload="viewport" activeOptions={navActiveOptions}
+                  inactiveProps={inEventLog ? { "aria-current": "location" } : undefined} className="nav-link">
+                  Lager
+                </Link>
+              </>
+            )}
+          </nav>
+          <div className="flex items-center gap-2 text-sm">
+            {session.name && <span className="text-muted-foreground">{session.name}</span>}
+            <Button variant="ghost" size="sm" onClick={() => void signOutAndReturn()}>Logga ut</Button>
+          </div>
+        </div>
       </header>
       <main className="layout-width pt-6 pb-10 sm:pt-10">
+        {session.renewalRequired && (
+          <Alert className="mb-6">
+            <AlertTitle>Din CSK Hub-inloggning har gått ut. Förnya den för att fortsätta administrera.</AlertTitle>
+            <Button variant="link" className="w-fit px-0" nativeButton={false}
+              render={<a href={hubSignInHref(location.href)} />}>Förnya inloggningen</Button>
+          </Alert>
+        )}
         <Outlet />
       </main>
     </>
   );
 }
+
+async function refreshAccess() {
+  await queryClient.invalidateQueries({ queryKey: sessionQuery.queryKey });
+  await router.invalidate();
+}
+
+async function signOutAndReturn() {
+  await signOut();
+  queryClient.clear();
+  await router.navigate({ to: "/", replace: true });
+  await refreshAccess();
+}
+
+onAccessLost(() => {
+  // Only a session that claims more access than the server grants needs refreshing.
+  const session = queryClient.getQueryData(sessionQuery.queryKey);
+  if (session) void refreshAccess();
+});
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

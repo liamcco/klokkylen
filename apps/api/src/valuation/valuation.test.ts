@@ -4,10 +4,11 @@ import type { StockCount } from "../../../../shared/stock-counts";
 import type { InventoryValuation } from "../../../../shared/valuation";
 import type { InventoryHistory } from "../../../../shared/history";
 import { createApp } from "../app";
+import { adminAccess } from "../auth/test-access";
 
 const url = process.env.CATALOGUE_TEST_DATABASE_URL;
 const client = url ? postgres(url) : undefined;
-const app = createApp(client);
+const app = createApp(client, adminAccess);
 const integrationTest = test.skipIf(!client);
 afterAll(async () => client?.end());
 
@@ -37,7 +38,7 @@ async function valuation(at?: string): Promise<InventoryValuation> {
 }
 
 test("valuation reports an unavailable stock database", async () => {
-  const response = await createApp().request("/api/valuation");
+  const response = await createApp(undefined, adminAccess).request("/api/valuation");
   expect(response.status).toBe(503);
 });
 

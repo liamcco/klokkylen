@@ -3,10 +3,11 @@ import postgres from "postgres";
 import type { LiquorBottle, LiquorProduct } from "../../../../shared/liquor";
 import type { Shipment } from "../../../../shared/shipments";
 import { createApp } from "../app";
+import { adminAccess } from "../auth/test-access";
 
 const url = process.env.CATALOGUE_TEST_DATABASE_URL;
 const client = url ? postgres(url) : undefined;
-const app = createApp(client);
+const app = createApp(client, adminAccess);
 const integrationTest = test.skipIf(!client);
 afterAll(async () => client?.end());
 

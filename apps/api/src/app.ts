@@ -9,10 +9,26 @@ import { liquorRoutes } from "./liquor/routes";
 import { shipmentRoutes } from "./shipments/routes";
 import { stockCountRoutes } from "./stock-counts/routes";
 import { valuationRoutes } from "./valuation/routes";
+import { createAccess } from "./auth";
+import { requireAccess, type ResolveViewer, type ViewerEnv } from "./auth/viewer";
 
-export function createApp(client?: ReturnType<typeof postgres>) {
+export type AppOptions = {
+  resolveViewer: ResolveViewer;
+  /** Sign-in, renewal, session and sign-out routes. They don't require a session. */
+  authRoutes?: Hono;
+};
+
+const adminAreas = ["/products", "/stock-counts", "/shipments", "/liquor", "/valuation", "/history"];
+
+export function createApp(client: ReturnType<typeof postgres> | undefined, { resolveViewer, authRoutes }: AppOptions) {
   const db = client ? drizzle({ client }) : undefined;
-  const app = new Hono().basePath("/api");
+  const app = new Hono<ViewerEnv>().basePath("/api");
+  if (authRoutes) app.route("/auth", authRoutes);
+
+  // Every member may see drink availability; everything else in the inventory is admin work.
+  const access = requireAccess(resolveViewer, ["/api/products/fridge"]);
+  for (const area of adminAreas) app.use(`${area}/*`, access);
+
   app.route("/products", catalogueRoutes(db));
   app.route("/stock-counts", stockCountRoutes(db));
   app.route("/shipments", shipmentRoutes(db));
@@ -43,6 +59,5 @@ export function createApp(client?: ReturnType<typeof postgres>) {
 }
 
 const databaseUrl = process.env.DATABASE_URL;
-export default createApp(databaseUrl
-  ? postgres(databaseUrl, { connect_timeout: 5, idle_timeout: 20, max: 2 })
-  : undefined);
+const client = databaseUrl ? postgres(databaseUrl, { connect_timeout: 5, idle_timeout: 20, max: 2 }) : undefined;
+export default createApp(client, createAccess(client, process.env));

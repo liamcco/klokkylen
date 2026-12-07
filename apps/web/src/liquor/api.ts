@@ -10,7 +10,10 @@ export function useLiquorSave(path: string, onSave: () => void) {
   return useMutation({
     mutationFn: (body: () => object) => liquorRequest<{ id: string }>(path, jsonRequest("POST", body())),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["liquor"] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["liquor"] }),
+        queryClient.invalidateQueries({ queryKey: ["history"] }),
+      ]);
       onSave();
     },
   });

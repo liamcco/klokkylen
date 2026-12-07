@@ -5,7 +5,7 @@ import type { ProductList } from "../../../../shared/catalogue";
 import { recordedReceiptAmount, shipmentUnits, type Shipment, type ShipmentReceipt, type ShipmentSummary } from "../../../../shared/shipments";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button, buttonVariants } from "~/shared/ui/button";
-import { catalogueRequest } from "../catalogue/api";
+import { productsQuery } from "../catalogue/api";
 import { formatPrice } from "../catalogue/format";
 import { shipmentRequest } from "./api";
 import { ShipmentForm } from "./shipment-form";
@@ -50,17 +50,17 @@ function Receipt({ receipt, nameFor }: { receipt: ShipmentReceipt; nameFor: (id:
   );
 }
 
-function ShipmentDetails({ id, catalogue, onSave }: {
+export function ShipmentDetails({ id, catalogue, onSave }: {
   id: string;
   catalogue: ProductList;
-  onSave: (id: string) => void;
+  onSave?: (id: string) => void;
 }) {
   const [original, setOriginal] = useState<Shipment | null>(null);
   const detail = useQuery({
     queryKey: ["shipments", id],
     queryFn: ({ signal }) => shipmentRequest<Shipment>(`/${id}`, { signal }),
   });
-  if (original) return <ShipmentForm catalogue={catalogue} original={original}
+  if (original && onSave) return <ShipmentForm catalogue={catalogue} original={original}
     onCancel={() => setOriginal(null)} onSave={(saved) => { setOriginal(null); onSave(saved); }} />;
   if (detail.isPending) return <p role="status" className="text-muted-foreground">Loading shipment…</p>;
   if (detail.isError) return <Alert variant="destructive">
@@ -77,7 +77,7 @@ function ShipmentDetails({ id, catalogue, onSave }: {
     <div className="grid gap-3 px-3 pb-3 text-sm sm:px-4 sm:pb-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-muted-foreground">Saved <ShipmentTime value={shipment.savedAt} /></p>
-        <Button variant="outline" size="sm" onClick={() => setOriginal(shipment)}>Correct shipment</Button>
+        {onSave && <Button variant="outline" size="sm" onClick={() => setOriginal(shipment)}>Correct shipment</Button>}
       </div>
       <Receipt receipt={shipment} nameFor={nameFor} />
       <details>
@@ -131,10 +131,7 @@ function ShipmentDetails({ id, catalogue, onSave }: {
 export function ShipmentPage() {
   const [creating, setCreating] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
-  const catalogue = useQuery({
-    queryKey: ["products"],
-    queryFn: ({ signal }) => catalogueRequest<ProductList>("", { signal }),
-  });
+  const catalogue = useQuery(productsQuery);
   const history = useQuery({
     queryKey: ["shipments"],
     queryFn: ({ signal }) => shipmentRequest<ShipmentSummary[]>("", { signal }),

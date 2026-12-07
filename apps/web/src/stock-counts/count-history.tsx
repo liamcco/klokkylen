@@ -49,7 +49,7 @@ export function CountHistory({ selected, select }: { selected: string | null; se
   );
 }
 
-function CountDetails({ id }: { id: string }) {
+export function CountDetails({ id }: { id: string }) {
   const [editing, setEditing] = useState<string | null>(null);
   const count = useQuery({
     queryKey: ["stock-counts", id],

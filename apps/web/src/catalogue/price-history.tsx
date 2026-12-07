@@ -6,7 +6,7 @@ import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Field, FieldLabel } from "~/shared/ui/field";
 import { Textarea } from "~/shared/ui/textarea";
 import { Button } from "~/shared/ui/button";
-import { catalogueRequest, jsonRequest } from "./api";
+import { catalogueRequest, jsonRequest, sellingPricesQuery } from "./api";
 import { PriceFields } from "./price-fields";
 import { formatPrice, readPriceFields } from "./format";
 
@@ -22,10 +22,7 @@ export function PriceHistory({ id, today, onSave }: {
   onSave: () => Promise<void>;
 }) {
   const path = "/" + id + "/prices";
-  const history = useQuery({
-    queryKey: ["selling-prices", id],
-    queryFn: ({ signal }) => catalogueRequest<PriceEntry[]>(path, { signal }),
-  });
+  const history = useQuery(sellingPricesQuery(id));
   const [editing, setEditing] = useState<"new" | PriceEntry | null>(null);
 
   return (
@@ -72,26 +69,32 @@ export function PriceHistory({ id, today, onSave }: {
                 Correct
               </Button>
             </div>
-            <details className="mt-1 text-sm">
-              <summary className="cursor-pointer text-muted-foreground">
-                {entry.corrections.length ? `Corrections (${entry.corrections.length})` : "Entry details"}
-              </summary>
-              <p className="mt-2">Recorded {auditTime.format(new Date(entry.createdAt))}</p>
-              {entry.corrections.map((correction) => (
-                <div key={correction.revision} className="mt-2 border-l-2 border-border pl-3">
-                  <p>Previously {formatPrice(correction.previousAmountMinor)}, effective {correction.previousEffectiveDate}</p>
-                  <p className="break-words">{correction.reason}</p>
-                  <p className="text-muted-foreground">
-                    {auditTime.format(new Date(correction.correctedAt))}
-                    {correction.correctedBy ? ` · ${correction.correctedBy}` : " · Open access"}
-                  </p>
-                </div>
-              ))}
-            </details>
+            <PriceEntryAudit entry={entry} />
           </li>
         ))}
       </ul>
     </section>
+  );
+}
+
+export function PriceEntryAudit({ entry }: { entry: PriceEntry }) {
+  return (
+    <details className="mt-1 text-sm">
+      <summary className="cursor-pointer text-muted-foreground">
+        {entry.corrections.length ? `Corrections (${entry.corrections.length})` : "Entry details"}
+      </summary>
+      <p className="mt-2">Recorded {auditTime.format(new Date(entry.createdAt))}</p>
+      {entry.corrections.map((correction) => (
+        <div key={correction.revision} className="mt-2 border-l-2 border-border pl-3">
+          <p>Previously {formatPrice(correction.previousAmountMinor)}, effective {correction.previousEffectiveDate}</p>
+          <p className="break-words">{correction.reason}</p>
+          <p className="text-muted-foreground">
+            {auditTime.format(new Date(correction.correctedAt))}
+            {correction.correctedBy ? ` · ${correction.correctedBy}` : " · Open access"}
+          </p>
+        </div>
+      ))}
+    </details>
   );
 }
 

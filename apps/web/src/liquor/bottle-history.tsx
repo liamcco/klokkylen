@@ -105,7 +105,7 @@ function BottleRow({ bottle }: { bottle: LiquorBottle }) {
   </li>;
 }
 
-export function BottleHistory({ productId }: { productId: string }) {
+export function BottleHistory({ productId, bottleId }: { productId: string; bottleId?: string }) {
   const history = useQuery({
     queryKey: ["liquor", productId],
     queryFn: ({ signal }) => liquorRequest<{ bottles: LiquorBottle[] }>(`/${productId}`, { signal }),
@@ -115,8 +115,10 @@ export function BottleHistory({ productId }: { productId: string }) {
     <AlertTitle>{history.error.message}</AlertTitle>
     <Button variant="link" onClick={() => void history.refetch()}>Retry</Button>
   </Alert>;
-  if (!history.data.bottles.length) return <p className="text-sm text-muted-foreground">No bottles recorded.</p>;
+  const bottles = bottleId ? history.data.bottles.filter((bottle) => bottle.id === bottleId) : history.data.bottles;
+  if (bottleId && !bottles.length) return <p role="status">Bottle could not be found.</p>;
+  if (!bottles.length) return <p className="text-sm text-muted-foreground">No bottles recorded.</p>;
   return <ul aria-label="Bottles" className="divide-y border-t text-sm">
-    {history.data.bottles.map((bottle) => <BottleRow key={bottle.id} bottle={bottle} />)}
+    {bottles.map((bottle) => <BottleRow key={bottle.id} bottle={bottle} />)}
   </ul>;
 }

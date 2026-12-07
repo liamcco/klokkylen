@@ -1,13 +1,12 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ProductList } from "../../../../shared/catalogue";
 import { maxStockQuantity, type StockCountSummary } from "../../../../shared/stock-counts";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
 import { Input } from "~/shared/ui/input";
 import { Label } from "~/shared/ui/label";
 import { jsonRequest } from "~/shared/api";
-import { catalogueRequest } from "../catalogue/api";
+import { productsQuery } from "../catalogue/api";
 import { drinkMeasurements } from "../catalogue/format";
 import { refreshStock, stockCountRequest } from "./api";
 
@@ -19,10 +18,7 @@ export function CountForm({ onSave, onCancel }: { onSave: (id: string) => void; 
   const [openedAt] = useState(() => new Date());
   const defaultCountedAt = localDateTime(openedAt);
   const queryClient = useQueryClient();
-  const catalogue = useQuery({
-    queryKey: ["products"],
-    queryFn: ({ signal }) => catalogueRequest<ProductList>("", { signal }),
-  });
+  const catalogue = useQuery(productsQuery);
   const drinks = catalogue.data?.products.filter((product) => product.kind === "unit") ?? [];
   const save = useMutation({
     mutationFn: (data: FormData) => {

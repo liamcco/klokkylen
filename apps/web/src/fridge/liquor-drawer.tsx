@@ -27,7 +27,7 @@ export function LiquorDrawer({ view, perPage }: { view: "fridge" | "list"; perPa
   if (view === "list") {
     return (
       <section aria-labelledby="liquor-list" className="rounded-xl border bg-card px-4 py-3">
-        <h2 id="liquor-list" className="text-sm font-semibold">Spritlåda</h2>
+        <h2 id="liquor-list" className="text-sm font-semibold">Spritförråd</h2>
         {status}
         {bottles?.length === 0 && <p className="py-2 text-sm text-muted-foreground">{emptyMessage}</p>}
         {!!bottles?.length && (
@@ -48,7 +48,7 @@ export function LiquorDrawer({ view, perPage }: { view: "fridge" | "list"; perPa
     <details className="liquor-drawer group" open>
       <summary className="liquor-drawer-front">
         <span aria-hidden="true" className="liquor-drawer-handle" />
-        Liquor drawer
+        Spritförråd
         <ChevronDown aria-hidden="true" className="size-4 group-open:rotate-180" />
       </summary>
       <div className="liquor-drawer-interior">
@@ -71,7 +71,7 @@ function BottleLabel({ product }: { product: LiquorProduct }) {
   return (
     <>
       <p className="break-words font-semibold">{product.name}</p>
-      <p className="text-xs text-muted-foreground tabular-nums">{product.opened} opened, {product.unopened} unopened</p>
+      <p className="text-xs text-muted-foreground tabular-nums">{product.opened} öppnade, {product.unopened} oöppnade</p>
     </>
   );
 }

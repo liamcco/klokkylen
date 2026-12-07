@@ -30,7 +30,7 @@ function HistoryPrice({ id, productId }: { id: string; productId: string }) {
   const entry = prices.data.find((price) => price.id === id);
   if (!entry) return <p role="status">Prisändringen kunde inte hittas.</p>;
   return <>
-    <p><strong>{formatPrice(entry.amountMinor)}</strong> effective <time>{formatDate(entry.effectiveDate)}</time></p>
+    <p><strong>{formatPrice(entry.amountMinor)}</strong> gäller från <time>{formatDate(entry.effectiveDate)}</time></p>
     <PriceEntryAudit entry={entry} />
   </>;
 }

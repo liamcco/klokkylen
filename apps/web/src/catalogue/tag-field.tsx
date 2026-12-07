@@ -36,7 +36,7 @@ export function TagField({ tags, onChange, disabled }: {
             <li key={tag} className="min-w-0 max-w-full">
               <Badge variant="secondary" className="h-auto max-w-full gap-1 whitespace-normal">
                 <span className="min-w-0 wrap-anywhere">{tag}</span>
-                <Button type="button" variant="ghost" size="icon-xs" aria-label={`Remove tag ${tag}`}
+                <Button type="button" variant="ghost" size="icon-xs" aria-label={`Ta bort taggen ${tag}`}
                   onClick={() => onChange(tags.filter((item) => item !== tag))}><X /></Button>
               </Badge>
             </li>
@@ -71,7 +71,7 @@ export function TagField({ tags, onChange, disabled }: {
                 {(tag: string) => (
                   <Combobox.Item key={tag} value={tag}
                     className="cursor-pointer rounded-md px-2 py-1.5 wrap-anywhere data-highlighted:bg-muted">
-                    {tag === create ? `Create “${tag}”` : tag}
+                    {tag === create ? `Skapa ”${tag}”` : tag}
                   </Combobox.Item>
                 )}
               </Combobox.List>
@@ -80,7 +80,7 @@ export function TagField({ tags, onChange, disabled }: {
         </Combobox.Portal>
       </Combobox.Root>
       <FieldDescription id="product-tags-hint">
-        {atLimit ? `Up to ${maxProductTags} tags per product.` : "Välj ett förslag eller skapa en tagg och spara sedan produkten."}
+        {atLimit ? `Högst ${maxProductTags} taggar per produkt.` : "Välj ett förslag eller skapa en tagg och spara sedan produkten."}
       </FieldDescription>
       {catalogue.isError && (
         <p role="status" className="text-sm text-muted-foreground">

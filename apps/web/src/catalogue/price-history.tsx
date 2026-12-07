@@ -67,9 +67,9 @@ export function PriceHistory({ id, today, kind, onSave }: {
                 size="sm"
                 disabled={Boolean(editing)}
                 onClick={() => setEditing(entry)}
-                aria-label={`Correct price effective ${formatDate(entry.effectiveDate)}`}
-              >
-                Correct
+                aria-label={`Korrigera pris från ${formatDate(entry.effectiveDate)}`}
+               >
+                Korrigera
               </Button>
             </div>
             <PriceEntryAudit entry={entry} />
@@ -84,7 +84,7 @@ export function PriceEntryAudit({ entry }: { entry: PriceEntry }) {
   return (
     <details className="mt-1 text-sm">
       <summary className="cursor-pointer text-muted-foreground">
-        {entry.corrections.length ? `Corrections (${entry.corrections.length})` : "Postuppgifter"}
+        {entry.corrections.length ? `Korrigeringar (${entry.corrections.length})` : "Postuppgifter"}
       </summary>
       <p className="mt-2">Registrerad {auditTime.format(new Date(entry.createdAt))}</p>
       {entry.corrections.map((correction) => (
@@ -93,7 +93,7 @@ export function PriceEntryAudit({ entry }: { entry: PriceEntry }) {
           <p className="break-words">{correction.reason}</p>
           <p className="text-muted-foreground">
             {auditTime.format(new Date(correction.correctedAt))}
-            {correction.correctedBy ? ` · ${correction.correctedBy}` : " · Open access"}
+            {correction.correctedBy ? ` · ${correction.correctedBy}` : " · Öppen åtkomst"}
           </p>
         </div>
       ))}
@@ -129,7 +129,7 @@ function PriceForm({ path, today, label, entry, onSave, onCancel }: {
 
   return (
     <form className="mt-3 grid gap-3 rounded-md border border-border/60 bg-background p-3" onSubmit={submit}>
-      <h4 className="font-semibold">{entry ? `Correct price effective ${formatDate(entry.effectiveDate)}` : "Lägg till prisändring"}</h4>
+      <h4 className="font-semibold">{entry ? `Korrigera pris från ${formatDate(entry.effectiveDate)}` : "Lägg till prisändring"}</h4>
       <PriceFields today={today} price={entry} label={label} />
       {entry && (
         <Field>

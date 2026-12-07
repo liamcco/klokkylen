@@ -65,7 +65,7 @@ export function CountForm({ onSave, onCancel }: { onSave: (id: string) => void; 
             <Button variant="link" className="w-fit px-0" onClick={() => void catalogue.refetch()}>Försök igen</Button>
           </Alert>}
           {catalogue.isSuccess && !drinks.length && <p className="mt-4 text-sm text-muted-foreground">
-            Register a drink in the product catalogue to start counting.
+            Registrera en dryck i produktkatalogen för att börja inventera.
           </p>}
           <ul className="mt-4 divide-y">
             {drinks.map((drink) => {

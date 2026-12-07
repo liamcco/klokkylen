@@ -41,11 +41,11 @@ export function CountDetails({ id }: { id: string }) {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="break-words font-semibold">{item.productName}</h3>
                 {!locked && editing === null && <Button type="button" variant="outline" size="sm" onClick={() => setEditing(item.productId)}>
-                  Korrigera antal<span className="sr-only"> for {item.productName}</span>
+                  Korrigera antal<span className="sr-only"> för {item.productName}</span>
                 </Button>}
               </div>
               {item.previousCountedAt && <p className="text-muted-foreground">
-                From <CountTime value={item.previousCountedAt} /> to <CountTime value={count.data.countedAt} />
+                Från <CountTime value={item.previousCountedAt} /> till <CountTime value={count.data.countedAt} />
               </p>}
               <dl className="flex flex-wrap gap-x-6 gap-y-2">
                 <div><dt>{item.expectedQuantity === null ? "Ingångslager" : "Räknat"}</dt><dd className="font-semibold tabular-nums">{item.quantity}</dd></div>
@@ -124,7 +124,7 @@ function CorrectionForm({ id, item, close }: { id: string; item: StockCountItem;
     }}>
       <fieldset disabled={save.isPending} className="grid min-w-0 gap-3">
         <Label className="grid gap-2">
-          Corrected quantity
+          Korrigerat antal
           <Input name="quantity" className="w-28" type="number" min={0} max={maxStockQuantity} step={1}
             inputMode="numeric" defaultValue={original.quantity} required />
         </Label>
@@ -141,7 +141,7 @@ function CorrectionForm({ id, item, close }: { id: string; item: StockCountItem;
           </Label>
         )}
         <Label className="grid gap-2">
-          Correction reason
+          Orsak till korrigering
           <Textarea name="reason" maxLength={1000} required />
         </Label>
         {save.isError && <Alert variant="destructive"><AlertTitle>{save.error.message}</AlertTitle></Alert>}

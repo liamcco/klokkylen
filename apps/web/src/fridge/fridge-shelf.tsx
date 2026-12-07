@@ -27,10 +27,10 @@ export function FridgeShelf<Item extends { id: string }>({ name, items, perPage,
         <h2 id={headingId} className="text-sm font-semibold">{name}</h2>
         {pageCount > 1 && (
           <div className="flex items-center gap-1">
-            <Button variant="ghost" size="icon-sm" aria-label={`Previous items on ${name}`} disabled={currentPage <= 0}
+            <Button variant="ghost" size="icon-sm" aria-label={`Föregående på ${name}`} disabled={currentPage <= 0}
               onClick={() => move(-1)}><ChevronLeft /></Button>
             <span className="text-xs tabular-nums text-muted-foreground" aria-live="polite">{currentPage + 1} / {pageCount}</span>
-            <Button variant="ghost" size="icon-sm" aria-label={`More items on ${name}`} disabled={currentPage >= pageCount - 1}
+            <Button variant="ghost" size="icon-sm" aria-label={`Fler på ${name}`} disabled={currentPage >= pageCount - 1}
               onClick={() => move(1)}><ChevronRight /></Button>
           </div>
         )}

@@ -23,6 +23,12 @@ const drinkSorts = {
 
 type DrinkSort = keyof typeof drinkSorts;
 
+const availabilityLabels: Record<FridgeDrink["availability"], string> = {
+  "In stock": "I lager",
+  "Low stock": "Få kvar",
+  "Sold out": "Slutsåld",
+};
+
 function sortDrinks(drinks: FridgeDrink[], sort: DrinkSort) {
   const { field, direction } = drinkSorts[sort];
   return [...drinks].sort((left, right) => {
@@ -123,7 +129,7 @@ function DrinkSlot({ drink }: { drink: FridgeDrink }) {
       <div className={cn("fridge-tag", soldOut && "border-t-border text-muted-foreground")}>
         <p className="break-words font-semibold">{drink.name}</p>
         <p className={cn("font-medium tabular-nums", !soldOut && "text-primary")}>{priceLabel(drink)}</p>
-        <p className="font-medium">{drink.availability}</p>
+        <p className="font-medium">{availabilityLabels[drink.availability]}</p>
         {drinkMeasurements(drink) && <p className="text-muted-foreground">{drinkMeasurements(drink)}</p>}
       </div>
     </>
@@ -149,7 +155,7 @@ function DrinkList({ id, title, drinks, emptyMessage = "Inga drycker i kylen." }
             )} />
             <div className="min-w-0 flex-1">
               <p className={cn("break-words font-medium", drink.availability === "Sold out" && "text-muted-foreground")}>{drink.name}</p>
-              <p className="text-xs font-medium">{drink.availability}</p>
+              <p className="text-xs font-medium">{availabilityLabels[drink.availability]}</p>
               {drinkMeasurements(drink) && <p className="text-muted-foreground">{drinkMeasurements(drink)}</p>}
             </div>
             <span className="tabular-nums">{priceLabel(drink)}</span>

@@ -147,14 +147,14 @@ export function ShipmentForm({ catalogue, original, onCancel, onSave }: {
                             {catalogue.products.filter((product) => product.id === line.productId || matching.has(product.id))
                               .map((product) => (
                                 <NativeSelectOption key={product.id} value={product.id}>
-                                  {product.name}{!product.active && " (Inactive)"}
+                                  {product.name}{!product.active && " (Inaktiv)"}
                                 </NativeSelectOption>
                               ))}
                           </NativeSelect>
                         </Label>
                         <Button type="button" variant="outline" onClick={() => setCreatingFor(line.key)}>Skapa produkt</Button>
                         <Button type="button" variant="ghost" disabled={lines.length === 1}
-                          aria-label={`Remove receipt line ${index + 1}`}
+                          aria-label={`Ta bort kvittorad ${index + 1}`}
                           onClick={() => setLines((current) => current.filter(({ key }) => key !== line.key))}>Ta bort</Button>
                       </div>
                       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -185,7 +185,7 @@ export function ShipmentForm({ catalogue, original, onCancel, onSave }: {
                               value={line.pantPerCan} onChange={(event) => updateLine(line.key, { pantPerCan: event.target.value })} />
                           </Label>
                           {Number.isFinite(amounts.pantMinor) && units > 0 && <p className="text-sm text-muted-foreground">
-                            Line pant <span className="font-medium tabular-nums text-foreground">{formatPrice(amounts.pantMinor)}</span>
+                            Pant på raden <span className="font-medium tabular-nums text-foreground">{formatPrice(amounts.pantMinor)}</span>
                           </p>}
                         </div>}
                         <Label className="grid gap-2">Radanteckning (valfri)
@@ -193,7 +193,7 @@ export function ShipmentForm({ catalogue, original, onCancel, onSave }: {
                         </Label>
                       </div>
                       {units > 0 && Number.isFinite(net) && <p className="text-sm text-muted-foreground">
-                        {units} {units === 1 ? "unit" : "units"} at {formatPrice(net / units)} per unit
+                        {units} {units === 1 ? "enhet" : "enheter"} à {formatPrice(net / units)} per enhet
                       </p>}
                     </div>
                   </fieldset>

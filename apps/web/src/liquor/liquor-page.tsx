@@ -24,9 +24,9 @@ function LiquorRow({ product }: { product: LiquorProduct }) {
         <div className="min-w-0">
           <h2 className="text-lg font-semibold wrap-anywhere">{name}</h2>
           <p aria-live="polite" className="text-sm text-muted-foreground tabular-nums">
-            <strong className="font-medium text-foreground">{opened}</strong> opened
+            <strong className="font-medium text-foreground">{opened}</strong> öppnade
             <span aria-hidden="true"> · </span><span className="sr-only">, </span>
-            <strong className="font-medium text-foreground">{unopened}</strong> unopened
+            <strong className="font-medium text-foreground">{unopened}</strong> oöppnade
           </p>
         </div>
       </div>
@@ -63,7 +63,7 @@ export function LiquorPage() {
       <h1>Sprit</h1>
       <div className="flex flex-wrap items-center gap-3">
         <Link to="/admin/history/events" search={{ range: "all" }} className="text-sm font-medium text-primary underline underline-offset-4">
-          Event log
+          Händelselogg
         </Link>
         {needsOpeningStock.length > 0 && !recordOpening && (
           <Button variant="outline" onClick={() => setRecordOpening(true)}>Registrera ingångslager</Button>

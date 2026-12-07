@@ -80,7 +80,7 @@ export function BarcodeField({ barcodes, draft, error, onDraft, onError, onChang
                 type="button"
                 size="icon-sm"
                 variant="ghost"
-                aria-label={`Remove barcode ${barcode}`}
+                aria-label={`Ta bort streckkod ${barcode}`}
                 onClick={() => {
                   onChange(barcodes.filter((item) => item !== barcode));
                   onError("");

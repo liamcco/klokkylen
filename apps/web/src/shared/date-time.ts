@@ -7,7 +7,7 @@ export function readLocalDateTime(value: string, label: string, initial?: Date) 
   if (initial && wallTime === localDateTime(initial)) return initial;
   const date = new Date(wallTime);
   if (Number.isNaN(date.valueOf()) || localDateTime(date) !== wallTime) {
-    throw new Error(`Enter a valid ${label} in your time zone.`);
+    throw new Error(`Ange en giltig ${label} i din tidszon.`);
   }
   return date;
 }

@@ -26,7 +26,7 @@ export function InventoryHistorySection({ range, view }: { range: HistoryRange; 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 id="inventory-history" className="text-xl font-semibold">Historik</h2>
         <Link to="/admin/history/events" search={{ range }} className={buttonVariants({ variant: "outline" })}>
-          Open event log
+          Öppna händelselogg
         </Link>
       </div>
     </header>
@@ -52,7 +52,7 @@ export function InventoryHistorySection({ range, view }: { range: HistoryRange; 
             : "Utgår från att varje flaska som tömts under perioden sålts som motsvarande snapsvolym."}
         </p>
         {profit.unvalued > 0 && <p className="mt-2 text-sm text-muted-foreground">
-          {profit.unvalued.toLocaleString("sv-SE")} {view === "cans" ? "cans" : "bottles"} excluded because data is missing.
+          {profit.unvalued.toLocaleString("sv-SE")} {view === "cans" ? "drycker" : "flaskor"} saknas eftersom uppgifter fattas.
         </p>}
       </section>}
       <HistoryChart kind="value" view={view} history={history.data} selected={selected} onSelect={(point) => setSelectedAt(point.at)} />
@@ -62,7 +62,7 @@ export function InventoryHistorySection({ range, view }: { range: HistoryRange; 
         {selected && <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-card p-3">
           <Link to="/admin/history/events" search={{ range, at: selected.at }}
             className={buttonVariants({ size: "sm" })}>
-            View events
+            Visa händelser
           </Link>
           <time dateTime={selected.at} className="mr-auto text-sm">{dateTime.format(new Date(selected.at))}</time>
           <Button size="sm" variant="ghost" onClick={() => setSelectedAt(null)}>Rensa markering</Button>

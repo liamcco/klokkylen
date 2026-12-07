@@ -29,11 +29,11 @@ export function InventoryValuationSection({ view }: { view: InventoryView }) {
 
 function ValuationTotals({ value, view }: { value: InventoryValuation; view: InventoryView }) {
   const figures = value.inventory[view];
-  const items = view === "cans" ? "cans" : "bottles";
+  const items = view === "cans" ? "drycker" : "flaskor";
   return (
     <div className="rounded-xl border bg-card p-4 sm:p-5">
       <p className="text-sm text-muted-foreground">
-        As of <time dateTime={value.at}>{dateTime.format(new Date(value.at))}</time> (Oslo time)
+        Per <time dateTime={value.at}>{dateTime.format(new Date(value.at))}</time> (Oslo-tid)
       </p>
       <div className="mt-3 grid gap-4 sm:grid-cols-2">
         <section>
@@ -41,7 +41,7 @@ function ValuationTotals({ value, view }: { value: InventoryValuation; view: Inv
           <p className="text-2xl font-semibold tabular-nums">{formatPrice(figures.purchaseValueMinor)}</p>
           {figures.unknownCost > 0 && (
             <p className="mt-2 rounded-md bg-muted px-3 py-2 text-sm">
-              Missing purchase cost ({items}) {count.format(figures.unknownCost)}
+              Inköpspris saknas ({items}) {count.format(figures.unknownCost)}
             </p>
           )}
         </section>
@@ -52,10 +52,10 @@ function ValuationTotals({ value, view }: { value: InventoryValuation; view: Inv
             <p className="text-sm text-muted-foreground">Delsumma med känt värde</p>
           )}
           {figures.missingSellingPrice > 0 && <p className="mt-2 rounded-md bg-muted px-3 py-2 text-sm">
-            Missing selling price ({items}) {count.format(figures.missingSellingPrice)}
+            Försäljningspris saknas ({items}) {count.format(figures.missingSellingPrice)}
           </p>}
           {figures.unknownMeasurements > 0 && <p className="mt-2 rounded-md bg-muted px-3 py-2 text-sm">
-            Missing volume or ABV (bottles) {count.format(figures.unknownMeasurements)}
+            Volym eller alkoholhalt saknas (flaskor) {count.format(figures.unknownMeasurements)}
           </p>}
         </section>
       </div>

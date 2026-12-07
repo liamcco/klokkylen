@@ -65,7 +65,7 @@ export function HistoryChart({ kind, view, history, selected, onSelect }: {
   const displayedUnit = view === "liquor" ? {
     value: unit, stock: "Motsvarande 4 cl-snaps med 40 % alkohol", purchase: "SEK per motsvarande snaps",
   }[kind] : kind === "purchase" ? "SEK per burk" : unit;
-  const items = view === "cans" ? "cans" : "bottles";
+  const items = view === "cans" ? "drycker" : "flaskor";
   const definition = useMemo(() => {
     const points = history.points;
     const x = (point: HistoryPoint) => new Date(point.at);
@@ -132,13 +132,13 @@ export function HistoryChart({ kind, view, history, selected, onSelect }: {
           });
           if (kind === "value" && figures.unknownCost > 0) {
             rows.push({
-              label: `Unknown purchase cost (${items})`, color: unknown,
+              label: `Okänt inköpsvärde (${items})`, color: unknown,
               value: count.format(figures.unknownCost),
             });
           }
           if (kind === "value" && figures.missingSellingPrice > 0) {
             rows.push({
-              label: `Missing selling price (${items})`, color: unknown,
+              label: `Försäljningspris saknas (${items})`, color: unknown,
               value: count.format(figures.missingSellingPrice),
             });
           }
@@ -166,13 +166,13 @@ export function HistoryChart({ kind, view, history, selected, onSelect }: {
     {kind === "value" && history.points.some((point) => point.inventory[view].unknownCost > 0) && <p className="mt-1 flex items-center gap-2 text-sm text-muted-foreground">
       <span aria-hidden="true" className="ml-1 size-2 rounded-full border-2" style={{ borderColor: unknown }} />
       {displayed && displayed.unknownCost > 0
-        ? `Unknown purchase cost (${items}) ${count.format(displayed.unknownCost)}`
+        ? `Okänt inköpsvärde (${items}) ${count.format(displayed.unknownCost)}`
         : "Cirklar markerar okända inköpsvärden"}
     </p>}
     {kind === "purchase" && <p className="mt-1 text-sm text-muted-foreground">Viktat efter lagersaldo med känt inköpspris.</p>}
     {kind === "stock" && view === "liquor" && <p className="mt-1 text-sm text-muted-foreground">
       Öppnade flaskor räknas med full volym tills de markeras som tömda.
-      {displayed && displayed.unknownMeasurements > 0 && ` Missing volume or ABV (bottles) ${count.format(displayed.unknownMeasurements)}.`}
+      {displayed && displayed.unknownMeasurements > 0 && ` Volym eller alkoholhalt saknas (flaskor): ${count.format(displayed.unknownMeasurements)}.`}
     </p>}
     <Chart definition={definition} height={200} ariaLabel={title}
       ariaDescription="Använd piltangenterna för att gå mellan ändringar. Tryck på Retur för att välja en tidpunkt och visa dess händelser."

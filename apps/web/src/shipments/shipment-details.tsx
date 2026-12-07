@@ -26,8 +26,8 @@ function Receipt({ receipt, nameFor }: { receipt: ShipmentReceipt; nameFor: (id:
             <li key={index} className="grid gap-1 py-2">
               <div className="flex flex-wrap justify-between gap-x-4"><strong>{nameFor(line.productId)}</strong><span>{formatPrice(line.netAmountMinor)}</span></div>
               <p className="text-muted-foreground">
-                {line.unitsPerPack === null ? `${units} singles` : `${line.quantity} × ${line.unitsPerPack} per pack (${units} units)`}
-                {" · "}{formatPrice(line.netAmountMinor / units)} per unit
+                {line.unitsPerPack === null ? `${units} stycken` : `${line.quantity} × ${line.unitsPerPack} per förpackning (${units} enheter)`}
+                {" · "}{formatPrice(line.netAmountMinor / units)} per styck
                 {line.pantMinor !== null && ` · Pant ${formatPrice(line.pantMinor)}`}
               </p>
               {line.note && <p className="break-words">{line.note}</p>}
@@ -86,7 +86,7 @@ export function ShipmentDetails({ id, catalogue, onSave }: {
           {shipment.audit.map((entry) => (
             <li key={entry.revision} className="grid gap-2">
               <p className="break-words"><strong>{entry.reason}</strong> · <ShipmentTime value={entry.recordedAt} />
-                {entry.recordedBy && ` by ${entry.recordedBy}`}
+                {entry.recordedBy && ` av ${entry.recordedBy}`}
               </p>
               {entry.previousReceipt && <details>
                 <summary className="w-fit cursor-pointer">Föregående kvitto</summary>
@@ -100,7 +100,7 @@ export function ShipmentDetails({ id, catalogue, onSave }: {
                     <li key={count.countId + count.productId} className="py-2">
                       <p>{nameFor(count.productId)} · <ShipmentTime value={count.countedAt} /></p>
                       <p className="text-muted-foreground">
-                        {count.expectedQuantity === null ? "Ingångslager" : `Expected ${count.expectedQuantity} · Inferred sales ${count.inferredSales} · Adjustment ${count.stockAdjustment}`}
+                        {count.expectedQuantity === null ? "Ingångslager" : `Förväntat ${count.expectedQuantity} · Beräknad försäljning ${count.inferredSales} · Justering ${count.stockAdjustment}`}
                       </p>
                     </li>
                   ))}
@@ -113,8 +113,8 @@ export function ShipmentDetails({ id, catalogue, onSave }: {
                     <li key={value.at + value.productId} className="py-2">
                       <p>{nameFor(value.productId)} · <ShipmentTime value={value.at} /></p>
                       <p className="text-muted-foreground">
-                        {value.quantity} units · Purchase value {value.purchaseValueMinor === null ? "okänt" : formatPrice(value.purchaseValueMinor)}
-                        {" · "}Selling value {value.sellingValueMinor === null ? "okänt" : formatPrice(value.sellingValueMinor)}
+                        {value.quantity} enheter · Inköpsvärde {value.purchaseValueMinor === null ? "okänt" : formatPrice(value.purchaseValueMinor)}
+                        {" · "}Försäljningsvärde {value.sellingValueMinor === null ? "okänt" : formatPrice(value.sellingValueMinor)}
                       </p>
                     </li>
                   ))}

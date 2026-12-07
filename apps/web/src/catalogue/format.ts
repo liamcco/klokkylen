@@ -12,7 +12,7 @@ export function readOptionalDecimal(value: string, label: string, decimalPlaces:
   const decimal = value.trim().replace(",", ".");
   if (!decimal) return null;
   if (!new RegExp(`^\\d+(\\.\\d{1,${decimalPlaces}})?$`).test(decimal)) {
-    throw new Error(`Enter ${label} with up to ${decimalPlaces} decimal ${decimalPlaces === 1 ? "place" : "places"}.`);
+    throw new Error(`Ange ${label} med högst ${decimalPlaces} decimal${decimalPlaces === 1 ? "" : "er"}.`);
   }
   return Number(decimal);
 }
@@ -20,7 +20,7 @@ export function readOptionalDecimal(value: string, label: string, decimalPlaces:
 export function readPriceFields(data: FormData): Price {
   const amount = String(data.get("amount")).trim().replace(",", ".");
   if (!/^\d+(\.\d{1,2})?$/.test(amount)) {
-    throw new Error("Enter a selling price with up to two decimal places.");
+    throw new Error("Ange ett försäljningspris med högst två decimaler.");
   }
   const [whole, fraction = ""] = amount.split(".");
   return {
@@ -30,10 +30,10 @@ export function readPriceFields(data: FormData): Price {
 }
 
 export const shelfLabels = {
-  beer: "Beer",
-  "cider-seltzer": "Cider & seltzer",
-  "alcohol-free": "Alcohol-free",
-  other: "Other",
+  beer: "Öl",
+  "cider-seltzer": "Cider och seltzer",
+  "alcohol-free": "Alkoholfritt",
+  other: "Övrigt",
 };
 
 export function drinkMeasurements({ volumeMl, alcoholByVolume }: {

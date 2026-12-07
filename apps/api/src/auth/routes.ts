@@ -12,7 +12,11 @@ export function localPath(value: string | undefined) {
   return value && /^\/(?![/\\])[^\0-\x1f\x7f\\]*$/.test(value) ? value : "/";
 }
 
-const hubFailed = (c: Context) => c.redirect("/?hub=failed", 303);
+function hubFailed(c: Context, returnTo = "/") {
+  const search = new URLSearchParams({ hub: "failed" });
+  if (returnTo !== "/") search.set("returnTo", returnTo);
+  return c.redirect(`/?${search}`, 303);
+}
 
 function preventCaching(c: Context) {
   c.header("Cache-Control", "no-store");
@@ -79,21 +83,21 @@ export function authRoutes({ sessions, hub, localSignIn }: AuthRouteOptions) {
   }
 
   routes.get("/sign-in", async (c) => {
+    const returnTo = localPath(c.req.query("returnTo"));
     try {
       const { authorization, transaction } = await hub.begin();
       const expires = Date.now() + transactionAgeSeconds * 1000;
-      const returnTo = encodeURIComponent(localPath(c.req.query("returnTo")));
       await setSignedCookie(
         c,
         transactionCookie,
-        [transaction.verifier, transaction.state, transaction.nonce, expires, returnTo].join("."),
+        [transaction.verifier, transaction.state, transaction.nonce, expires, encodeURIComponent(returnTo)].join("."),
         hub.cookieSecret,
         { ...cookie, maxAge: transactionAgeSeconds },
       );
       return c.redirect(authorization.href, 303);
     } catch (error) {
       console.error("Could not start CSK Hub sign-in", error);
-      return hubFailed(c);
+      return hubFailed(c, returnTo);
     }
   });
 
@@ -102,21 +106,21 @@ export function authRoutes({ sessions, hub, localSignIn }: AuthRouteOptions) {
     deleteCookie(c, transactionCookie, cookie);
     // The PKCE values are base64url, so only the trailing return path can contain dots.
     const [verifier, state, nonce, expires, ...returnPath] = signed ? signed.split(".") : [];
-    const returnTo = returnPath.join(".");
     if (!verifier || !state || !nonce || !(Number(expires) > Date.now())) return hubFailed(c);
 
+    const returnTo = localPath(decodeURIComponent(returnPath.join(".")));
     const { search, searchParams } = new URL(c.req.url);
-    if (searchParams.get("state") !== state || searchParams.has("error")) return hubFailed(c);
+    if (searchParams.get("state") !== state || searchParams.has("error")) return hubFailed(c, returnTo);
 
     try {
       const member = await hub.finish(search, { verifier, state, nonce });
       // Renewal replaces the session it renews.
       await sessions.end(c.req.raw.headers);
       startSession(c, await sessions.issue(member));
-      return c.redirect(localPath(decodeURIComponent(returnTo)), 303);
+      return c.redirect(returnTo, 303);
     } catch (error) {
       console.error("Could not complete CSK Hub sign-in", error);
-      return hubFailed(c);
+      return hubFailed(c, returnTo);
     }
   });
 

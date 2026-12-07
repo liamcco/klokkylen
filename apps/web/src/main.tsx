@@ -200,9 +200,7 @@ async function refreshAccess() {
 
 async function signOutAndReturn() {
   await signOut();
-  queryClient.clear();
-  await router.navigate({ to: "/", replace: true });
-  await refreshAccess();
+  window.location.replace("/?hub=signed-out");
 }
 
 onAccessLost(() => {

@@ -23,16 +23,24 @@ export function readShipment(body: Record<string, unknown>) {
     if (typeof line.productId !== "string") throw new RequestError("Choose a product for each line.");
     const quantity = wholeNumber(line.quantity, "quantity", 1);
     const unitsPerPack = line.unitsPerPack == null ? null : wholeNumber(line.unitsPerPack, "pack size", 1);
-    if (shipmentUnits({ quantity, unitsPerPack }) > maxStockQuantity) {
+    const units = shipmentUnits({ quantity, unitsPerPack });
+    if (units > maxStockQuantity) {
       throw new RequestError("The number of units on a line is too large.");
     }
     if (line.id != null && typeof line.id !== "string") throw new RequestError("Invalid receipt line ID.");
+    const netAmountMinor = wholeNumber(line.netAmountMinor, "net amount", 0);
+    const purchasePriceMinor = line.purchasePriceMinor === undefined ? undefined
+      : wholeNumber(line.purchasePriceMinor, "inköpspris per enhet", 0);
+    if (purchasePriceMinor !== undefined && purchasePriceMinor * units !== netAmountMinor) {
+      throw new RequestError("Radbeloppet måste stämma med antal enheter och inköpspris.");
+    }
     return {
       id: typeof line.id === "string" ? recordId(line.id) : line.id === null ? null : undefined,
       productId: recordId(line.productId),
       quantity,
       unitsPerPack,
-      netAmountMinor: wholeNumber(line.netAmountMinor, "net amount", 0),
+      netAmountMinor,
+      purchasePriceMinor,
       pantPerCanMinor: line.pantPerCanMinor == null ? null : wholeNumber(line.pantPerCanMinor, "pant per can", 0),
       note: note(line.note, "Line note"),
     };

@@ -1,25 +1,33 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Search } from "lucide-react";
 import { maxStockQuantity, type StockCountSummary } from "../../../../shared/stock-counts";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
 import { Input } from "~/shared/ui/input";
 import { Label } from "~/shared/ui/label";
 import { jsonRequest } from "~/shared/api";
+import { localDateTime, readLocalDateTime } from "~/shared/date-time";
 import { productsQuery } from "../catalogue/api";
 import { drinkMeasurements } from "../catalogue/format";
 import { refreshStock, stockCountRequest } from "./api";
 
-function localDateTime(instant: Date) {
-  return new Date(instant.getTime() - instant.getTimezoneOffset() * 60_000).toISOString().slice(0, 19);
-}
-
-export function CountForm({ onSave, onCancel }: { onSave: (id: string) => void; onCancel: () => void }) {
+export function CountForm({ onSave, onCancel }: {
+  onSave: (id: string, countedAt: string) => void;
+  onCancel: () => void;
+}) {
+  const formId = useId();
   const [openedAt] = useState(() => new Date());
-  const defaultCountedAt = localDateTime(openedAt);
+  const [search, setSearch] = useState("");
+  const [entered, setEntered] = useState<Record<string, string>>({});
   const queryClient = useQueryClient();
   const catalogue = useQuery(productsQuery);
   const drinks = catalogue.data?.products.filter((product) => product.kind === "unit") ?? [];
+  const term = search.trim().toLocaleLowerCase("sv-SE");
+  const matches = new Set(drinks
+    .filter((drink) => drink.name.toLocaleLowerCase("sv-SE").includes(term) || drink.barcodes.includes(term))
+    .map(({ id }) => id));
+  const enteredCount = drinks.filter(({ id }) => entered[id]).length;
   const save = useMutation({
     mutationFn: (data: FormData) => {
       const items = drinks.flatMap(({ id }) => {
@@ -29,77 +37,94 @@ export function CountForm({ onSave, onCancel }: { onSave: (id: string) => void; 
         }];
       });
       if (!items.length) throw new Error("Ange ett antal för minst en dryck.");
-      const entered = String(data.get("countedAt"));
-      const wallTime = entered.length === 16 ? entered + ":00" : entered;
-      const time = wallTime === defaultCountedAt ? openedAt : new Date(wallTime);
-      if (Number.isNaN(time.valueOf()) || localDateTime(time) !== wallTime) {
-        throw new Error("Ange en giltig tid för inventeringen i din tidszon.");
-      }
+      const time = readLocalDateTime(String(data.get("countedAt")), "tid för inventeringen", openedAt);
       return stockCountRequest<StockCountSummary>("", jsonRequest("POST", {
         countedAt: time.toISOString(),
         items,
       }));
     },
-    onSuccess: async ({ id }) => {
+    onSuccess: async ({ id, countedAt }) => {
       await refreshStock(queryClient);
-      onSave(id);
+      onSave(id, countedAt);
     },
   });
 
   return (
-    <section className="rounded-xl border bg-card p-4 sm:p-5" aria-labelledby="new-count">
-      <h2 id="new-count" className="text-lg font-semibold">Ny inventering</h2>
-      <p className="mt-1 text-sm text-muted-foreground">Lämna drycker som inte räknats tomma. Ange 0 om du har kontrollerat och inte hittat någon.</p>
-      <form className="mt-4" onSubmit={(event) => {
+    <form onSubmit={(event) => {
+      event.preventDefault();
+      save.mutate(new FormData(event.currentTarget));
+    }} onInvalid={(event) => {
+      const input = event.target;
+      if (input instanceof HTMLInputElement && input.closest("li[hidden]")) {
         event.preventDefault();
-        save.mutate(new FormData(event.currentTarget));
-      }}>
-        <fieldset disabled={save.isPending} className="min-w-0">
-          <div className="grid max-w-fit gap-2">
-            <Label htmlFor="counted-at">Inventerad</Label>
-            <Input id="counted-at" name="countedAt" type="datetime-local" defaultValue={defaultCountedAt} step={1} required />
-          </div>
-          {catalogue.isPending && <p role="status" className="mt-4 text-sm text-muted-foreground">Läser in drycker…</p>}
-          {catalogue.isError && <Alert variant="destructive" className="mt-4">
-            <AlertTitle>{catalogue.error.message}</AlertTitle>
-            <Button variant="link" className="w-fit px-0" onClick={() => void catalogue.refetch()}>Försök igen</Button>
-          </Alert>}
-          {catalogue.isSuccess && !drinks.length && <p className="mt-4 text-sm text-muted-foreground">
-            Registrera en dryck i produktkatalogen för att börja inventera.
-          </p>}
-          <ul className="mt-4 divide-y">
-            {drinks.map((drink) => {
-              const details = [drinkMeasurements(drink), !drink.active && "Inaktiv"].filter(Boolean).join(" · ");
-              return (
-                <li key={drink.id} className="grid grid-cols-[minmax(0,1fr)_6rem] items-end gap-x-4 gap-y-2 py-3 sm:grid-cols-[minmax(0,1fr)_6rem_minmax(0,1fr)]">
-                  <div className="self-center">
-                    <p id={`drink-${drink.id}`} className="break-words text-sm font-semibold">{drink.name}</p>
-                    {details && <p className="text-xs text-muted-foreground">{details}</p>}
+        setSearch("");
+        requestAnimationFrame(() => input.reportValidity());
+      }
+    }}>
+      <fieldset disabled={save.isPending} className="min-w-0">
+        <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]">
+          <Label className="grid gap-2">Inventerad
+            <Input className="h-11" name="countedAt" type="datetime-local" defaultValue={localDateTime(openedAt)} step={1} required />
+          </Label>
+          <Label className="grid gap-2">Hitta dryck
+            <span className="relative">
+              <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input type="search" className="h-11 pl-9" placeholder="Namn eller streckkod"
+                value={search} onChange={(event) => setSearch(event.target.value)} />
+            </span>
+          </Label>
+        </div>
+        <p className="mt-3 text-sm text-muted-foreground">Ange 0 om drycken är slut. Lämna antal tomt för drycker du inte har räknat.</p>
+        {catalogue.isPending && <p role="status" className="mt-4 text-sm text-muted-foreground">Läser in drycker…</p>}
+        {catalogue.isError && <Alert variant="destructive" className="mt-4">
+          <AlertTitle>{catalogue.error.message}</AlertTitle>
+          <Button type="button" variant="link" className="w-fit px-0" onClick={() => void catalogue.refetch()}>Försök igen</Button>
+        </Alert>}
+        {catalogue.isSuccess && matches.size === 0 && <p role="status" className="mt-4 text-sm text-muted-foreground">
+          {drinks.length ? "Inga drycker matchar sökningen." : "Registrera en dryck i produktkatalogen för att börja inventera."}
+        </p>}
+        <ul className="my-4 divide-y border-y">
+          {drinks.map((drink) => {
+            const id = `${formId}-${drink.id}`;
+            const details = [drinkMeasurements(drink), !drink.active && "Inaktiv"].filter(Boolean).join(" / ");
+            return (
+              <li key={drink.id} hidden={!matches.has(drink.id)} className="px-2 py-3 data-[counted]:bg-primary/5 sm:px-3"
+                data-counted={entered[drink.id] ? "" : undefined}>
+                <div className="grid grid-cols-[minmax(0,1fr)_5.5rem] items-center gap-3 sm:grid-cols-[minmax(0,1fr)_6.5rem]">
+                  <div>
+                    <p id={`${id}-name`} className="text-sm font-semibold wrap-anywhere">{drink.name}</p>
+                    {details && <p className="mt-0.5 text-xs text-muted-foreground">{details}</p>}
                   </div>
-                  <div className="grid gap-2">
-                    <Label id={`quantity-label-${drink.id}`} htmlFor={`quantity-${drink.id}`}>Antal</Label>
-                    <Input id={`quantity-${drink.id}`} name={`quantity-${drink.id}`} type="number"
-                      aria-labelledby={`drink-${drink.id} quantity-label-${drink.id}`}
-                      inputMode="numeric" min={0} max={maxStockQuantity} step={1} />
+                  <div className="grid gap-1">
+                    <Label id={`${id}-qty-label`} htmlFor={`${id}-qty`} className="text-xs text-muted-foreground">Antal</Label>
+                    <Input id={`${id}-qty`} name={`quantity-${drink.id}`} type="number"
+                      className="h-11 tabular-nums" aria-labelledby={`${id}-name ${id}-qty-label`}
+                      inputMode="numeric" min={0} max={maxStockQuantity} step={1}
+                      onChange={(event) => {
+                        const value = event.target.value;
+                        setEntered((current) => ({ ...current, [drink.id]: value }));
+                      }} />
                   </div>
-                  <div className="col-span-full grid gap-2 sm:col-auto">
-                    <Label id={`note-label-${drink.id}`} htmlFor={`note-${drink.id}`}>Anteckning (valfri)</Label>
-                    <Input id={`note-${drink.id}`} name={`note-${drink.id}`} maxLength={1000}
-                      aria-labelledby={`drink-${drink.id} note-label-${drink.id}`} />
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-          {save.isError && <Alert variant="destructive" className="mt-3"><AlertTitle>{save.error.message}</AlertTitle></Alert>}
-          <div className="mt-4 flex gap-2">
-            <Button type="submit" disabled={!drinks.length || save.isPending}>
-              {save.isPending ? "Sparar…" : "Spara inventering"}
-            </Button>
-            <Button type="button" variant="outline" onClick={onCancel}>Avbryt</Button>
-          </div>
-        </fieldset>
-      </form>
-    </section>
+                </div>
+                <details className="mt-1 text-sm">
+                  <summary className="w-fit cursor-pointer text-muted-foreground">Anteckning</summary>
+                  <Input aria-label={`Anteckning för ${drink.name}`} name={`note-${drink.id}`} className="mt-2 h-11" maxLength={1000} />
+                </details>
+              </li>
+            );
+          })}
+        </ul>
+        <div className="dialog-actions">
+          {save.isError && <Alert variant="destructive" className="w-full"><AlertTitle>{save.error.message}</AlertTitle></Alert>}
+          <p role="status" className="mr-auto text-sm text-muted-foreground tabular-nums max-[379px]:w-full">
+            {enteredCount} {enteredCount === 1 ? "dryck räknad" : "drycker räknade"}
+          </p>
+          <Button type="button" variant="outline" className="h-11" onClick={onCancel}>Avbryt</Button>
+          <Button type="submit" className="h-11" disabled={!enteredCount || save.isPending}>
+            {save.isPending ? "Sparar…" : "Spara inventering"}
+          </Button>
+        </div>
+      </fieldset>
+    </form>
   );
 }

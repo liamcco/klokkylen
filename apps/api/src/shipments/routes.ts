@@ -1,4 +1,4 @@
-import { asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { Hono } from "hono";
 import { products, shipmentAudit, shipmentLines, shipments } from "../db/schema";
@@ -68,7 +68,7 @@ export function shipmentRoutes(db: PostgresJsDatabase | undefined) {
       if (registered.length !== productIds.length) throw new RequestError("Choose a registered product for each line.");
 
       const byId = new Map(registered.map((product) => [product.id, product]));
-      const lines = submitted.map(({ pantPerCanMinor, ...line }) => {
+      const lines = submitted.map(({ pantPerCanMinor, purchasePriceMinor: _purchasePriceMinor, ...line }) => {
         const isCan = byId.get(line.productId)?.container === "can";
         if (!isCan && pantPerCanMinor !== null) throw new RequestError("Pant applies only to cans.");
         const pantMinor = isCan ? canPant(line, pantPerCanMinor ?? defaultCanPantMinor) : null;
@@ -107,6 +107,16 @@ export function shipmentRoutes(db: PostgresJsDatabase | undefined) {
       if (!shipment) throw new Error("Shipment save returned no record.");
 
       await saveLines(tx, shipment, previousLines, lines, new Map(registered.map(({ id, kind }) => [id, kind])), reason);
+      const prices = new Map<string, number>();
+      for (const { productId, purchasePriceMinor } of submitted) {
+        if (purchasePriceMinor !== undefined) prices.set(productId, purchasePriceMinor);
+      }
+      for (const [productId, purchasePriceMinor] of prices) {
+        await tx.update(products).set({ purchasePriceMinor }).where(and(
+          eq(products.id, productId),
+          sql`${products.purchasePriceMinor} is distinct from ${purchasePriceMinor}`,
+        ));
+      }
       await tx.insert(shipmentAudit).values({ shipmentId: shipment.id, revision, previousReceipt, previousInventory, reason });
       return { id: shipment.id };
     });

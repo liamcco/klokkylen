@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, Search, X } from "lucide-react";
+import { ChevronRight, Plus, Search } from "lucide-react";
 import type { Product, ProductList } from "../../../../shared/catalogue";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Badge } from "~/shared/ui/badge";
-import { Card, CardAction, CardContent, CardHeader } from "~/shared/ui/card";
+import { AppDialog } from "~/shared/ui/dialog";
 import { Input } from "~/shared/ui/input";
 import { Button } from "~/shared/ui/button";
 import { catalogueRequest, jsonRequest, productsQuery, productTagsQuery } from "./api";
@@ -19,7 +19,6 @@ export function CataloguePage() {
   const [selected, setSelected] = useState<Product | { id: string } | null>(null);
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState(false);
-  const heading = useRef<HTMLHeadingElement>(null);
   const catalogue = useQuery(productsQuery);
   const term = search.trim();
   const results = useQuery({
@@ -30,10 +29,6 @@ export function CataloguePage() {
   const listing = term ? results : catalogue;
   const product = catalogue.data?.products.find((item) => item.id === selected?.id)
     ?? (selected && "name" in selected ? selected : undefined);
-
-  useEffect(() => {
-    if (creating || selected) heading.current?.focus();
-  }, [creating, editing, selected]);
 
   async function refresh(id: string) {
     await Promise.all([
@@ -63,92 +58,76 @@ export function CataloguePage() {
       <header className="mb-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1>Produktkatalog</h1>
-          <Button type="button" disabled={!catalogue.data || creating} onClick={() => {
+          <Button type="button" disabled={!catalogue.data || creating} aria-haspopup="dialog" onClick={() => {
             select(null);
             setCreating(true);
           }}><Plus data-icon="inline-start" />Ny produkt</Button>
         </div>
       </header>
-      <div className="catalogue-columns">
-        {catalogue.data && (creating || product) && (
-          <section className="catalogue-detail min-w-0" aria-labelledby="product-heading">
-            <Card className="gap-4 border shadow-none ring-0">
-              <CardHeader className="items-center gap-3">
-                <h2 id="product-heading" ref={heading} tabIndex={-1} className="min-w-0 break-words text-xl font-semibold">
-                  {creating ? "Ny produkt" : editing ? "Redigera produkt" : product?.name}
-                </h2>
-                <CardAction>
-                  <Button size="icon-sm" variant="ghost" aria-label="Stäng produktpanelen" onClick={() => select(null)}>
-                    <X />
-                  </Button>
-                </CardAction>
-              </CardHeader>
-              <CardContent>
-                {creating || editing ? (
-                  <ProductForm
-                    key={product?.id ?? "new"}
-                    product={product}
-                    today={catalogue.data.today}
-                    refresh={refresh}
-                    onSave={showSavedProduct}
-                    onCancel={() => creating ? select(null) : setEditing(false)}
-                  />
-                ) : product && (
-                  <>
-                    <ProductSummary
-                      key={product.id}
-                      product={product}
-                      onEdit={() => setEditing(true)}
-                      onSave={() => refresh(product.id)}
-                    />
-                    <PriceHistory id={product.id} today={catalogue.data.today} kind={product.kind} onSave={() => refresh(product.id)} />
-                  </>
-                )}
-              </CardContent>
-            </Card>
-          </section>
-        )}
-        <section className="catalogue-list min-w-0" aria-label="Produkter">
-          <div className="relative">
-            <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              className="bg-card pl-9"
-              type="search"
-              aria-label="Sök efter namn eller streckkod"
-              placeholder="Sök efter namn eller streckkod"
-              maxLength={160}
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
+      {catalogue.data && (
+        <AppDialog open={creating || Boolean(product)} onClose={() => select(null)}
+          title={creating ? "Ny produkt" : editing ? "Redigera produkt" : product?.name ?? "Produkt"}>
+          {creating || editing ? (
+            <ProductForm
+              key={product?.id ?? "new"}
+              product={product}
+              today={catalogue.data.today}
+              refresh={refresh}
+              onSave={showSavedProduct}
+              onCancel={() => creating ? select(null) : setEditing(false)}
             />
+          ) : product && (
+            <>
+              <ProductSummary
+                key={product.id}
+                product={product}
+                onEdit={() => setEditing(true)}
+                onSave={() => refresh(product.id)}
+              />
+              <PriceHistory id={product.id} today={catalogue.data.today} kind={product.kind} onSave={() => refresh(product.id)} />
+            </>
+          )}
+        </AppDialog>
+      )}
+      <section className="mx-auto w-full max-w-3xl" aria-label="Produkter">
+        <div className="relative">
+          <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            className="bg-card pl-9"
+            type="search"
+            aria-label="Sök efter namn eller streckkod"
+            placeholder="Sök efter namn eller streckkod"
+            maxLength={160}
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
+        </div>
+        {listing.isPending && <p role="status" className="mt-4 text-sm text-muted-foreground">Läser in produkter…</p>}
+        {listing.isError && (
+          <Alert variant="destructive" className="mt-4">
+            <AlertTitle>{listing.error.message}</AlertTitle>
+            <Button variant="link" className="w-fit px-0" onClick={() => void listing.refetch()}>Försök igen</Button>
+          </Alert>
+        )}
+        {listing.data?.products.length === 0 && (
+          <p className="mt-4 text-sm text-muted-foreground">{term ? "Inga produkter matchar sökningen." : "Inga produkter har registrerats ännu."}</p>
+        )}
+        {!!listing.data?.products.length && (
+          <div className="mt-4 grid gap-5">
+            <ProductGroup name="Drycker" products={listing.data.products.filter(({ kind }) => kind === "unit")}
+              select={select} />
+            <ProductGroup name="Sprit" products={listing.data.products.filter(({ kind }) => kind === "liquor")}
+              select={select} />
           </div>
-          {listing.isPending && <p role="status" className="mt-4 text-sm text-muted-foreground">Läser in produkter…</p>}
-          {listing.isError && (
-            <Alert variant="destructive" className="mt-4">
-              <AlertTitle>{listing.error.message}</AlertTitle>
-              <Button variant="link" className="w-fit px-0" onClick={() => void listing.refetch()}>Försök igen</Button>
-            </Alert>
-          )}
-          {listing.data?.products.length === 0 && (
-            <p className="mt-4 text-sm text-muted-foreground">{term ? "Inga produkter matchar sökningen." : "Inga produkter har registrerats ännu."}</p>
-          )}
-          {!!listing.data?.products.length && (
-            <div className="mt-4 grid gap-5">
-              <ProductGroup name="Drycker" products={listing.data.products.filter(({ kind }) => kind === "unit")}
-                selectedId={selected?.id} select={select} />
-              <ProductGroup name="Sprit" products={listing.data.products.filter(({ kind }) => kind === "liquor")}
-                selectedId={selected?.id} select={select} />
-            </div>
-          )}
-        </section>
-      </div>
+        )}
+      </section>
     </>
   );
 }
 
-function ProductGroup({ name, products, selectedId, select }: {
+function ProductGroup({ name, products, select }: {
   name: string;
   products: Product[];
-  selectedId?: string;
   select: (product: Product) => void;
 }) {
   if (!products.length) return null;
@@ -162,8 +141,8 @@ function ProductGroup({ name, products, selectedId, select }: {
             <Button
               type="button"
               variant="ghost"
-              aria-pressed={item.id === selectedId}
-              className="h-auto w-full justify-start gap-3 rounded-md px-3 py-2.5 text-left whitespace-normal aria-pressed:bg-muted"
+              aria-haspopup="dialog"
+              className="h-auto w-full justify-start gap-3 rounded-md px-3 py-2.5 text-left whitespace-normal"
               onClick={() => select(item)}
             >
               <span className="relative flex h-10 w-8 shrink-0 items-end justify-center rounded bg-muted/70 p-1 text-primary/75">
@@ -179,6 +158,7 @@ function ProductGroup({ name, products, selectedId, select }: {
                 {item.kind === "unit" && <span className="block">{item.currentPriceMinor === null ? "Pris saknas" : formatPrice(item.currentPriceMinor)}</span>}
                 {!item.active && <Badge variant="outline">Inaktiv</Badge>}
               </span>
+              <ChevronRight aria-hidden="true" className="text-muted-foreground" />
             </Button>
           </li>
         ))}
@@ -226,6 +206,10 @@ function ProductSummary({ product, onEdit, onSave }: {
         <div>
           <dt className="text-muted-foreground">Alkohol</dt>
           <dd>{product.alcoholByVolume == null ? "—" : `${product.alcoholByVolume}% ABV`}</dd>
+        </div>
+        <div>
+          <dt className="text-muted-foreground">Inköpspris per enhet exkl. pant</dt>
+          <dd>{product.purchasePriceMinor == null ? "Pris saknas" : formatPrice(product.purchasePriceMinor)}</dd>
         </div>
         {product.expectedStock !== null && (
           <div>

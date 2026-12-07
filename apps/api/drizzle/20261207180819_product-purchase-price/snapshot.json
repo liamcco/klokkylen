@@ -1,0 +1,76 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "24a34816-3c31-4c0a-b6bb-6e7e17e7d9bc",
+  "prevIds": [
+    "fcf287c5-f9a5-4004-9751-868e0f4359a1"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "klokkylen",
+        "products",
+        "purchase_price_minor"
+      ],
+      "writes": [
+        "s|col|klokkylen.products.purchase_price_minor",
+        "n|col|klokkylen.products.purchase_price_minor",
+        "e|col|klokkylen.products.purchase_price_minor"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.products",
+        "n|sch|klokkylen"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "products"
+      ],
+      "writes": [
+        "s|ck|klokkylen.products.products_nonnegative_purchase_price",
+        "n|ck|klokkylen.products.products_nonnegative_purchase_price",
+        "e|ck|klokkylen.products.products_nonnegative_purchase_price",
+        "n|con|klokkylen.products.products_nonnegative_purchase_price"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.products",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.products.purchase_price_minor"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "products",
+        "name": "purchase_price_minor",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "products",
+        "name": "products_nonnegative_purchase_price",
+        "value": "\"purchase_price_minor\" >= 0",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

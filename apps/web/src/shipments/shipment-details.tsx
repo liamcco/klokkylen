@@ -1,18 +1,40 @@
+import { ArrowUpRight } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import type { ProductList } from "../../../../shared/catalogue";
 import { isOutsideCorrectionWindow } from "../../../../shared/corrections";
 import { recordedReceiptAmount, shipmentUnits, type Shipment, type ShipmentReceipt } from "../../../../shared/shipments";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
+import { AppDialog } from "~/shared/ui/dialog";
 import { Button } from "~/shared/ui/button";
 import { formatPrice } from "../catalogue/format";
 import { shipmentRequest } from "./api";
 import { ShipmentForm } from "./shipment-form";
 
-const dateTime = new Intl.DateTimeFormat("sv-SE", { dateStyle: "medium", timeStyle: "medium" });
+const dateTime = new Intl.DateTimeFormat("sv-SE", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Oslo" });
 
 function ShipmentTime({ value }: { value: string }) {
   return <time dateTime={value}>{dateTime.format(new Date(value))}</time>;
+}
+
+function ReceiptNote({ note, source }: { note: string; source: string }) {
+  let url: URL | undefined;
+  try {
+    url = new URL(note.trim());
+  } catch {
+    // Most receipt notes are plain text.
+  }
+  if (url && (url.protocol === "https:" || url.protocol === "http:")) {
+    const host = url.hostname.replace(/^www\./, "");
+    const name = host === "systembolaget.se" ? "Systembolaget" : host === "ica.se" ? "ICA" : host;
+    return (
+      <a href={url.href} target="_blank" rel="noreferrer" aria-label={`Visa hos ${name}: ${source}`}
+        className="inline-flex min-h-8 w-fit items-center gap-1 rounded-sm text-primary underline underline-offset-3 wrap-anywhere focus-visible:outline-2 focus-visible:outline-ring">
+        Visa hos {name}<ArrowUpRight aria-hidden="true" className="size-3 shrink-0" />
+      </a>
+    );
+  }
+  return <p className="whitespace-pre-wrap wrap-anywhere">{note}</p>;
 }
 
 function Receipt({ receipt, nameFor }: { receipt: ShipmentReceipt; nameFor: (id: string) => string }) {
@@ -22,27 +44,28 @@ function Receipt({ receipt, nameFor }: { receipt: ShipmentReceipt; nameFor: (id:
       <ul className="divide-y border-y">
         {receipt.lines.map((line, index) => {
           const units = shipmentUnits(line);
+          const productName = nameFor(line.productId);
           return (
             <li key={index} className="grid gap-1 py-2">
-              <div className="flex flex-wrap justify-between gap-x-4"><strong>{nameFor(line.productId)}</strong><span>{formatPrice(line.netAmountMinor)}</span></div>
+              <div className="flex flex-wrap justify-between gap-x-4"><strong className="wrap-anywhere">{productName}</strong><span>{formatPrice(line.netAmountMinor)}</span></div>
               <p className="text-muted-foreground">
                 {line.unitsPerPack === null ? `${units} stycken` : `${line.quantity} × ${line.unitsPerPack} per förpackning (${units} enheter)`}
                 {" · "}{formatPrice(line.netAmountMinor / units)} per styck
                 {line.pantMinor !== null && ` · Pant ${formatPrice(line.pantMinor)}`}
               </p>
-              {line.note && <p className="break-words">{line.note}</p>}
+              {line.note && <ReceiptNote note={line.note} source={productName} />}
             </li>
           );
         })}
       </ul>
       <dl className="grid w-fit grid-cols-[1fr_auto] gap-x-5 gap-y-1 tabular-nums">
-        <dt>Registrerat belopp</dt><dd>{formatPrice(recorded)}</dd>
+        <dt>Beräknad kvittosumma</dt><dd>{formatPrice(recorded)}</dd>
         {receipt.receiptTotalMinor !== null && <>
-          <dt>Kvittosumma</dt><dd>{formatPrice(receipt.receiptTotalMinor)}</dd>
+          <dt>Tidigare angiven kvittosumma</dt><dd>{formatPrice(receipt.receiptTotalMinor)}</dd>
           <dt>Skillnad mot kvittosumman</dt><dd>{formatPrice(receipt.receiptTotalMinor - recorded)}</dd>
         </>}
       </dl>
-      {receipt.receiptNote && <p className="break-words">{receipt.receiptNote}</p>}
+      {receipt.receiptNote && <ReceiptNote note={receipt.receiptNote} source="Kvitto" />}
     </div>
   );
 }
@@ -50,15 +73,13 @@ function Receipt({ receipt, nameFor }: { receipt: ShipmentReceipt; nameFor: (id:
 export function ShipmentDetails({ id, catalogue, onSave }: {
   id: string;
   catalogue: ProductList;
-  onSave?: (id: string) => void;
+  onSave?: (id: string, arrivedAt: string) => void;
 }) {
   const [original, setOriginal] = useState<Shipment | null>(null);
   const detail = useQuery({
     queryKey: ["shipments", id],
     queryFn: ({ signal }) => shipmentRequest<Shipment>(`/${id}`, { signal }),
   });
-  if (original && onSave) return <ShipmentForm catalogue={catalogue} original={original}
-    onCancel={() => setOriginal(null)} onSave={(saved) => { setOriginal(null); onSave(saved); }} />;
   if (detail.isPending) return <p role="status" className="text-muted-foreground">Läser in inköp…</p>;
   if (detail.isError) return <Alert variant="destructive">
     <AlertTitle>{detail.error.message}</AlertTitle>
@@ -72,12 +93,12 @@ export function ShipmentDetails({ id, catalogue, onSave }: {
   }
 
   return (
-    <div className="grid gap-3 px-3 pb-3 text-sm sm:px-4 sm:pb-4">
+    <div className="grid gap-4 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-muted-foreground">Sparad <ShipmentTime value={shipment.savedAt} /></p>
         {onSave && (locked
           ? <p className="text-muted-foreground">Inköp som är äldre än 30 dagar kan bara visas.</p>
-          : <Button variant="outline" size="sm" onClick={() => setOriginal(shipment)}>Korrigera inköp</Button>)}
+          : <Button variant="outline" size="sm" className="min-h-10" aria-haspopup="dialog" onClick={() => setOriginal(shipment)}>Korrigera inköp</Button>)}
       </div>
       <Receipt receipt={shipment} nameFor={nameFor} />
       <details>
@@ -124,6 +145,11 @@ export function ShipmentDetails({ id, catalogue, onSave }: {
           ))}
         </ul>
       </details>
+      <AppDialog open={original !== null} onClose={() => setOriginal(null)}
+        title="Korrigera inköp" wide>
+        {original && onSave && <ShipmentForm catalogue={catalogue} original={original}
+          onCancel={() => setOriginal(null)} onSave={(saved, at) => { setOriginal(null); onSave(saved, at); }} />}
+      </AppDialog>
     </div>
   );
 }

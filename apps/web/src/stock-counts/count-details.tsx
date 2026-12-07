@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isOutsideCorrectionWindow } from "../../../../shared/corrections";
 import { maxStockQuantity, type StockCount, type StockCountItem } from "../../../../shared/stock-counts";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
+import { AppDialog } from "~/shared/ui/dialog";
 import { Button } from "~/shared/ui/button";
 import { Input } from "~/shared/ui/input";
 import { Label } from "~/shared/ui/label";
@@ -11,14 +12,14 @@ import { jsonRequest } from "~/shared/api";
 import { formatPrice, readOptionalDecimal } from "../catalogue/format";
 import { refreshStock, stockCountRequest } from "./api";
 
-const dateTime = new Intl.DateTimeFormat("sv-SE", { dateStyle: "medium", timeStyle: "medium" });
+const dateTime = new Intl.DateTimeFormat("sv-SE", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Oslo" });
 
 function CountTime({ value }: { value: string }) {
   return <time dateTime={value}>{dateTime.format(new Date(value))}</time>;
 }
 
 export function CountDetails({ id }: { id: string }) {
-  const [editing, setEditing] = useState<string | null>(null);
+  const [editing, setEditing] = useState<StockCountItem | null>(null);
   const count = useQuery({
     queryKey: ["stock-counts", id],
     queryFn: ({ signal }) => stockCountRequest<StockCount>(`/${id}`, { signal }),
@@ -26,7 +27,7 @@ export function CountDetails({ id }: { id: string }) {
   const locked = count.data && isOutsideCorrectionWindow(count.data.countedAt);
 
   return (
-    <div className="px-3 pb-3 text-sm sm:px-4 sm:pb-4">
+    <div className="text-sm">
       {count.isPending && <p role="status" className="text-muted-foreground">Läser in inventering…</p>}
       {count.isError && <Alert variant="destructive">
         <AlertTitle>{count.error.message}</AlertTitle>
@@ -40,7 +41,7 @@ export function CountDetails({ id }: { id: string }) {
             <li key={item.productId} className="grid gap-2 py-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="break-words font-semibold">{item.productName}</h3>
-                {!locked && editing === null && <Button type="button" variant="outline" size="sm" onClick={() => setEditing(item.productId)}>
+                {!locked && <Button type="button" variant="outline" size="sm" className="min-h-10" aria-haspopup="dialog" onClick={() => setEditing(item)}>
                   Korrigera antal<span className="sr-only"> för {item.productName}</span>
                 </Button>}
               </div>
@@ -83,25 +84,27 @@ export function CountDetails({ id }: { id: string }) {
                   </ul>
                 </details>
               )}
-              {editing === item.productId && <CorrectionForm id={id} item={item} close={() => setEditing(null)} />}
             </li>
           ))}
         </ul>
       </>}
+      <AppDialog open={editing !== null} onClose={() => setEditing(null)}
+        title="Korrigera inventering" description={editing?.productName}>
+        {editing && <CorrectionForm id={id} original={editing} close={() => setEditing(null)} />}
+      </AppDialog>
     </div>
   );
 }
 
-function CorrectionForm({ id, item, close }: { id: string; item: StockCountItem; close: () => void }) {
+function CorrectionForm({ id, original, close }: { id: string; original: StockCountItem; close: () => void }) {
   const queryClient = useQueryClient();
-  const [original] = useState(item);
   const save = useMutation({
     mutationFn: (data: FormData) => {
       const cost = data.get("openingUnitCost");
-      const amount = typeof cost === "string" ? readOptionalDecimal(cost, "opening unit cost", 2) : null;
+      const amount = typeof cost === "string" ? readOptionalDecimal(cost, "inköpspris per enhet", 2) : null;
       const amountMinor = amount === null ? null : Math.round(amount * 100);
       if (amountMinor !== null && amountMinor > maxStockQuantity) {
-        throw new Error("Inköpspris per enhet is too large.");
+        throw new Error("Inköpspriset per enhet är för högt.");
       }
       return stockCountRequest(`/${id}/items/${original.productId}/corrections`, jsonRequest("POST", {
         quantity: Number(data.get("quantity")),
@@ -118,7 +121,7 @@ function CorrectionForm({ id, item, close }: { id: string; item: StockCountItem;
   });
 
   return (
-    <form className="rounded-lg bg-muted p-3" onSubmit={(event) => {
+    <form onSubmit={(event) => {
       event.preventDefault();
       save.mutate(new FormData(event.currentTarget));
     }}>
@@ -129,13 +132,13 @@ function CorrectionForm({ id, item, close }: { id: string; item: StockCountItem;
             inputMode="numeric" defaultValue={original.quantity} required />
         </Label>
         <Label className="grid gap-2">
-          Note (optional)
+          Anteckning (valfri)
           <Input name="note" defaultValue={original.note ?? ""} maxLength={1000} />
         </Label>
         {(original.openingCostCountId === id ||
           (original.previousCountedAt === null && original.openingCostCountId === null)) && (
           <Label className="grid gap-2">
-            Inköpspris per enhet (SEK, optional)
+            Inköpspris per enhet (SEK, valfritt)
             <Input name="openingUnitCost" className="w-40" inputMode="decimal"
               defaultValue={original.openingUnitCostMinor === null ? "" : String(original.openingUnitCostMinor / 100)} />
           </Label>
@@ -144,10 +147,10 @@ function CorrectionForm({ id, item, close }: { id: string; item: StockCountItem;
           Orsak till korrigering
           <Textarea name="reason" maxLength={1000} required />
         </Label>
-        {save.isError && <Alert variant="destructive"><AlertTitle>{save.error.message}</AlertTitle></Alert>}
-        <div className="flex gap-2">
-          <Button type="submit" disabled={save.isPending}>{save.isPending ? "Sparar…" : "Spara korrigering"}</Button>
-          <Button type="button" variant="outline" onClick={close}>Avbryt</Button>
+        <div className="dialog-actions mt-2">
+          {save.isError && <Alert variant="destructive" className="w-full"><AlertTitle>{save.error.message}</AlertTitle></Alert>}
+          <Button type="button" variant="outline" className="h-11" onClick={close}>Avbryt</Button>
+          <Button type="submit" className="h-11" disabled={save.isPending}>{save.isPending ? "Sparar…" : "Spara korrigering"}</Button>
         </div>
       </fieldset>
     </form>

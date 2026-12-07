@@ -1,4 +1,5 @@
 import { containers, maxProductImageUrlLength, maxProductTagLength, maxProductTags, productKinds, productTagKey, shelves } from "../../../../shared/catalogue";
+import { maxStockQuantity } from "../../../../shared/stock-counts";
 import type { Price, ProductDetails } from "../../../../shared/catalogue";
 
 import { RequestError, readText } from "../http-input";
@@ -33,8 +34,9 @@ function readTags(value: unknown) {
   return [...names].sort(([left], [right]) => left < right ? -1 : 1).map(([key, name]) => ({ key, name }));
 }
 
-export function readProduct(input: Record<string, unknown>): Omit<ProductDetails, "imageUrl" | "tags"> & {
+export function readProduct(input: Record<string, unknown>): Omit<ProductDetails, "imageUrl" | "purchasePriceMinor" | "tags"> & {
   imageUrl?: string | null;
+  purchasePriceMinor?: number | null;
   tagEntries: ReturnType<typeof readTags>;
 } {
   const name = readText(input.name, "Name", 160);
@@ -43,7 +45,13 @@ export function readProduct(input: Record<string, unknown>): Omit<ProductDetails
   if (kind === "unit" && !isOneOf(containers, container)) throw new RequestError("Choose a container.");
   if (kind === "unit" && !isOneOf(shelves, shelf)) throw new RequestError("Choose a shelf.");
   if (kind === "liquor" && shelf != null) throw new RequestError("Liquor has no shelf.");
-  const { volumeMl = null, alcoholByVolume = null } = input;
+  const { volumeMl = null, alcoholByVolume = null, purchasePriceMinor } = input;
+  if (purchasePriceMinor != null && (
+    typeof purchasePriceMinor !== "number" || !Number.isInteger(purchasePriceMinor) ||
+    purchasePriceMinor < 0 || purchasePriceMinor > maxStockQuantity
+  )) {
+    throw new RequestError("Ange ett giltigt inköpspris i SEK.");
+  }
   if (volumeMl !== null && (
     typeof volumeMl !== "number" || !Number.isInteger(volumeMl) || volumeMl < 1 || volumeMl > 2147483647
   )) {
@@ -76,6 +84,7 @@ export function readProduct(input: Record<string, unknown>): Omit<ProductDetails
     volumeMl,
     alcoholByVolume,
     imageUrl: readImageUrl(input.imageUrl),
+    purchasePriceMinor,
     barcodes,
     tagEntries: readTags(input.tags),
   };

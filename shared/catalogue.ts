@@ -17,6 +17,7 @@ export type ProductDetails = {
   volumeMl: number | null;
   alcoholByVolume: number | null;
   imageUrl: string | null;
+  purchasePriceMinor: number | null;
   barcodes: string[];
   tags: string[];
 };

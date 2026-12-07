@@ -48,16 +48,11 @@ function ValuationTotals({ value }: { value: InventoryValuation }) {
       <div className="mt-3 grid gap-4 sm:grid-cols-2">
         <section>
           <h3 className="font-semibold">Purchase-cost value</h3>
-          <p className="text-2xl font-semibold tabular-nums">{formatPrice(value.knownPurchaseValueMinor)}</p>
-          <p className="text-sm text-muted-foreground">Known-cost subtotal</p>
-          <dl className="mt-3 flex max-w-xs justify-between gap-3 text-sm">
-            <dt>Liquor included</dt>
-            <dd className="tabular-nums">{formatPrice(value.liquorPurchaseValueMinor)}</dd>
-          </dl>
-          {value.unknownCostUnits + value.unknownCostBottles > 0 && (
+          <p className="text-2xl font-semibold tabular-nums">{formatPrice(value.drinkPurchaseValueMinor)}</p>
+          <p className="text-sm text-muted-foreground">Known costs for drinks sold by the can or bottle</p>
+          {value.unknownCostUnits > 0 && (
             <p className="mt-2 rounded-md bg-muted px-3 py-2 text-sm">
-              Unknown purchase cost for {count.format(value.unknownCostUnits)} drink units and{" "}
-              {count.format(value.unknownCostBottles)} liquor bottles.
+              Unknown purchase cost for {count.format(value.unknownCostUnits)} drink units.
             </p>
           )}
         </section>

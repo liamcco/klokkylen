@@ -28,6 +28,18 @@ Open **Liquor** from the home page or go to `/admin/liquor`. Record opening stoc
 
 To run the inventory integration tests, apply the migrations to a disposable PostgreSQL database with `DATABASE_URL` pointing at it, then run `CATALOGUE_TEST_DATABASE_URL=<test-database-url> bun test`. The tests write sample inventory records.
 
+### Demo inventory
+
+After applying the migrations to an empty demo database, run:
+
+```sh
+DEMO_DATABASE_URL=postgres://user:password@localhost:5432/klokkylen_demo bun run db:seed:demo
+```
+
+The seed runs in one transaction and requires an empty Klokkylen database. It generates the last 365 completed days in Oslo time, with opening stock, daily stock counts and Monday shipments that refill the fridge to 200 cans. A typical week has about 50 inferred can sales, mostly Tuesday through Thursday. Two Friday parties each sell 100 cans and use more liquor. Seven liquors have individual bottle histories with openings and emptyings driven by simulated pours.
+
+The [demo catalogue](apps/api/src/db/demo-catalogue.ts) links to the Systembolaget and ICA listings checked on 7 December 2026. The seed uses these prices as a snapshot across the year and adds SEK 2 to each can's purchase cost for its selling price. ICA lists its prices with pant included. The seed assumes SEK 2 pant per ICA can and subtracts it to get the drink cost. Liquor is tracked by bottle with a purchase cost.
+
 ## Vercel deployments
 
 The `klokkylen` Vercel project builds from the repository root. Pushes to `main` deploy to Vercel Production. Feature branches deploy to Preview. Each environment gets its own Neon PostgreSQL database and its own `DATABASE_URL`.

@@ -186,3 +186,25 @@ export const liquorBottleHistory = klokkylen.table("liquor_bottle_history", {
   recordedAt: timestamp("recorded_at", { withTimezone: true }).notNull().defaultNow(),
   recordedBy: text("recorded_by"),
 }, (table) => [primaryKey({ columns: [table.bottleId, table.revision] })]);
+
+/** A CSK Hub member, identified by the verified issuer and subject from sign-in. */
+export const accounts = klokkylen.table("accounts", {
+  id: uuid().defaultRandom().primaryKey(),
+  issuer: text().notNull(),
+  subject: text().notNull(),
+  displayName: text("display_name"),
+}, (table) => [unique("accounts_issuer_subject").on(table.issuer, table.subject)]);
+
+/**
+ * A four-hour Klokkylen session. Only the digest of its token is stored. The Hub access token lets
+ * the server recheck the admin claim through UserInfo until the token expires.
+ */
+export const sessions = klokkylen.table("sessions", {
+  tokenDigest: text("token_digest").primaryKey(),
+  accountId: uuid("account_id").notNull().references(() => accounts.id, { onDelete: "cascade" }),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  hubAccessToken: text("hub_access_token").notNull(),
+  hubTokenExpiresAt: timestamp("hub_token_expires_at", { withTimezone: true }).notNull(),
+  admin: boolean().notNull(),
+  adminCheckedAt: timestamp("admin_checked_at", { withTimezone: true }).notNull(),
+}, (table) => [index("sessions_expires_idx").on(table.expiresAt)]);

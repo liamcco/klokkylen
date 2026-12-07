@@ -59,3 +59,15 @@ A product the admins don't expect to restock soon. It is hidden from members onc
 **Correction**
 
 A change to a saved record that keeps the prior values and the reason, and recalculates affected results.
+
+**Member**
+
+Anyone signed in to Klokkylen with a CSK Hub account. Members see drink availability.
+
+**Admin**
+
+A member whose CSK Hub `klokkylen-roles` claim contains `klokkyl_admin`: an active Hub administrator or a current member of Sexmästeriet. Admins also see liquor and manage the catalogue, stock counts, shipments, corrections, valuation, and history.
+
+**Hub renewal**
+
+Signing in to CSK Hub again after the Hub token behind a session expires. Admin work waits for it; availability doesn't.

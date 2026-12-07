@@ -16,17 +16,27 @@ bun run dev
 
 Stop the API and web dev servers with Ctrl+C. To stop PostgreSQL and keep its data, run `docker compose -f deploy/compose.dev.yaml down`.
 
+### Sign-in
+
+Every page requires sign-in. Any signed-in CSK Hub member sees the fridge. Admins also get the liquor drawer, the product catalogue, Lagerposter, Sprit and Lager. The API enforces the same split. Hub makes a member an admin by putting `klokkyl_admin` in the `https://chalmerssangkor.se/claims/klokkylen-roles` UserInfo claim. Admins are active Hub administrators and current Sexmästeri members.
+
+With `NODE_ENV=development` and `KLOKKYLEN_LOCAL_SIGN_IN=true`, as in `.env.example`, the sign-in page offers **Lokal admin** and **Lokal medlem**. They create ordinary sessions for two local accounts, without CSK Hub. The API refuses to start in this mode unless `DATABASE_URL` points to the local development database. `POST /api/auth/dev/sign-in` with `{"role": "admin"}` or `{"role": "member"}` does the same from scripts.
+
+To sign in with CSK Hub, register a Login Client in Hub with the redirect URI `<KLOKKYLEN_ORIGIN>/api/auth/callback`, scopes `openid profile`, and the `klokkylen-access` claim group. Then set `KLOKKYLEN_ORIGIN`, `KLOKKYLEN_HUB_ISSUER`, `KLOKKYLEN_HUB_CLIENT_ID` and `KLOKKYLEN_HUB_CLIENT_SECRET` together.
+
+A session lasts four hours. During admin use, the API rechecks the claim through UserInfo at most every five minutes. Once the Hub token expires, the fridge stays available and admin work asks the member to renew their Hub sign-in.
+
 The web app uses shadcn/ui with the Base UI Luma style. To add a component, run `bunx shadcn@latest add <component> --cwd apps/web`. Shared components live in `apps/web/src/shared/ui`.
 
 Update `apps/api/src/db/schema.ts` and run `bun run db:generate --name=<migration-name>` to generate a migration. Check it with `bun run db:check` and apply it with `bun run db:migrate`. Migrations use `DATABASE_URL` from the environment or the local `.env` file.
 
-Open **Product catalogue** from the home page or go to `/admin/products`. During development, catalogue access is open while CSK Hub sign-in and admin authorization are deferred. Price corrections record the prior amount and date, the reason, and the save time. The actor is recorded as unknown during open access.
+Open **Product catalogue** from the home page or go to `/admin/products`. Price corrections record the prior amount and date, the reason, and the save time. The actor is recorded as unknown for now.
 
 Open **Lagerposter** from the home page or go to `/admin/stock-records`. Choose **Ny inventering** or **Nytt inköp** to add a record. Open any record to see the details and make corrections within the 30-day window.
 
 Open **Inventory** from the home page or go to `/admin/inventory` to see the current inventory value and historical charts.
 
-Open **Liquor** from the home page or go to `/admin/liquor`. Record opening stock, use **Open** and **Empty** from the grouped counts, and find bottle history and corrections under **Bottles and corrections**. Shipments create unopened liquor bottles automatically. The development access model and audit attribution are the same as for the catalogue.
+Open **Liquor** from the home page or go to `/admin/liquor`. Record opening stock, use **Open** and **Empty** from the grouped counts, and find bottle history and corrections under **Bottles and corrections**. Shipments create unopened liquor bottles automatically. Audit attribution is the same as for the catalogue.
 
 To run the inventory integration tests, apply the migrations to a disposable PostgreSQL database with `DATABASE_URL` pointing at it, then run `CATALOGUE_TEST_DATABASE_URL=<test-database-url> bun test`. The tests write sample inventory records.
 

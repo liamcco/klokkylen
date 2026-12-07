@@ -7,6 +7,7 @@ import { Button } from "~/shared/ui/button";
 import { Label } from "~/shared/ui/label";
 import { NativeSelect, NativeSelectOption } from "~/shared/ui/native-select";
 import { cn } from "~/shared/utils";
+import { sessionQuery } from "../auth/api";
 import { fridgeQuery } from "../catalogue/api";
 import { drinkMeasurements, formatPrice, shelfLabels } from "../catalogue/format";
 import { ProductArt } from "./drink-art";
@@ -61,6 +62,7 @@ export function FridgePage() {
   const [sort, setSort] = useState<DrinkSort | "shelf">("shelf");
   const perPage = useSyncExternalStore(subscribeToWidth, drinksPerPage);
   const query = useQuery(fridgeQuery);
+  const { data: session } = useQuery(sessionQuery);
 
   return (
     <>
@@ -111,7 +113,7 @@ export function FridgePage() {
             </div>
           </div>
         )}
-        <LiquorDrawer view={view} perPage={perPage} />
+        {session?.admin && <LiquorDrawer view={view} perPage={perPage} />}
       </div>
     </>
   );

@@ -1,6 +1,6 @@
 import { useId, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Search } from "lucide-react";
+import { ScanBarcode, Search } from "lucide-react";
 import { maxStockQuantity, type StockCountSummary } from "../../../../shared/stock-counts";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
@@ -12,6 +12,7 @@ import { DateTimeField } from "~/shared/ui/date-picker";
 import { productsQuery } from "../catalogue/api";
 import { drinkMeasurements } from "../catalogue/format";
 import { refreshStock, stockCountRequest } from "./api";
+import { CountScanner } from "./count-scanner";
 
 export function CountForm({ onSave, onCancel }: {
   onSave: (id: string, countedAt: string) => void;
@@ -21,6 +22,7 @@ export function CountForm({ onSave, onCancel }: {
   const [openedAt] = useState(() => new Date());
   const [search, setSearch] = useState("");
   const [entered, setEntered] = useState<Record<string, string>>({});
+  const [scanning, setScanning] = useState(false);
   const queryClient = useQueryClient();
   const catalogue = useQuery(productsQuery);
   const drinks = catalogue.data?.products.filter((product) => product.kind === "unit") ?? [];
@@ -50,7 +52,11 @@ export function CountForm({ onSave, onCancel }: {
     },
   });
 
-  return (
+  function setQuantity(id: string, value: string) {
+    setEntered((current) => ({ ...current, [id]: value }));
+  }
+
+  return <>
     <form onSubmit={(event) => {
       event.preventDefault();
       save.mutate(new FormData(event.currentTarget));
@@ -73,7 +79,13 @@ export function CountForm({ onSave, onCancel }: {
             </span>
           </Label>
         </div>
-        <p className="mt-3 text-sm text-muted-foreground">Ange 0 om drycken är slut. Lämna antal tomt för drycker du inte har räknat.</p>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-muted-foreground">Ange 0 om drycken är slut. Lämna antal tomt för drycker du inte har räknat.</p>
+          <Button type="button" variant="outline" className="h-11" aria-haspopup="dialog"
+            disabled={!drinks.length} onClick={() => setScanning(true)}>
+            <ScanBarcode aria-hidden="true" /> Skanningsläge
+          </Button>
+        </div>
         {catalogue.isPending && <p role="status" className="mt-4 text-sm text-muted-foreground">Läser in drycker…</p>}
         {catalogue.isError && <Alert variant="destructive" className="mt-4">
           <AlertTitle>{catalogue.error.message}</AlertTitle>
@@ -99,10 +111,8 @@ export function CountForm({ onSave, onCancel }: {
                     <Input id={`${id}-qty`} name={`quantity-${drink.id}`} type="number"
                       className="h-11 tabular-nums" aria-labelledby={`${id}-name ${id}-qty-label`}
                       inputMode="numeric" min={0} max={maxStockQuantity} step={1}
-                      onChange={(event) => {
-                        const value = event.target.value;
-                        setEntered((current) => ({ ...current, [drink.id]: value }));
-                      }} />
+                      value={entered[drink.id] ?? ""}
+                      onChange={(event) => setQuantity(drink.id, event.target.value)} />
                   </div>
                 </div>
                 <details className="mt-1 text-sm">
@@ -125,5 +135,10 @@ export function CountForm({ onSave, onCancel }: {
         </div>
       </fieldset>
     </form>
-  );
+    {scanning && <CountScanner drinks={drinks} quantities={entered} onDone={() => setScanning(false)}
+      onQuantity={(id, value) => {
+        setQuantity(id, value);
+        setSearch("");
+      }} />}
+  </>;
 }

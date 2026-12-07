@@ -250,6 +250,11 @@ function ProductSummary({ product, onEdit, onSave }: {
           </dd>
         </div>
       </dl>
+      {product.productUrl && <p className="mt-4 text-sm">
+        <a href={product.productUrl} target="_blank" rel="noreferrer" className="text-primary underline underline-offset-4">
+          Visa produktsida
+        </a>
+      </p>}
       <div className="mt-4 flex flex-wrap gap-2">
         <Button size="sm" variant="outline" onClick={onEdit}>Redigera uppgifter</Button>
         <Button size="sm" variant="outline" onClick={() => status.mutate()} disabled={status.isPending}>

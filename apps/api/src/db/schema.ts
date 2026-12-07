@@ -20,6 +20,7 @@ export const products = klokkylen.table("products", {
   volumeMl: integer("volume_ml"),
   alcoholByVolume: numeric("alcohol_by_volume", { precision: 5, scale: 2, mode: "number" }),
   imageUrl: text("image_url"),
+  productUrl: text("product_url"),
   purchasePriceMinor: integer("purchase_price_minor"),
   active: boolean().notNull().default(true),
 }, (table) => [

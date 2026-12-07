@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { containers, maxProductImageUrlLength, productImageSource, shelves } from "../../../../shared/catalogue";
+import { containers, maxProductImageUrlLength, maxProductUrlLength, productImageSource, shelves } from "../../../../shared/catalogue";
 import type { Product, ProductDetails } from "../../../../shared/catalogue";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
@@ -45,6 +45,7 @@ export function ProductForm({ product, today, refresh, onSave, onCancel }: {
         volumeMl: volumeCl === null ? null : Math.round(volumeCl * 10),
         alcoholByVolume: readOptionalDecimal(abv, "ABV", 2),
         imageUrl: String(data.get("imageUrl")).trim() || null,
+        productUrl: String(data.get("productUrl")).trim() || null,
         barcodes,
         tags,
         purchasePriceMinor: purchasePriceMinor === product?.purchasePriceMinor ? undefined : purchasePriceMinor,
@@ -152,6 +153,11 @@ export function ProductForm({ product, today, refresh, onSave, onCancel }: {
             <Input id="product-image-url" name="imageUrl" type="url" maxLength={maxProductImageUrlLength}
               defaultValue={product?.imageUrl ?? ""} aria-describedby="product-image-hint" />
             <FieldDescription id="product-image-hint">Klistra in en direkt bildlänk från {productImageSource(kind, hasAlcohol ? 1 : null)}.</FieldDescription>
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="product-url">Produktlänk (valfri)</FieldLabel>
+            <Input id="product-url" name="productUrl" type="url" maxLength={maxProductUrlLength}
+              defaultValue={product?.productUrl ?? ""} />
           </Field>
           <TagField tags={tags} onChange={setTags} disabled={save.isPending} />
         </div>

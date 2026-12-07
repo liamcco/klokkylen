@@ -2,6 +2,7 @@ export const productKinds = ["unit", "liquor"] as const;
 export const shelves = ["beer", "cider-seltzer", "alcohol-free", "other"] as const;
 export const containers = ["can", "bottle"] as const;
 export const maxProductImageUrlLength = 4096;
+export const maxProductUrlLength = 4096;
 export const maxProductTagLength = 80;
 export const maxProductTags = 100;
 
@@ -17,6 +18,7 @@ export type ProductDetails = {
   volumeMl: number | null;
   alcoholByVolume: number | null;
   imageUrl: string | null;
+  productUrl: string | null;
   purchasePriceMinor: number | null;
   barcodes: string[];
   tags: string[];

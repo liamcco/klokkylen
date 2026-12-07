@@ -1,4 +1,4 @@
-import { containers, maxProductImageUrlLength, maxProductTagLength, maxProductTags, productImageSource, productKinds, productTagKey, shelves } from "../../../../shared/catalogue";
+import { containers, maxProductImageUrlLength, maxProductTagLength, maxProductTags, maxProductUrlLength, productImageSource, productKinds, productTagKey, shelves } from "../../../../shared/catalogue";
 import { maxStockQuantity } from "../../../../shared/stock-counts";
 import type { Price, ProductDetails } from "../../../../shared/catalogue";
 
@@ -30,6 +30,15 @@ function readImageUrl(value: unknown, source: ReturnType<typeof productImageSour
   return url.href;
 }
 
+function readProductUrl(value: unknown) {
+  if (value === undefined || value === null) return value;
+  const url = URL.parse(readText(value, "Produktlänk", maxProductUrlLength));
+  if (!url || !["https:", "http:"].includes(url.protocol) || url.username || url.password) {
+    throw new RequestError("Ange en giltig produktlänk med HTTPS eller HTTP.");
+  }
+  return url.href;
+}
+
 function readTags(value: unknown) {
   if (value === undefined) return undefined;
   if (!Array.isArray(value) || value.length > maxProductTags) {
@@ -49,8 +58,9 @@ function readTags(value: unknown) {
 export function readProduct(
   input: Record<string, unknown>,
   existing?: Pick<ProductDetails, "kind" | "alcoholByVolume" | "imageUrl">,
-): Omit<ProductDetails, "imageUrl" | "purchasePriceMinor" | "tags"> & {
+): Omit<ProductDetails, "imageUrl" | "productUrl" | "purchasePriceMinor" | "tags"> & {
   imageUrl?: string | null;
+  productUrl?: string | null;
   purchasePriceMinor?: number | null;
   tagEntries: ReturnType<typeof readTags>;
 } {
@@ -103,6 +113,7 @@ export function readProduct(
     volumeMl,
     alcoholByVolume,
     imageUrl: unchangedImage ? undefined : readImageUrl(imageUrl, source),
+    productUrl: readProductUrl(input.productUrl),
     purchasePriceMinor,
     barcodes,
     tagEntries: readTags(input.tags),

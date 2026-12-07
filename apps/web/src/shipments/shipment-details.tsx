@@ -17,34 +17,30 @@ function ShipmentTime({ value }: { value: string }) {
   return <time dateTime={value}>{dateTime.format(new Date(value))}</time>;
 }
 
-function ReceiptNote({ note, source }: { note: string; source: string }) {
-  let url: URL | undefined;
-  try {
-    url = new URL(note.trim());
-  } catch {
-    // Most receipt notes are plain text.
-  }
+function ProductLink({ href, productName }: { href: string; productName: string }) {
+  const url = URL.parse(href);
   if (url && (url.protocol === "https:" || url.protocol === "http:")) {
     const host = url.hostname.replace(/^www\./, "");
     const name = host === "systembolaget.se" ? "Systembolaget" : host === "ica.se" ? "ICA" : host;
     return (
-      <a href={url.href} target="_blank" rel="noreferrer" aria-label={`Visa hos ${name}: ${source}`}
+      <a href={url.href} target="_blank" rel="noreferrer" aria-label={`Visa hos ${name}: ${productName}`}
         className="inline-flex min-h-8 w-fit items-center gap-1 rounded-sm text-primary underline underline-offset-3 wrap-anywhere focus-visible:outline-2 focus-visible:outline-ring">
         Visa hos {name}<ArrowUpRight aria-hidden="true" className="size-3 shrink-0" />
       </a>
     );
   }
-  return <p className="whitespace-pre-wrap wrap-anywhere">{note}</p>;
+  return null;
 }
 
-function Receipt({ receipt, nameFor }: { receipt: ShipmentReceipt; nameFor: (id: string) => string }) {
+function Receipt({ receipt, catalogue }: { receipt: ShipmentReceipt; catalogue: ProductList }) {
   const recorded = recordedReceiptAmount(receipt);
   return (
     <div className="grid gap-2">
       <ul className="divide-y border-y">
         {receipt.lines.map((line, index) => {
           const units = shipmentUnits(line);
-          const productName = nameFor(line.productId);
+          const product = catalogue.products.find(({ id }) => id === line.productId);
+          const productName = product?.name ?? line.productId;
           return (
             <li key={index} className="grid gap-1 py-2">
               <div className="flex flex-wrap justify-between gap-x-4"><strong className="wrap-anywhere">{productName}</strong><span>{formatPrice(line.netAmountMinor)}</span></div>
@@ -53,7 +49,7 @@ function Receipt({ receipt, nameFor }: { receipt: ShipmentReceipt; nameFor: (id:
                 {" · "}{formatPrice(line.netAmountMinor / units)} per styck
                 {line.pantMinor !== null && ` · Pant ${formatPrice(line.pantMinor)}`}
               </p>
-              {line.note && <ReceiptNote note={line.note} source={productName} />}
+              {product?.productUrl && <ProductLink href={product.productUrl} productName={productName} />}
             </li>
           );
         })}
@@ -65,7 +61,7 @@ function Receipt({ receipt, nameFor }: { receipt: ShipmentReceipt; nameFor: (id:
           <dt>Skillnad mot kvittosumman</dt><dd>{formatPrice(receipt.receiptTotalMinor - recorded)}</dd>
         </>}
       </dl>
-      {receipt.receiptNote && <ReceiptNote note={receipt.receiptNote} source="Kvitto" />}
+      {receipt.receiptNote && <p className="whitespace-pre-wrap wrap-anywhere">{receipt.receiptNote}</p>}
     </div>
   );
 }
@@ -100,7 +96,7 @@ export function ShipmentDetails({ id, catalogue, onSave }: {
           ? <p className="text-muted-foreground">Inköp som är äldre än 30 dagar kan bara visas.</p>
           : <Button variant="outline" size="sm" className="min-h-10" aria-haspopup="dialog" onClick={() => setOriginal(shipment)}>Korrigera inköp</Button>)}
       </div>
-      <Receipt receipt={shipment} nameFor={nameFor} />
+      <Receipt receipt={shipment} catalogue={catalogue} />
       <details>
         <summary className="w-fit cursor-pointer font-medium">Inköpshistorik</summary>
         <ul className="mt-2 grid gap-3 border-l pl-3">
@@ -112,7 +108,7 @@ export function ShipmentDetails({ id, catalogue, onSave }: {
               {entry.previousReceipt && <details>
                 <summary className="w-fit cursor-pointer">Föregående kvitto</summary>
                 <p className="my-2">Inköp registrerat <ShipmentTime value={entry.previousReceipt.arrivedAt} /></p>
-                <Receipt receipt={entry.previousReceipt} nameFor={nameFor} />
+                <Receipt receipt={entry.previousReceipt} catalogue={catalogue} />
               </details>}
               {entry.previousInventory.counts.length > 0 && <details>
                 <summary className="w-fit cursor-pointer">Föregående inventeringsavstämning</summary>

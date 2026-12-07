@@ -1,0 +1,142 @@
+import { afterAll, expect, test } from "bun:test";
+import postgres from "postgres";
+import { createApp } from "../app";
+import type { FridgeDrink, ProductList } from "../../../../shared/catalogue";
+import type { StockCount, StockCountSummary } from "../../../../shared/stock-counts";
+
+const databaseUrl = process.env.CATALOGUE_TEST_DATABASE_URL;
+const client = databaseUrl ? postgres(databaseUrl) : undefined;
+const app = createApp(client);
+const integrationTest = test.skipIf(!client);
+afterAll(async () => client?.end());
+
+function request(path: string, method = "GET", body?: unknown) {
+  return app.request("/api" + path, {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+
+async function register(kind: "unit" | "liquor" = "unit", prefix = "Count drink") {
+  const name = prefix + " " + crypto.randomUUID();
+  const response = await request("/products", "POST", {
+    name,
+    kind,
+    container: "bottle",
+    shelf: kind === "unit" ? "beer" : null,
+    barcodes: [],
+    initialPrice: { amountMinor: 2500, effectiveDate: "2025-01-01" },
+  });
+  expect(response.status).toBe(201);
+  const { id } = await response.json() as { id: string };
+  return { id, name };
+}
+
+async function saveCount(items: { productId: string; quantity: number; note?: string }[], countedAt?: string) {
+  const response = await request("/stock-counts", "POST", { items, countedAt });
+  expect(response.status).toBe(201);
+  return response.json() as Promise<StockCountSummary>;
+}
+
+async function countDetails(id: string) {
+  const response = await request("/stock-counts/" + id);
+  expect(response.status).toBe(200);
+  return response.json() as Promise<StockCount>;
+}
+
+function correctionPath(countId: string, productId: string) {
+  return `/stock-counts/${countId}/items/${productId}/corrections`;
+}
+
+integrationTest("reconciles partial and backdated counts using each drink's own last observation", async () => {
+  const beer = await register();
+  const cider = await register();
+  const openingAt = "2026-01-01T16:00:00.000Z";
+  const middleAt = "2026-01-02T16:30:00.000Z";
+  const closingAt = "2026-01-03T16:00:00.000Z";
+  const opening = await saveCount([{ productId: beer.id, quantity: 8 }, { productId: cider.id, quantity: 0 }], openingAt);
+  expect(opening.countedAt).toBe(openingAt);
+  expect(Date.parse(opening.savedAt)).toBeGreaterThan(Date.parse(opening.countedAt));
+  expect((await countDetails(opening.id)).items).toEqual(expect.arrayContaining([
+    expect.objectContaining({ productId: beer.id, quantity: 8, previousCountedAt: null, expectedQuantity: null, inferredSales: 0 }),
+    expect.objectContaining({ productId: cider.id, quantity: 0, previousCountedAt: null, stockAdjustment: 0 }),
+  ]));
+
+  const closing = await saveCount([
+    { productId: beer.id, quantity: 1 },
+    { productId: cider.id, quantity: 4, note: "Found in reserve" },
+  ], closingAt);
+  expect((await countDetails(closing.id)).items).toEqual(expect.arrayContaining([
+    expect.objectContaining({ productId: beer.id, previousCountedAt: openingAt, expectedQuantity: 8, inferredSales: 7 }),
+  ]));
+
+  const middle = await saveCount([{ productId: beer.id, quantity: 3 }], "2026-01-02T17:30:00+01:00");
+  expect((await countDetails(middle.id)).items).toMatchObject([{ productId: beer.id, inferredSales: 5 }]);
+  expect((await countDetails(closing.id)).items).toEqual(expect.arrayContaining([
+    expect.objectContaining({ productId: beer.id, previousCountedAt: middleAt, expectedQuantity: 3, inferredSales: 2, stockAdjustment: 0 }),
+    expect.objectContaining({
+      productId: cider.id, previousCountedAt: openingAt, expectedQuantity: 0,
+      inferredSales: 0, stockAdjustment: 4, note: "Found in reserve",
+    }),
+  ]));
+});
+
+integrationTest("audits corrections and recalculates inferred sales and member availability", async () => {
+  const drink = await register();
+  const opening = await saveCount([{ productId: drink.id, quantity: 10, note: "First tally" }], "2026-01-01T09:00:00Z");
+  const closing = await saveCount([{ productId: drink.id, quantity: 3 }], "2026-01-02T09:00:00Z");
+  const path = correctionPath(opening.id, drink.id);
+  const correction = { quantity: 6, note: "Rechecked tally", revision: 1, reason: "Duplicate tray" };
+  expect((await request(path, "POST", { ...correction, reason: " " })).status).toBe(400);
+  const concurrent = await Promise.all([request(path, "POST", correction), request(path, "POST", correction)]);
+  expect(concurrent.map(({ status }) => status).sort()).toEqual([201, 409]);
+  expect((await countDetails(opening.id)).items).toMatchObject([{
+    quantity: 6,
+    note: "Rechecked tally",
+    revision: 2,
+    corrections: [{
+      revision: 1, previousQuantity: 10, previousNote: "First tally",
+      reason: "Duplicate tray", correctedBy: null, correctedAt: expect.any(String),
+    }],
+  }]);
+  expect((await countDetails(closing.id)).items).toMatchObject([{ quantity: 3, expectedQuantity: 6, inferredSales: 3 }]);
+
+  const search = await request("/products?q=" + encodeURIComponent(drink.name));
+  expect(await search.json() as ProductList).toMatchObject({ products: [{ id: drink.id, expectedStock: 3 }] });
+  expect((await request(`/products/${drink.id}/status`, "PATCH", { active: false })).status).toBe(200);
+  const fridge = async () => (await (await request("/products/fridge")).json() as FridgeDrink[])
+    .find(({ id }) => id === drink.id);
+  expect(await fridge()).toMatchObject({ availability: "Low stock" });
+
+  const closingPath = correctionPath(closing.id, drink.id);
+  expect((await request(closingPath, "POST", { quantity: 4, revision: 1, reason: "One in reserve" })).status).toBe(201);
+  expect(await fridge()).toMatchObject({ availability: "In stock" });
+  expect((await request(closingPath, "POST", { quantity: 0, revision: 2, reason: "Corrected tally" })).status).toBe(201);
+  expect(await fridge()).toBeUndefined();
+  expect((await request(`/products/${drink.id}/status`, "PATCH", { active: true })).status).toBe(200);
+  expect(await fridge()).toMatchObject({ availability: "Sold out" });
+});
+
+integrationTest("validates counts atomically and defaults counted-at time to the save time", async () => {
+  const drink = await register();
+  const liquor = await register("liquor");
+  const item = { productId: drink.id, quantity: 0 };
+  for (const count of [
+    { items: [] },
+    { items: [item, item] },
+    { items: [{ ...item, quantity: -1 }] },
+    { items: [{ ...item, quantity: 1.5 }] },
+    { items: [{ ...item, quantity: null }] },
+    { items: [item, { productId: liquor.id, quantity: 1 }] },
+    { items: [item, { productId: crypto.randomUUID(), quantity: 1 }] },
+    { items: [item], countedAt: "2026-02-31T09:00:00Z" },
+  ]) {
+    expect((await request("/stock-counts", "POST", count)).status).toBe(400);
+  }
+
+  const saved = await saveCount([item]);
+  expect(saved.countedAt).toBe(saved.savedAt);
+  expect((await countDetails(saved.id)).items).toMatchObject([{ quantity: 0, expectedQuantity: null }]);
+  expect(await (await request("/stock-counts")).json()).toContainEqual(saved);
+});

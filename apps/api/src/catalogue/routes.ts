@@ -1,22 +1,13 @@
 import { and, asc, desc, eq, getColumns, lte, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { Hono } from "hono";
-import type { Context } from "hono";
 import { products, productBarcodes, sellingPrices, priceCorrections } from "../db/schema";
-import { CatalogueError, readObject, readPrice, readProduct, readText } from "./input";
+import { RequestError, readBody, readObject, readText, recordId } from "../http-input";
+import { stockAvailability } from "../../../../shared/catalogue";
+import { expectedStock } from "../stock-counts/queries";
+import { readPrice, readProduct } from "./input";
 
 const osloDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Oslo", dateStyle: "short" });
-const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-
-function recordId(value: string) {
-  if (!uuid.test(value)) throw new CatalogueError("Record not found.", 404);
-  return value;
-}
-
-async function readBody(c: Context) {
-  const json = await c.req.json<unknown>().catch(() => undefined);
-  return readObject(json);
-}
 
 export function catalogueRoutes(db: PostgresJsDatabase | undefined) {
   const routes = new Hono();
@@ -30,7 +21,7 @@ export function catalogueRoutes(db: PostgresJsDatabase | undefined) {
   });
 
   routes.onError((error, c) => {
-    if (error instanceof CatalogueError) return c.json({ error: error.message }, error.status);
+    if (error instanceof RequestError) return c.json({ error: error.message }, error.status);
 
     const cause = error.cause ?? error;
     if (cause && typeof cause === "object" && "constraint_name" in cause) {
@@ -55,6 +46,8 @@ export function catalogueRoutes(db: PostgresJsDatabase | undefined) {
     return sql<number | null>`(${price})`;
   };
 
+  const stock = expectedStock(db);
+
   routes.get("/fridge", async (c) => {
     const drinks = await db.select({
       id: products.id,
@@ -64,10 +57,14 @@ export function catalogueRoutes(db: PostgresJsDatabase | undefined) {
       volumeMl: products.volumeMl,
       alcoholByVolume: products.alcoholByVolume,
       currentPriceMinor: currentPrice(osloDate.format(new Date())),
+      expectedStock: stock,
     }).from(products)
-      .where(and(eq(products.kind, "unit"), eq(products.active, true)))
-      .orderBy(asc(sql`lower(${products.name})`), asc(products.id));
-    return c.json(drinks);
+      .where(and(eq(products.kind, "unit"), sql`(${products.active} or ${stock} > 0)`))
+      .orderBy(asc(sql`${stock} = 0`), asc(sql`lower(${products.name})`), asc(products.id));
+    return c.json(drinks.map(({ expectedStock, ...drink }) => ({
+      ...drink,
+      availability: stockAvailability(expectedStock),
+    })));
   });
 
   routes.get("/", async (c) => {
@@ -83,6 +80,7 @@ export function catalogueRoutes(db: PostgresJsDatabase | undefined) {
         where ${productBarcodes.productId} = ${products.id} order by ${productBarcodes.barcode}
       )`,
       currentPriceMinor: currentPrice(today),
+      expectedStock: sql<number | null>`case when ${products.kind} = 'unit' then ${stock} end`,
     }).from(products)
       .where(query ? sql`strpos(lower(${products.name}), lower(${query})) > 0 or ${products.id} in (${matchingBarcode})` : undefined)
       .orderBy(asc(sql`lower(${products.name})`), asc(products.id));
@@ -110,7 +108,7 @@ export function catalogueRoutes(db: PostgresJsDatabase | undefined) {
     const { barcodes, ...details } = readProduct(await readBody(c));
     await db.transaction(async (tx) => {
       const [product] = await tx.update(products).set(details).where(eq(products.id, id)).returning();
-      if (!product) throw new CatalogueError("Product not found.", 404);
+      if (!product) throw new RequestError("Product not found.", 404);
       await tx.delete(productBarcodes).where(eq(productBarcodes.productId, id));
       if (barcodes.length) {
         await tx.insert(productBarcodes).values(barcodes.map((barcode) => ({ barcode, productId: id })));
@@ -122,9 +120,9 @@ export function catalogueRoutes(db: PostgresJsDatabase | undefined) {
   routes.patch("/:id/status", async (c) => {
     const id = recordId(c.req.param("id"));
     const { active } = await readBody(c);
-    if (typeof active !== "boolean") throw new CatalogueError("Choose an active status.");
+    if (typeof active !== "boolean") throw new RequestError("Choose an active status.");
     const [product] = await db.update(products).set({ active }).where(eq(products.id, id)).returning();
-    if (!product) throw new CatalogueError("Product not found.", 404);
+    if (!product) throw new RequestError("Product not found.", 404);
     return c.json({ id, active });
   });
 
@@ -138,7 +136,7 @@ export function catalogueRoutes(db: PostgresJsDatabase | undefined) {
       .leftJoin(priceCorrections, eq(priceCorrections.priceId, sellingPrices.id))
       .where(eq(products.id, id))
       .orderBy(desc(sellingPrices.effectiveDate), desc(priceCorrections.revision));
-    if (!entries.length) throw new CatalogueError("Product not found.", 404);
+    if (!entries.length) throw new RequestError("Product not found.", 404);
     const history = new Map<string, NonNullable<(typeof entries)[number]["price"]> & {
       corrections: NonNullable<(typeof entries)[number]["correction"]>[];
     }>();
@@ -155,7 +153,7 @@ export function catalogueRoutes(db: PostgresJsDatabase | undefined) {
     const productId = recordId(c.req.param("id"));
     const price = readPrice(await readBody(c));
     const [product] = await db.select({ id: products.id }).from(products).where(eq(products.id, productId));
-    if (!product) throw new CatalogueError("Product not found.", 404);
+    if (!product) throw new RequestError("Product not found.", 404);
     await db.insert(sellingPrices).values({ ...price, productId });
     return c.json({ id: productId }, 201);
   });
@@ -169,12 +167,12 @@ export function catalogueRoutes(db: PostgresJsDatabase | undefined) {
     await db.transaction(async (tx) => {
       const target = and(eq(sellingPrices.id, priceId), eq(sellingPrices.productId, id));
       const [previous] = await tx.select().from(sellingPrices).where(target).for("update");
-      if (!previous) throw new CatalogueError("Price entry not found.", 404);
+      if (!previous) throw new RequestError("Price entry not found.", 404);
       if (previous.revision !== body.revision) {
-        throw new CatalogueError("This price entry changed. Reload its history and try again.", 409);
+        throw new RequestError("This price entry changed. Reload its history and try again.", 409);
       }
       if (price.amountMinor === previous.amountMinor && price.effectiveDate === previous.effectiveDate) {
-        throw new CatalogueError("Change the selling price or effective date.");
+        throw new RequestError("Change the selling price or effective date.");
       }
       await tx.insert(priceCorrections).values({
         priceId,

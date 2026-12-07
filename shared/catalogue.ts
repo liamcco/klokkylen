@@ -16,6 +16,7 @@ export type Product = ProductDetails & {
   id: string;
   active: boolean;
   currentPriceMinor: number | null;
+  expectedStock: number | null;
 };
 
 export type Price = {
@@ -41,7 +42,13 @@ export type PriceEntry = Price & {
 
 export type ProductList = { products: Product[]; today: string };
 
+export function stockAvailability(quantity: number) {
+  if (quantity >= 4) return "In stock";
+  return quantity > 0 ? "Low stock" : "Sold out";
+}
+
 export type FridgeDrink = Pick<Product, "id" | "name" | "currentPriceMinor" | "volumeMl" | "alcoholByVolume"> & {
+  availability: ReturnType<typeof stockAvailability>;
   shelf: NonNullable<Product["shelf"]>;
   container: NonNullable<Product["container"]>;
 };

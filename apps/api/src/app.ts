@@ -4,11 +4,13 @@ import { Hono } from "hono";
 import postgres from "postgres";
 import { catalogueRoutes } from "./catalogue/routes";
 import { klokkylen } from "./db/schema";
+import { stockCountRoutes } from "./stock-counts/routes";
 
 export function createApp(client?: ReturnType<typeof postgres>) {
   const db = client ? drizzle({ client }) : undefined;
   const app = new Hono().basePath("/api");
   app.route("/products", catalogueRoutes(db));
+  app.route("/stock-counts", stockCountRoutes(db));
 
   app.get("/health", async (c) => {
     c.header("Cache-Control", "no-store");

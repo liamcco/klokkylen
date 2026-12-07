@@ -61,9 +61,14 @@ export function CataloguePage() {
   return (
     <main className="page-shell max-w-[72rem]">
       <header className="mb-6">
-        <Link to="/" className={buttonVariants({ variant: "link", className: "mb-2 px-0" })}>
-          <ArrowLeft data-icon="inline-start" /> Klokkylen
-        </Link>
+        <nav aria-label="Navigation" className="mb-2 flex flex-wrap gap-x-4">
+          <Link to="/" className={buttonVariants({ variant: "link", className: "px-0" })}>
+            <ArrowLeft data-icon="inline-start" /> Klokkylen
+          </Link>
+          <Link to="/admin/stock-counts" className={buttonVariants({ variant: "link", className: "px-0" })}>
+            Stock counts
+          </Link>
+        </nav>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1>Product catalogue</h1>
           <Button type="button" disabled={!catalogue.data || creating} onClick={() => {
@@ -207,6 +212,12 @@ function ProductSummary({ product, onEdit, onSave }: {
           <dt className="text-muted-foreground">Alcohol</dt>
           <dd>{product.alcoholByVolume == null ? "—" : `${product.alcoholByVolume}% ABV`}</dd>
         </div>
+        {product.expectedStock !== null && (
+          <div>
+            <dt className="text-muted-foreground">Expected stock</dt>
+            <dd>{product.expectedStock}</dd>
+          </div>
+        )}
         <div className="col-span-2">
           <dt className="text-muted-foreground">Barcodes</dt>
           <dd>

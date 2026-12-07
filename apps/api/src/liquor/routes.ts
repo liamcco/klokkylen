@@ -1,0 +1,178 @@
+import { and, asc, desc, eq, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
+import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
+import { Hono } from "hono";
+import { maxLiquorBottlesPerEntry, type LiquorBottle } from "../../../../shared/liquor";
+import { maxStockQuantity } from "../../../../shared/stock-counts";
+import { liquorBottleHistory, liquorBottles, liquorOpeningStock, products } from "../db/schema";
+import { RequestError, readBody, readEventTime, readText, recordId } from "../http-input";
+import { lockInventory, updateBottle, type Bottle } from "./bottles";
+
+function wholeNumber(value: unknown, max: number, label: string) {
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 0 || value > max) {
+    throw new RequestError(`Enter ${label} from 0 to ${max}.`);
+  }
+  return value;
+}
+
+function readCost(value: unknown) {
+  return value == null ? null : wholeNumber(value, maxStockQuantity, "a cost in öre");
+}
+
+async function requireLiquor(db: PostgresJsDatabase, productId: string) {
+  const [product] = await db.select({ id: products.id }).from(products)
+    .where(and(eq(products.id, productId), eq(products.kind, "liquor")));
+  if (!product) throw new RequestError("Liquor product not found.", 404);
+}
+
+function emptyingTime(bottle: Bottle, time: Date, now: Date) {
+  if (time < (bottle.openedAt ?? bottle.arrivedAt) || time > now) {
+    throw new RequestError(bottle.openedAt
+      ? "Emptied at must be between opening and now." : "Emptied at must be between arrival and now.");
+  }
+  return time;
+}
+
+export function liquorRoutes(db: PostgresJsDatabase | undefined) {
+  const routes = new Hono();
+  if (!db) return routes.all("*", (c) => c.json({ error: "Liquor database is unavailable." }, 503));
+
+  routes.use("*", async (c, next) => {
+    c.header("Cache-Control", "no-store");
+    await next();
+  });
+  routes.onError((error, c) => {
+    if (error instanceof RequestError) return c.json({ error: error.message }, error.status);
+    console.error("Liquor request failed", error);
+    return c.json({ error: "Could not complete the liquor request." }, 500);
+  });
+
+  const present = and(isNull(liquorBottles.removedAt), isNull(liquorBottles.emptiedAt));
+  routes.get("/", async (c) => c.json(await db.select({
+    id: products.id,
+    name: products.name,
+    hasOpeningStock: sql<boolean>`${liquorOpeningStock.productId} is not null`,
+    opened: sql<number>`count(${liquorBottles.openedAt})`.mapWith(Number),
+    unopened: sql<number>`count(${liquorBottles.id}) - count(${liquorBottles.openedAt})`.mapWith(Number),
+  }).from(products)
+    .leftJoin(liquorOpeningStock, eq(liquorOpeningStock.productId, products.id))
+    .leftJoin(liquorBottles, and(eq(liquorBottles.productId, products.id), present, lte(liquorBottles.arrivedAt, sql`now()`)))
+    .where(eq(products.kind, "liquor"))
+    .groupBy(products.id, liquorOpeningStock.productId)
+    .orderBy(asc(sql`lower(${products.name})`), asc(products.id))));
+
+  routes.get("/:productId", async (c) => {
+    const productId = recordId(c.req.param("productId"));
+    const bottles = await db.transaction(async (tx) => {
+      await requireLiquor(tx, productId);
+      const rows = await tx.select().from(liquorBottles).where(eq(liquorBottles.productId, productId))
+        .orderBy(asc(liquorBottles.arrivedAt), asc(liquorBottles.id));
+      const history = await tx.select({ entry: liquorBottleHistory }).from(liquorBottleHistory)
+        .innerJoin(liquorBottles, eq(liquorBottles.id, liquorBottleHistory.bottleId))
+        .where(eq(liquorBottles.productId, productId)).orderBy(desc(liquorBottleHistory.revision));
+      const byBottle = new Map<string, LiquorBottle["history"]>();
+      for (const { entry: { bottleId, ...entry } } of history) {
+        const entries = byBottle.get(bottleId) ?? [];
+        entries.push({ ...entry, recordedAt: entry.recordedAt.toISOString() });
+        byBottle.set(bottleId, entries);
+      }
+      return rows.map(({ productId: _productId, ...bottle }) => ({ ...bottle, history: byBottle.get(bottle.id) ?? [] }));
+    }, { isolationLevel: "repeatable read", accessMode: "read only" });
+    return c.json({ bottles });
+  });
+
+  routes.post("/:productId/opening-stock", async (c) => {
+    const productId = recordId(c.req.param("productId"));
+    const body = await readBody(c);
+    const opened = wholeNumber(body.opened, maxLiquorBottlesPerEntry, "an opened quantity");
+    const unopened = wholeNumber(body.unopened, maxLiquorBottlesPerEntry, "an unopened quantity");
+    const quantity = opened + unopened;
+    if (quantity > maxLiquorBottlesPerEntry) {
+      throw new RequestError(`Enter up to ${maxLiquorBottlesPerEntry} bottles for opening stock.`);
+    }
+
+    const defaultCost = readCost(body.costMinor);
+    const { costsMinor } = body;
+    if (costsMinor !== undefined && (!Array.isArray(costsMinor) || costsMinor.length !== quantity)) {
+      throw new RequestError("Enter a purchase cost or leave it unknown for each bottle.");
+    }
+    const costs = Array.isArray(costsMinor) ? costsMinor.map(readCost) : Array<number | null>(quantity).fill(defaultCost);
+
+    await db.transaction(async (tx) => {
+      await lockInventory(tx);
+      await requireLiquor(tx, productId);
+      const [entry] = await tx.insert(liquorOpeningStock).values({ productId, recordedAt: new Date() })
+        .onConflictDoNothing().returning();
+      if (!entry) throw new RequestError("Opening stock has already been recorded for this liquor.", 409);
+      if (costs.length) {
+        await tx.insert(liquorBottles).values(costs.map((costMinor, index) => ({
+          productId, arrivedAt: entry.recordedAt, openedAt: index < opened ? entry.recordedAt : null, costMinor,
+        })));
+      }
+    });
+    return c.json({ id: productId }, 201);
+  });
+
+  routes.post("/:productId/actions", async (c) => {
+    const productId = recordId(c.req.param("productId"));
+    const { action, emptiedAt } = await readBody(c);
+    if (action !== "open" && action !== "empty") throw new RequestError("Choose Open or Empty.");
+    const id = await db.transaction(async (tx) => {
+      await lockInventory(tx);
+      await requireLiquor(tx, productId);
+      const now = new Date();
+      const at = action === "empty" && emptiedAt !== undefined ? readEventTime(emptiedAt, "emptying time") : now;
+      if (at > now) throw new RequestError("Emptied at cannot be in the future.");
+      const [bottle] = await tx.select().from(liquorBottles).where(and(
+        eq(liquorBottles.productId, productId), present, lte(liquorBottles.arrivedAt, at),
+        action === "open" ? isNull(liquorBottles.openedAt) : or(isNull(liquorBottles.openedAt), lte(liquorBottles.openedAt, at)),
+      )).orderBy(desc(isNotNull(liquorBottles.openedAt)), asc(liquorBottles.arrivedAt), asc(liquorBottles.id)).limit(1);
+      if (!bottle) throw new RequestError(action === "open" ? "No unopened bottles are available." : "No bottles are available at that time.", 409);
+      const changes = action === "open" ? { openedAt: now } : { emptiedAt: at };
+      await updateBottle(tx, bottle, changes, action);
+      return bottle.id;
+    });
+    return c.json({ id }, 201);
+  });
+
+  routes.post("/bottles/:id/corrections", async (c) => {
+    const id = recordId(c.req.param("id"));
+    const body = await readBody(c);
+    const reason = readText(body.reason, "Correction reason", 1000);
+    await db.transaction(async (tx) => {
+      await lockInventory(tx);
+      const [bottle] = await tx.select().from(liquorBottles).where(and(eq(liquorBottles.id, id), isNull(liquorBottles.removedAt)));
+      if (!bottle) throw new RequestError("Bottle not found.", 404);
+      if (bottle.revision !== body.revision) throw new RequestError("This bottle changed. Reload it and try again.", 409);
+      switch (body.action) {
+        case "reverse-opening":
+          if (!bottle.openedAt) throw new RequestError("Choose a bottle with an opening to reverse.", 409);
+          await updateBottle(tx, bottle, { openedAt: null }, body.action, reason);
+          break;
+        case "correct-emptying": {
+          if (!bottle.emptiedAt) throw new RequestError("Choose an emptied bottle.", 409);
+          const emptiedAt = emptyingTime(bottle, readEventTime(body.emptiedAt, "emptying time"), new Date());
+          if (emptiedAt.valueOf() === bottle.emptiedAt.valueOf()) throw new RequestError("Change the emptying time.");
+          await updateBottle(tx, bottle, { emptiedAt }, body.action, reason);
+          break;
+        }
+        case "restore":
+          if (!bottle.emptiedAt) throw new RequestError("Choose an emptied bottle.", 409);
+          await updateBottle(tx, bottle, { emptiedAt: null }, body.action, reason);
+          break;
+        case "set-cost": {
+          if (bottle.shipmentId) throw new RequestError("Correct a shipment bottle's cost on its shipment.");
+          if (body.costMinor === undefined) throw new RequestError("Enter a purchase cost or mark it unknown.");
+          const costMinor = readCost(body.costMinor);
+          if (costMinor === bottle.costMinor) throw new RequestError("Change the purchase cost.");
+          await updateBottle(tx, bottle, { costMinor }, body.action, reason);
+          break;
+        }
+        default:
+          throw new RequestError("Choose a bottle correction.");
+      }
+    });
+    return c.json({ id }, 201);
+  });
+
+  return routes;
+}

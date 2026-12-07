@@ -30,7 +30,9 @@ export function readShipment(body: Record<string, unknown>) {
     if (shipmentUnits({ quantity, unitsPerPack }) > maxStockQuantity) {
       throw new RequestError("The number of units on a line is too large.");
     }
+    if (line.id != null && typeof line.id !== "string") throw new RequestError("Invalid receipt line ID.");
     return {
+      id: typeof line.id === "string" ? recordId(line.id) : line.id === null ? null : undefined,
       productId: recordId(line.productId),
       quantity,
       unitsPerPack,

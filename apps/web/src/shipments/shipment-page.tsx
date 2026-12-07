@@ -147,6 +147,7 @@ export function ShipmentPage() {
           <Link to="/" className={buttonVariants({ variant: "link", className: "px-0" })}>Klokkylen</Link>
           <Link to="/admin/products" className={buttonVariants({ variant: "link", className: "px-0" })}>Product catalogue</Link>
           <Link to="/admin/stock-counts" className={buttonVariants({ variant: "link", className: "px-0" })}>Stock counts</Link>
+          <Link to="/admin/liquor" className={buttonVariants({ variant: "link", className: "px-0" })}>Liquor</Link>
         </nav>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1>Shipments</h1>

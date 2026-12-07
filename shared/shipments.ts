@@ -1,4 +1,5 @@
 export type ShipmentLine = {
+  id?: string;
   productId: string;
   quantity: number;
   unitsPerPack: number | null;
@@ -24,6 +25,7 @@ export type ShipmentSummary = {
 };
 
 export type Shipment = ShipmentReceipt & ShipmentSummary & {
+  lines: (ShipmentLine & { id: string })[];
   inventoryAtArrival: InventoryValue[];
   audit: {
     revision: number;
@@ -57,7 +59,9 @@ export function shipmentUnits(line: Pick<ShipmentLine, "quantity" | "unitsPerPac
   return line.quantity * (line.unitsPerPack ?? 1);
 }
 
-export function recordedReceiptAmount(receipt: Pick<ShipmentReceipt, "lines" | "pantMinor" | "returnedPantMinor">) {
+export function recordedReceiptAmount(receipt: Pick<ShipmentReceipt, "pantMinor" | "returnedPantMinor"> & {
+  lines: readonly Pick<ShipmentLine, "netAmountMinor" | "pantMinor">[];
+}) {
   return receipt.lines.reduce((total, line) => total + line.netAmountMinor + (line.pantMinor ?? 0), 0)
     + (receipt.pantMinor ?? 0) - receipt.returnedPantMinor;
 }

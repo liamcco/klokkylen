@@ -9,6 +9,7 @@ import { Input } from "~/shared/ui/input";
 import { Label } from "~/shared/ui/label";
 import { NativeSelect, NativeSelectOption } from "~/shared/ui/native-select";
 import { Textarea } from "~/shared/ui/textarea";
+import { localDateTime, readLocalDateTime } from "~/shared/date-time";
 import { jsonRequest } from "~/shared/api";
 import { ProductForm } from "../catalogue/product-form";
 import { formatPrice } from "../catalogue/format";
@@ -17,6 +18,7 @@ import { shipmentRequest } from "./api";
 
 type LineDraft = {
   key: string;
+  id: string | null;
   productId: string;
   quantity: string;
   packed: boolean;
@@ -32,7 +34,7 @@ function amountText(minor: number | null) {
 
 function draftLine(line?: ShipmentLine): LineDraft {
   return {
-    key: crypto.randomUUID(), productId: line?.productId ?? "", quantity: String(line?.quantity ?? 1),
+    key: crypto.randomUUID(), id: line?.id ?? null, productId: line?.productId ?? "", quantity: String(line?.quantity ?? 1),
     packed: line?.unitsPerPack != null, unitsPerPack: String(line?.unitsPerPack ?? ""),
     net: amountText(line?.netAmountMinor ?? null), pant: amountText(line?.pantMinor ?? null),
     note: line?.note ?? "",
@@ -44,10 +46,6 @@ function minorAmount(text: string, signed = false) {
   if (!value) return null;
   if (!(signed ? /^-?\d+(\.\d{1,2})?$/ : /^\d+(\.\d{1,2})?$/).test(value)) return NaN;
   return Math.round(Number(value) * 100);
-}
-
-function localDateTime(instant: Date) {
-  return new Date(instant.getTime() - instant.getTimezoneOffset() * 60_000).toISOString().slice(0, 19);
 }
 
 export function ShipmentForm({ catalogue, original, onCancel, onSave }: {
@@ -73,16 +71,19 @@ export function ShipmentForm({ catalogue, original, onCancel, onSave }: {
     setLines((current) => current.map((line) => line.key === key ? { ...line, ...changes } : line));
   }
 
+  const liquorIds = new Set(catalogue.products.filter(({ kind }) => kind === "liquor").map(({ id }) => id));
+  const hasPantLines = lines.some((line) => !liquorIds.has(line.productId));
   const lineAmounts = lines.map((line) => ({
+    id: line.id,
     productId: line.productId, quantity: Number(line.quantity),
     unitsPerPack: line.packed ? Number(line.unitsPerPack) : null,
     netAmountMinor: minorAmount(line.net) ?? NaN,
-    pantMinor: pantMode === "line" ? minorAmount(line.pant) : null,
+    pantMinor: pantMode === "line" && !liquorIds.has(line.productId) ? minorAmount(line.pant) : null,
     note: line.note,
   }));
   const amounts = {
     lines: lineAmounts,
-    pantMinor: pantMode === "shipment" ? minorAmount(pant) : null,
+    pantMinor: (hasPantLines || original?.pantMinor != null) && pantMode === "shipment" ? minorAmount(pant) : null,
     returnedPantMinor: minorAmount(returned) ?? 0,
   };
   const receiptTotalMinor = minorAmount(total, true);
@@ -91,11 +92,7 @@ export function ShipmentForm({ catalogue, original, onCancel, onSave }: {
 
   const save = useMutation({
     mutationFn: () => {
-      const wallTime = arrival.length === 16 ? arrival + ":00" : arrival;
-      const date = wallTime === localDateTime(initialArrival) ? initialArrival : new Date(wallTime);
-      if (Number.isNaN(date.valueOf()) || localDateTime(date) !== wallTime) {
-        throw new Error("Enter a valid arrival time in your time zone.");
-      }
+      const date = readLocalDateTime(arrival, "arrival time", initialArrival);
       if (lineAmounts.some((line) => !Number.isFinite(line.netAmountMinor))) {
         throw new Error("Enter a net amount with up to two decimal places on each line.");
       }
@@ -130,12 +127,12 @@ export function ShipmentForm({ catalogue, original, onCancel, onSave }: {
             <Label className="grid gap-2">Arrived at
               <Input type="datetime-local" step={1} required value={arrival} onChange={(event) => setArrival(event.target.value)} />
             </Label>
-            <Label className="grid gap-2">Pant charged
+            {(hasPantLines || original?.pantMinor != null) && <Label className="grid gap-2">Pant charged
               <NativeSelect className="w-full" value={pantMode} onChange={(event) => setPantMode(event.target.value)}>
                 <NativeSelectOption value="shipment">Once for the shipment</NativeSelectOption>
-                <NativeSelectOption value="line">On each line</NativeSelectOption>
+                <NativeSelectOption value="line">On each eligible line</NativeSelectOption>
               </NativeSelect>
-            </Label>
+            </Label>}
           </div>
           <fieldset className="min-w-0">
             <legend className="font-semibold">Receipt lines</legend>
@@ -190,7 +187,7 @@ export function ShipmentForm({ catalogue, original, onCancel, onSave }: {
                         </Label>
                       </div>
                       <div className="grid gap-3 sm:grid-cols-2">
-                        {pantMode === "line" && <Label className="grid gap-2">Pant charged (SEK)
+                        {pantMode === "line" && !liquorIds.has(line.productId) && <Label className="grid gap-2">Pant charged (SEK)
                           <Input inputMode="decimal" value={line.pant}
                             onChange={(event) => updateLine(line.key, { pant: event.target.value })} />
                         </Label>}
@@ -212,7 +209,7 @@ export function ShipmentForm({ catalogue, original, onCancel, onSave }: {
           <fieldset className="grid min-w-0 gap-3">
             <legend className="mb-2 font-semibold">Receipt totals</legend>
             <div className="grid gap-3 sm:grid-cols-3">
-              {pantMode === "shipment" && <Label className="grid gap-2">Pant charged (SEK)
+              {(hasPantLines || original?.pantMinor != null) && pantMode === "shipment" && <Label className="grid gap-2">Pant charged (SEK)
                 <Input inputMode="decimal" value={pant} onChange={(event) => setPant(event.target.value)} />
               </Label>}
               <Label className="grid gap-2">Returned-empty credit (SEK)

@@ -1,9 +1,10 @@
 import { and, asc, desc, eq, getColumns, lte, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { Hono } from "hono";
-import { products, productBarcodes, sellingPrices, priceCorrections } from "../db/schema";
+import { liquorBottles, liquorOpeningStock, products, productBarcodes, sellingPrices, priceCorrections, shipmentLines } from "../db/schema";
 import { RequestError, readBody, readObject, readText, recordId } from "../http-input";
 import { stockAvailability } from "../../../../shared/catalogue";
+import { lockInventory } from "../liquor/bottles";
 import { expectedStock } from "../stock-counts/queries";
 import { readPrice, readProduct } from "./input";
 
@@ -105,8 +106,18 @@ export function catalogueRoutes(db: PostgresJsDatabase | undefined) {
     const id = recordId(c.req.param("id"));
     const { barcodes, ...details } = readProduct(await readBody(c));
     await db.transaction(async (tx) => {
-      const [product] = await tx.update(products).set(details).where(eq(products.id, id)).returning();
+      await lockInventory(tx);
+      const [product] = await tx.select({ kind: products.kind }).from(products).where(eq(products.id, id));
       if (!product) throw new RequestError("Product not found.", 404);
+      if (product.kind !== details.kind) {
+        const [history] = await tx.execute<{ recorded: boolean }>(sql`
+          select exists (select 1 from ${liquorOpeningStock} where ${liquorOpeningStock.productId} = ${id})
+            or exists (select 1 from ${shipmentLines} where ${shipmentLines.productId} = ${id})
+            or exists (select 1 from ${liquorBottles} where ${liquorBottles.productId} = ${id}) as recorded
+        `);
+        if (history?.recorded) throw new RequestError("A product with recorded liquor stock or a shipment cannot change kind.", 409);
+      }
+      await tx.update(products).set(details).where(eq(products.id, id));
       await tx.delete(productBarcodes).where(eq(productBarcodes.productId, id));
       if (barcodes.length) {
         await tx.insert(productBarcodes).values(barcodes.map((barcode) => ({ barcode, productId: id })));

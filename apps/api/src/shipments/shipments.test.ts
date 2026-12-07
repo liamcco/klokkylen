@@ -124,3 +124,26 @@ integrationTest("a delivery establishes expected stock and is attributed to just
     expect((await request("/shipments", "POST", invalid)).status).toBe(400);
   }
 });
+
+integrationTest("liquor packs create individual bottles at arrival with a share of the net cost and no pant", async () => {
+  const product = await request("/products", "POST", {
+    name: "Shipment gin " + crypto.randomUUID(), kind: "liquor", barcodes: [],
+    initialPrice: { amountMinor: 0, effectiveDate: "2025-01-01" },
+  });
+  expect(product.status).toBe(201);
+  const { id: productId } = await product.json() as { id: string };
+  const arrivedAt = "2026-01-02T12:00:00.000Z";
+  const line = { productId, quantity: 1, unitsPerPack: 2, netAmountMinor: 801, pantMinor: null, note: null };
+  expect((await request("/shipments", "POST", { arrivedAt, lines: [{ ...line, pantMinor: 100 }] })).status).toBe(400);
+  const response = await request("/shipments", "POST", { arrivedAt, lines: [line] });
+  expect(response.status).toBe(201);
+  const { id } = await response.json() as { id: string };
+  const saved = await details(id);
+  expect(saved.lines[0]?.id).toBeDefined();
+  const inventory = await request(`/liquor/${productId}`);
+  expect(inventory.status).toBe(200);
+  expect(await inventory.json()).toMatchObject({ bottles: [
+    { shipmentId: id, shipmentLineId: saved.lines[0]?.id, arrivedAt, costMinor: 400.5, openedAt: null, emptiedAt: null },
+    { shipmentId: id, shipmentLineId: saved.lines[0]?.id, arrivedAt, costMinor: 400.5, openedAt: null, emptiedAt: null },
+  ] });
+});

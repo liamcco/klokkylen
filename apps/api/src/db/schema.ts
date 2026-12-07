@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import { boolean, check, date, foreignKey, index, integer, jsonb, numeric, pgSchema, primaryKey, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 import { containers, productKinds, shelves } from "../../../../shared/catalogue";
 
+import type { BottleState, LiquorBottle } from "../../../../shared/liquor";
 import type { Shipment, ShipmentReceipt } from "../../../../shared/shipments";
 
 export const klokkylen = pgSchema("klokkylen");
@@ -133,3 +134,36 @@ export const shipmentAudit = klokkylen.table("shipment_audit", {
 }, (table) => [
   primaryKey({ columns: [table.shipmentId, table.revision] }),
 ]);
+
+export const liquorOpeningStock = klokkylen.table("liquor_opening_stock", {
+  productId: uuid("product_id").primaryKey().references(() => products.id),
+  recordedAt: timestamp("recorded_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const liquorBottles = klokkylen.table("liquor_bottles", {
+  id: uuid().defaultRandom().primaryKey(),
+  productId: uuid("product_id").notNull().references(() => products.id),
+  shipmentId: uuid("shipment_id").references(() => shipments.id),
+  shipmentLineId: uuid("shipment_line_id").references(() => shipmentLines.id, { onDelete: "set null" }),
+  arrivedAt: timestamp("arrived_at", { withTimezone: true }).notNull(),
+  openedAt: timestamp("opened_at", { withTimezone: true }),
+  emptiedAt: timestamp("emptied_at", { withTimezone: true }),
+  costMinor: numeric("cost_minor", { mode: "number" }),
+  removedAt: timestamp("removed_at", { withTimezone: true }),
+  revision: integer().notNull().default(0),
+}, (table) => [
+  index("liquor_bottles_product_idx").on(table.productId, table.arrivedAt, table.id),
+  index("liquor_bottles_shipment_line_idx").on(table.shipmentLineId),
+  check("liquor_bottles_nonnegative_cost", sql`${table.costMinor} >= 0`),
+  check("liquor_bottles_chronology", sql`${table.openedAt} >= ${table.arrivedAt} and ${table.emptiedAt} >= coalesce(${table.openedAt}, ${table.arrivedAt})`),
+]);
+
+export const liquorBottleHistory = klokkylen.table("liquor_bottle_history", {
+  bottleId: uuid("bottle_id").notNull().references(() => liquorBottles.id),
+  revision: integer().notNull(),
+  action: text().$type<LiquorBottle["history"][number]["action"]>().notNull(),
+  previous: jsonb().$type<BottleState>().notNull(),
+  reason: text(),
+  recordedAt: timestamp("recorded_at", { withTimezone: true }).notNull().defaultNow(),
+  recordedBy: text("recorded_by"),
+}, (table) => [primaryKey({ columns: [table.bottleId, table.revision] })]);

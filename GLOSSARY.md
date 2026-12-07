@@ -28,6 +28,10 @@ The refundable container deposit on eligible drinks, shown separately from the d
 
 An individual bottle tracked as present until it is emptied. A bottle counts as present regardless of how much liquor remains.
 
+**Equivalent shot**
+
+The amount of liquor containing as much alcohol as a 4 cL shot at 40% ABV. Liquor inventory uses full bottles until they are emptied.
+
 **Opening stock**
 
 The first counted quantity of a drink already at Klok when tracking starts.
@@ -43,6 +47,10 @@ The member-facing stock state of a drink: In stock, Low stock, or Sold out.
 **Shelf**
 
 A visual grouping of drinks in the illustrated fridge by drink category. A shelf has no stock of its own.
+
+**Tag**
+
+A free-text label that can be shared by products across the catalogue. Tag names are unique regardless of letter case.
 
 **Inactive product**
 

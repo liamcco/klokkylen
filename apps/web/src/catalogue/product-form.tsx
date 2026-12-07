@@ -13,6 +13,7 @@ import { catalogueRequest, jsonRequest } from "./api";
 import { BarcodeField, barcodeProblem } from "./barcode-field";
 import { readOptionalDecimal, readPriceFields, shelfLabels } from "./format";
 import { PriceFields } from "./price-fields";
+import { TagField } from "./tag-field";
 
 export function ProductForm({ product, today, refresh, onSave, onCancel }: {
   product?: Product;
@@ -25,6 +26,7 @@ export function ProductForm({ product, today, refresh, onSave, onCancel }: {
   const [shelf, setShelf] = useState<ProductDetails["shelf"]>(product?.shelf ?? null);
   const [abv, setAbv] = useState(product?.alcoholByVolume?.toString() ?? "");
   const [barcodes, setBarcodes] = useState(product?.barcodes ?? []);
+  const [tags, setTags] = useState(product?.tags ?? []);
   const [barcodeDraft, setBarcodeDraft] = useState("");
   const [barcodeError, setBarcodeError] = useState("");
   const isUnit = kind === "unit";
@@ -42,6 +44,7 @@ export function ProductForm({ product, today, refresh, onSave, onCancel }: {
         alcoholByVolume: readOptionalDecimal(abv, "ABV", 2),
         imageUrl: String(data.get("imageUrl")).trim() || null,
         barcodes,
+        tags,
       };
       return product
         ? catalogueRequest<{ id: string }>("/" + product.id, jsonRequest("PUT", details))
@@ -142,6 +145,7 @@ export function ProductForm({ product, today, refresh, onSave, onCancel }: {
               defaultValue={product?.imageUrl ?? ""} aria-describedby="product-image-hint" />
             <FieldDescription id="product-image-hint">Paste a direct HTTPS image link. A transparent WebP works well on the shelf.</FieldDescription>
           </Field>
+          <TagField tags={tags} onChange={setTags} disabled={save.isPending} />
         </div>
         <Separator />
         <BarcodeField

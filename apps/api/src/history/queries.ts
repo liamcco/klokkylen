@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type { DatedHistoryEvent, HistoryEventPage, HistoryRange, InventoryHistory } from "../../../../shared/history";
 import { stockAndValueAt } from "../valuation/queries";
+import { estimatedProfitBetween } from "./profit";
 
 const events = sql`
   select arrived_at as at, 'shipment' as kind, id, null::uuid as product_id from klokkylen.shipments
@@ -10,7 +11,7 @@ const events = sql`
   union all
   select effective_date::timestamp at time zone 'Europe/Oslo', 'price', id, product_id
   from klokkylen.selling_prices price
-  where exists (select 1 from klokkylen.products product where product.id = price.product_id and product.kind = 'unit')
+  where exists (select 1 from klokkylen.products product where product.id = price.product_id and product.kind = price.basis)
   union all
   select action.at, action.kind, bottle.id, bottle.product_id
   from klokkylen.liquor_bottles bottle
@@ -56,13 +57,14 @@ export async function inventoryHistory(db: PostgresJsDatabase, range: HistoryRan
       select times.at, dated_events.at is not null as "hasEvent",
         inventory."knownPurchaseValueMinor", inventory."sellingValueMinor",
         inventory."unknownCostUnits", inventory."unknownCostBottles",
-        inventory."sellableUnits", inventory."presentLiquorBottles"
+        inventory."sellableUnits", inventory."presentLiquorBottles", inventory.inventory
       from times
       left join dated_events using (at)
       cross join lateral (${stockAndValueAt(sql`times.at`)}) inventory
     )
     select to_jsonb(starts_at) as "from", to_jsonb(ends_at) as through,
-      (select jsonb_agg(to_jsonb(points) order by at) from points) as points
+      (select jsonb_agg(to_jsonb(points) order by at) from points) as points,
+      (${estimatedProfitBetween(sql`bounds.starts_at`, sql`bounds.ends_at`)}) as "estimatedProfit"
     from bounds
   `);
   if (!history) throw new Error("History query returned no record.");

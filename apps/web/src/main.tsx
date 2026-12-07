@@ -7,6 +7,7 @@ import { FridgePage } from "./fridge/fridge-page";
 import { LiquorPage } from "./liquor/liquor-page";
 import { StockRecordsPage } from "./stock-records/stock-records-page";
 import { readHistoryRange, type HistoryRange } from "../../../shared/history";
+import type { InventoryView } from "../../../shared/valuation";
 import "./styles.css";
 
 const queryClient = new QueryClient();
@@ -37,8 +38,9 @@ const liquorRoute = createRoute({
   path: "/admin/liquor",
   component: LiquorPage,
 });
-const readInventorySearch = (search: Record<string, unknown>): { range: HistoryRange } => ({
+const readInventorySearch = (search: Record<string, unknown>): { range: HistoryRange; view: InventoryView } => ({
   range: readHistoryRange(String(search.range)) ?? "30",
+  view: search.view === "liquor" ? "liquor" : "cans",
 });
 const inventoryRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -49,7 +51,7 @@ const inventoryRoute = createRoute({
 const valuationRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/admin/valuation",
-  beforeLoad: () => { throw redirect({ to: "/admin/inventory", search: { range: "30" }, replace: true }); },
+  beforeLoad: () => { throw redirect({ to: "/admin/inventory", search: readInventorySearch({}), replace: true }); },
 });
 const historyRoute = createRoute({
   getParentRoute: () => rootRoute,

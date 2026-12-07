@@ -1,3 +1,18 @@
+export const inventoryViews = ["cans", "liquor"] as const;
+export type InventoryView = (typeof inventoryViews)[number];
+
+export const inventoryViewLabels: Record<InventoryView, string> = { cans: "Cans", liquor: "Liquor" };
+
+export type InventoryFigures = {
+  purchaseValueMinor: number;
+  sellingValueMinor: number;
+  averagePurchasePriceMinor: number | null;
+  stockSize: number;
+  unknownCost: number;
+  missingSellingPrice: number;
+  unknownMeasurements: number;
+};
+
 export type InventoryValuation = {
   at: string;
   knownPurchaseValueMinor: number;
@@ -6,4 +21,5 @@ export type InventoryValuation = {
   unknownCostUnits: number;
   unknownCostBottles: number;
   sellingValueMinor: number;
+  inventory: Record<InventoryView, InventoryFigures>;
 };

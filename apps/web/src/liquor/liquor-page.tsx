@@ -1,59 +1,74 @@
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import type { LiquorProduct } from "../../../../shared/liquor";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
+import { Label } from "~/shared/ui/label";
+import { NativeSelect, NativeSelectOption } from "~/shared/ui/native-select";
+import { ProductArt } from "../fridge/drink-art";
 import { liquorProductsQuery, useLiquorSave } from "./api";
-import { BottleHistory } from "./bottle-history";
 import { EmptyForm, OpeningStockForm, readEmptyingTime } from "./forms";
 
 function LiquorRow({ product }: { product: LiquorProduct }) {
-  const { id, name, opened, unopened, hasOpeningStock } = product;
-  const [panel, setPanel] = useState<"opening-stock" | "empty" | null>(null);
-  const [showBottles, setShowBottles] = useState(false);
-  const [emptyingStart, setEmptyingStart] = useState(() => new Date());
-  const close = () => setPanel(null);
+  const { id, name, imageUrl, opened, unopened } = product;
+  const [emptyingStart, setEmptyingStart] = useState<Date | null>(null);
+  const close = () => setEmptyingStart(null);
   const save = useLiquorSave(`/${id}/actions`, close);
   return <li className="grid gap-3 p-4 sm:p-5">
     <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-3">
-      <div>
-        <h2 className="text-lg font-semibold">{name}</h2>
-        <p aria-live="polite" className="text-sm text-muted-foreground tabular-nums">
-          <strong className="font-medium text-foreground">{opened}</strong> opened
-          <span aria-hidden="true"> · </span><span className="sr-only">, </span>
-          <strong className="font-medium text-foreground">{unopened}</strong> unopened
-        </p>
+      <div className="flex min-w-0 items-center gap-3">
+        <span className="flex h-14 w-10 shrink-0 items-end justify-center rounded-md bg-muted/70 p-1.5 text-[#865432]">
+          <ProductArt container="bottle" imageUrl={imageUrl} className="size-full" />
+        </span>
+        <div className="min-w-0">
+          <h2 className="text-lg font-semibold wrap-anywhere">{name}</h2>
+          <p aria-live="polite" className="text-sm text-muted-foreground tabular-nums">
+            <strong className="font-medium text-foreground">{opened}</strong> opened
+            <span aria-hidden="true"> · </span><span className="sr-only">, </span>
+            <strong className="font-medium text-foreground">{unopened}</strong> unopened
+          </p>
+        </div>
       </div>
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" variant="outline" disabled={!unopened || !!panel || save.isPending}
+        <Button size="sm" variant="outline" disabled={!unopened || !!emptyingStart || save.isPending}
           onClick={() => save.mutate(() => ({ action: "open" }))}>Open</Button>
-        <Button size="sm" variant="outline" disabled={opened + unopened === 0 || !!panel || save.isPending}
-          onClick={() => { save.reset(); setEmptyingStart(new Date()); setPanel("empty"); }}>Empty</Button>
+        <Button size="sm" variant="outline" disabled={!!emptyingStart || save.isPending}
+          onClick={() => { save.reset(); setEmptyingStart(new Date()); }}>Empty</Button>
       </div>
     </div>
-    {panel === "empty" && <EmptyForm initial={emptyingStart} save={save} onClose={close} onSubmit={(event) => {
+    {emptyingStart && <EmptyForm initial={emptyingStart} save={save} onClose={close} onSubmit={(event) => {
       event.preventDefault();
       const data = new FormData(event.currentTarget);
       save.mutate(() => ({ action: "empty", emptiedAt: readEmptyingTime(data, emptyingStart) }));
     }} />}
-    {panel === "opening-stock" && <OpeningStockForm id={id} onClose={close} />}
-    {panel === null && save.error && <Alert variant="destructive"><AlertTitle>{save.error.message}</AlertTitle></Alert>}
-    <div className="flex flex-wrap gap-x-4 gap-y-1">
-      {!hasOpeningStock && panel !== "opening-stock" && <Button size="sm" variant="link" className="px-0" disabled={!!panel || save.isPending}
-        onClick={() => { save.reset(); setPanel("opening-stock"); }}>Record opening stock</Button>}
-      <Button size="sm" variant="link" className="px-0" aria-expanded={showBottles} onClick={() => setShowBottles(!showBottles)}>
-        Bottles and corrections
-      </Button>
-    </div>
-    {showBottles && <BottleHistory productId={id} />}
+    {!emptyingStart && save.error && <Alert variant="destructive"><AlertTitle>{save.error.message}</AlertTitle></Alert>}
   </li>;
 }
 
 export function LiquorPage() {
   const liquor = useQuery(liquorProductsQuery);
+  const present = liquor.data?.filter(({ opened, unopened }) => opened + unopened > 0);
+  const needsOpeningStock = liquor.data?.filter(({ hasOpeningStock }) => !hasOpeningStock) ?? [];
+  const [recordOpening, setRecordOpening] = useState(false);
+  const [openingProduct, setOpeningProduct] = useState("");
+
+  function closeOpeningStock() {
+    setRecordOpening(false);
+    setOpeningProduct("");
+  }
+
   return <>
-    <header className="mb-6">
+    <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
       <h1>Liquor</h1>
+      <div className="flex flex-wrap items-center gap-3">
+        <Link to="/admin/history/events" search={{ range: "all" }} className="text-sm font-medium text-primary underline underline-offset-4">
+          Event log
+        </Link>
+        {needsOpeningStock.length > 0 && !recordOpening && (
+          <Button variant="outline" onClick={() => setRecordOpening(true)}>Record opening stock</Button>
+        )}
+      </div>
     </header>
     {liquor.isPending && <p role="status" className="text-sm text-muted-foreground">Loading liquor…</p>}
     {liquor.isError && <Alert variant="destructive">
@@ -61,8 +76,21 @@ export function LiquorPage() {
       <Button variant="link" onClick={() => void liquor.refetch()}>Retry</Button>
     </Alert>}
     {liquor.data?.length === 0 && <p className="text-sm text-muted-foreground">Register a liquor product in the product catalogue to start tracking bottles.</p>}
-    {!!liquor.data?.length && <ul className="divide-y rounded-xl border bg-card">
-      {liquor.data.map((product) => <LiquorRow key={product.id} product={product} />)}
+    {!!liquor.data?.length && present?.length === 0 && <p className="text-sm text-muted-foreground">No liquor bottles in stock.</p>}
+    {!!present?.length && <ul className="divide-y rounded-xl border bg-card">
+      {present.map((product) => <LiquorRow key={product.id} product={product} />)}
     </ul>}
+    {recordOpening && <section aria-labelledby="opening-stock-heading" className="mt-4 grid gap-4 rounded-xl border bg-card p-4 sm:p-5">
+      <h2 id="opening-stock-heading" className="text-lg font-semibold">Opening stock</h2>
+      <Label className="grid w-fit gap-2">Liquor product
+        <NativeSelect value={openingProduct} onChange={(event) => setOpeningProduct(event.target.value)}>
+          <NativeSelectOption value="">Choose a product</NativeSelectOption>
+          {needsOpeningStock.map(({ id, name }) => <NativeSelectOption key={id} value={id}>{name}</NativeSelectOption>)}
+        </NativeSelect>
+      </Label>
+      {openingProduct
+        ? <OpeningStockForm key={openingProduct} id={openingProduct} onClose={closeOpeningStock} />
+        : <Button className="w-fit" type="button" variant="outline" onClick={closeOpeningStock}>Cancel</Button>}
+    </section>}
   </>;
 }

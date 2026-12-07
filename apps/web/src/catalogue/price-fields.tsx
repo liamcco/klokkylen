@@ -4,7 +4,7 @@ import { Button } from "~/shared/ui/button";
 import { Field, FieldLabel } from "~/shared/ui/field";
 import { Input } from "~/shared/ui/input";
 
-export function PriceFields({ today, price }: { today: string; price?: Price }) {
+export function PriceFields({ today, price, label = "Selling price (SEK)" }: { today: string; price?: Price; label?: string }) {
   const id = useId();
   const [choosingDate, setChoosingDate] = useState(false);
   const defaultDate = price?.effectiveDate ?? today;
@@ -12,7 +12,7 @@ export function PriceFields({ today, price }: { today: string; price?: Price }) 
   return (
     <div className="grid gap-2">
       <Field>
-        <FieldLabel htmlFor={id + "-amount"}>Selling price (SEK)</FieldLabel>
+        <FieldLabel htmlFor={id + "-amount"}>{label}</FieldLabel>
         <Input
           id={id + "-amount"}
           name="amount"

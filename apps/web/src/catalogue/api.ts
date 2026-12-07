@@ -13,6 +13,11 @@ export const productsQuery = queryOptions({
   queryFn: ({ signal }) => catalogueRequest<ProductList>("", { signal }),
 });
 
+export const productTagsQuery = queryOptions({
+  queryKey: ["product-tags"],
+  queryFn: ({ signal }) => catalogueRequest<string[]>("/tags", { signal }),
+});
+
 export function sellingPricesQuery(productId: string) {
   return queryOptions({
     queryKey: ["selling-prices", productId],

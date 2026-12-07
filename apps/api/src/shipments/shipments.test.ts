@@ -45,9 +45,10 @@ async function details(id: string) {
 
 integrationTest("backdated packs recalculate reconciliation and values, and a correction keeps prior results", async () => {
   const beer = await register();
-  const openedAt = "2026-01-01T12:00:00.000Z";
-  const arrivedAt = "2026-01-02T12:00:00.000Z";
-  const countedAt = "2026-01-03T12:00:00.000Z";
+  const now = Date.now();
+  const openedAt = new Date(now - 4 * 86_400_000).toISOString();
+  const arrivedAt = new Date(now - 3 * 86_400_000).toISOString();
+  const countedAt = new Date(now - 2 * 86_400_000).toISOString();
   await count(beer.id, 3, openedAt);
   const closing = await count(beer.id, 1, countedAt);
   const closingItem = async () => (await (await request("/stock-counts/" + closing)).json() as StockCount).items[0];
@@ -74,7 +75,7 @@ integrationTest("backdated packs recalculate reconciliation and values, and a co
   expect(await closingItem()).toMatchObject({ quantity: 1, expectedQuantity: 18, inferredSales: 17 });
 
   const correction = {
-    ...receipt, arrivedAt: "2026-01-04T12:00:00.000Z", lines: [{ ...line, quantity: 1, netAmountMinor: 9000, pantPerCanMinor: 0 }],
+    ...receipt, arrivedAt: new Date(now - 86_400_000).toISOString(), lines: [{ ...line, quantity: 1, netAmountMinor: 9000, pantPerCanMinor: 0 }],
     reason: "Delivery came on Thursday", revision: 1,
   };
   const writes = await Promise.all([
@@ -99,6 +100,23 @@ integrationTest("backdated packs recalculate reconciliation and values, and a co
 
   const list = await request("/products?q=" + encodeURIComponent(beer.name));
   expect(await list.json() as ProductList).toMatchObject({ products: [{ expectedStock: 7 }] });
+});
+
+integrationTest("locks old shipments and rejects corrections that move a recent arrival beyond the window", async () => {
+  const { id: productId } = await register();
+  const old = new Date(Date.now() - 31 * 86_400_000).toISOString();
+  const recent = new Date(Date.now() - 29 * 86_400_000).toISOString();
+  const lines = [{ productId, quantity: 1, netAmountMinor: 100 }];
+  for (const arrivedAt of [old, recent]) {
+    const saved = await request("/shipments", "POST", { arrivedAt, lines });
+    expect(saved.status).toBe(201);
+    const { id } = await saved.json();
+    const response = await request(`/shipments/${id}/corrections`, "POST", {
+      arrivedAt: arrivedAt === old ? recent : old, lines, revision: 1, reason: "Move arrival",
+    });
+    expect(response.status).toBe(409);
+    expect(await details(id)).toMatchObject({ arrivedAt, revision: 1 });
+  }
 });
 
 integrationTest("a delivery establishes expected stock and is attributed to just one count at its arrival time", async () => {

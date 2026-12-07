@@ -2,6 +2,7 @@ import { afterAll, expect, test } from "bun:test";
 import postgres from "postgres";
 import type { StockCount } from "../../../../shared/stock-counts";
 import type { InventoryValuation } from "../../../../shared/valuation";
+import type { InventoryHistory } from "../../../../shared/history";
 import { createApp } from "../app";
 
 const url = process.env.CATALOGUE_TEST_DATABASE_URL;
@@ -41,10 +42,14 @@ test("valuation reports an unavailable stock database", async () => {
 });
 
 integrationTest("values past stock using net costs, and effective selling prices while excluding pant", async () => {
-  const openingAt = "2001-01-02T12:00:00.000Z";
-  const arrivedAt = "2001-01-03T12:00:00.000Z";
-  const priceChangeAt = "2001-01-03T23:00:00.000Z";
-  const emptyAt = "2001-01-04T12:00:00.000Z";
+  const today = new Date().toISOString().slice(0, 10);
+  const midnight = Date.parse(today + "T00:00:00Z");
+  const dateAt = (daysAgo: number, hour: number) => new Date(midnight - daysAgo * 86_400_000 + hour * 3_600_000).toISOString();
+  const openingAt = dateAt(4, 12);
+  const arrivedAt = dateAt(3, 12);
+  const priceChangeAt = dateAt(3, 23);
+  const emptyAt = dateAt(2, 12);
+  const effectiveDate = emptyAt.slice(0, 10);
   const openingBaseline = await valuation(openingAt);
   const arrivalBaseline = await valuation(arrivedAt);
   const priceBaseline = await valuation(priceChangeAt);
@@ -73,7 +78,7 @@ integrationTest("values past stock using net costs, and effective selling prices
   });
   expect(kindChange.status).toBe(409);
   const pricesPath = `/products/${drink}/prices`;
-  await post(pricesPath, { effectiveDate: "2001-01-04", amountMinor: 400 });
+  await post(pricesPath, { effectiveDate, amountMinor: 400 });
   const [price] = await (await app.request("/api" + pricesPath)).json() as { id: string }[];
   await post("/stock-counts", {
     countedAt: emptyAt, items: [{ productId: drink, quantity: 5 }],
@@ -105,7 +110,7 @@ integrationTest("values past stock using net costs, and effective selling prices
   });
 
   await post(`${pricesPath}/${price!.id}/corrections`, {
-    effectiveDate: "2001-01-04", amountMinor: 350, revision: 1, reason: "Corrected the menu price",
+    effectiveDate, amountMinor: 350, revision: 1, reason: "Corrected the menu price",
   });
   expect((await valuation(priceChangeAt)).sellingValueMinor).toBe(priceBaseline.sellingValueMinor + 4600);
   expect((await valuation(arrivedAt)).sellingValueMinor).toBe(arrivalBaseline.sellingValueMinor + 4000);
@@ -127,7 +132,7 @@ integrationTest("values past stock using net costs, and effective selling prices
   expect(details.items.find(({ productId }) => productId === drink)?.corrections[0])
     .toMatchObject({ previousOpeningUnitCostMinor: 125, reason: "Opening stock was donated" });
 
-  const earlierAt = "2001-01-01T12:00:00.000Z";
+  const earlierAt = dateAt(5, 12);
   const earlierBaseline = await valuation(earlierAt);
   const earlierCount = await post("/stock-counts", {
     countedAt: earlierAt, items: [{ productId: drink, quantity: 6 }],
@@ -157,4 +162,62 @@ integrationTest("values full liquor bottles whether opened or unopened and flags
     unknownCostBottles: before.unknownCostBottles + 1,
     sellingValueMinor: before.sellingValueMinor,
   });
+});
+
+integrationTest("separates cans and liquor and estimates profit from events within the chosen range", async () => {
+  const now = Date.now();
+  const daysAgo = (days: number) => new Date(now - days * 86_400_000).toISOString();
+  const openedAt = daysAgo(10);
+  const closedAt = daysAgo(2);
+  const priceDate = daysAgo(11).slice(0, 10);
+  const recent = async () => {
+    const response = await app.request("/api/history?range=7");
+    expect(response.status).toBe(200);
+    return await response.json() as InventoryHistory;
+  };
+  const baseline = await recent();
+  const before = await valuation();
+  const can = await register(500);
+  const glassBottle = await post("/products", {
+    name: "Value in glass " + crypto.randomUUID(), kind: "unit", shelf: "beer", container: "bottle", barcodes: [],
+    initialPrice: { effectiveDate: priceDate, amountMinor: 1000 },
+  });
+  const liquor = await post("/products", {
+    name: "Shot valuation " + crypto.randomUUID(), kind: "liquor", barcodes: [], volumeMl: 500, alcoholByVolume: 32,
+  });
+  await post(`/products/${liquor}/prices`, { effectiveDate: priceDate, amountMinor: 3000 });
+  const firstCount = await post("/stock-counts", {
+    countedAt: openedAt,
+    items: [{ productId: can, quantity: 5 }, { productId: glassBottle, quantity: 5 }],
+  });
+  for (const [productId, cost] of [[can, 200], [glassBottle, 100]] as const) {
+    await post(`/stock-counts/${firstCount}/items/${productId}/corrections`, {
+      quantity: 5, openingUnitCostMinor: cost, revision: 1, reason: "Enter opening cost",
+    });
+  }
+  await post("/stock-counts", {
+    countedAt: closedAt,
+    items: [{ productId: can, quantity: 3 }, { productId: glassBottle, quantity: 3 }],
+  });
+  await post("/shipments", {
+    arrivedAt: openedAt, lines: [{ productId: liquor, quantity: 2, netAmountMinor: 20000 }],
+  });
+  await post(`/liquor/${liquor}/actions`, { action: "empty", emptiedAt: closedAt });
+
+  const after = await valuation();
+  expect(after.inventory.cans).toMatchObject({
+    stockSize: before.inventory.cans.stockSize + 3,
+    purchaseValueMinor: before.inventory.cans.purchaseValueMinor + 600,
+    sellingValueMinor: before.inventory.cans.sellingValueMinor + 1500,
+  });
+  expect(after.inventory.liquor).toMatchObject({
+    stockSize: before.inventory.liquor.stockSize + 10,
+    purchaseValueMinor: before.inventory.liquor.purchaseValueMinor + 10000,
+    sellingValueMinor: before.inventory.liquor.sellingValueMinor + 30000,
+    averagePurchasePriceMinor: 1000,
+  });
+  const history = await recent();
+  expect(history.points.at(-1)?.inventory).toEqual(after.inventory);
+  expect(history.estimatedProfit.cans.amountMinor).toBe((baseline.estimatedProfit.cans.amountMinor ?? 0) + 600);
+  expect(history.estimatedProfit.liquor.amountMinor).toBe((baseline.estimatedProfit.liquor.amountMinor ?? 0) + 20000);
 });

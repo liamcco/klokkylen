@@ -24,6 +24,35 @@ const sample = {
   initialPrice: { amountMinor: 4500, effectiveDate: "2026-01-01" },
 };
 
+integrationTest("shares tags across products and preserves them when assignments change", async () => {
+  const suffix = crypto.randomUUID();
+  const tag = "IPA " + suffix;
+  const first = { ...sample, name: "First tagged drink " + suffix, barcodes: [] };
+  const second = { ...first, name: "Second tagged drink " + suffix };
+  const responses = await Promise.all([
+    request("", "POST", { ...first, tags: [` ${tag} `, tag.toLowerCase()] }),
+    request("", "POST", { ...second, tags: [tag.toLowerCase()] }),
+  ]);
+  expect(responses.map(({ status }) => status)).toEqual([201, 201]);
+  const [{ id: firstId }, { id: secondId }] = await Promise.all(responses.map((response) => response.json()));
+
+  const catalogueTags: string[] = await (await request("/tags")).json();
+  const matches = catalogueTags.filter((name) => name.toLowerCase() === tag.toLowerCase());
+  expect(matches).toHaveLength(1);
+  const lookup = async () => (await request("?q=" + suffix)).json();
+  expect(await lookup()).toMatchObject({ products: [
+    { id: firstId, tags: matches }, { id: secondId, tags: matches },
+  ] });
+
+  expect((await request("/" + firstId, "PUT", first)).status).toBe(200);
+  expect((await lookup()).products[0].tags).toEqual(matches);
+  expect((await request("/" + firstId, "PUT", { ...first, tags: [123] })).status).toBe(400);
+  expect((await request("/" + firstId, "PUT", { ...first, tags: [] })).status).toBe(200);
+  expect((await request("/" + secondId, "PUT", { ...second, tags: [] })).status).toBe(200);
+  expect((await lookup()).products.map((product: { tags: string[] }) => product.tags)).toEqual([[], []]);
+  expect(await (await request("/tags")).json()).toContain(matches[0]);
+});
+
 integrationTest("keeps a product searchable by name and exact barcode when inactive", async () => {
   const suffix = crypto.randomUUID();
   const name = "Test Cider " + suffix;
@@ -71,7 +100,6 @@ integrationTest("validates product kind, shelf and barcode type", async () => {
   const registered = await request("", "POST", { ...liquor, shelf: null, initialPrice: undefined });
   expect(registered.status).toBe(201);
   const { id } = await registered.json();
-  expect((await request(`/${id}/prices`, "POST", sample.initialPrice)).status).toBe(400);
   expect(await (await request(`/${id}/prices`)).json()).toEqual([]);
   expect(await (await request("?q=" + encodeURIComponent(name))).json()).toMatchObject({
     products: [{ name, kind: "liquor", shelf: null, container: null, volumeMl: 700, alcoholByVolume: 40, currentPriceMinor: null }],

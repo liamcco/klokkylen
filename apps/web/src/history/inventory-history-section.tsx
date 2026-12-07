@@ -2,22 +2,25 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { historyRangeLabels, historyRanges, type HistoryRange, type InventoryHistory } from "../../../../shared/history";
+import type { InventoryView } from "../../../../shared/valuation";
 import { apiRequest } from "~/shared/api";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button, buttonVariants } from "~/shared/ui/button";
+import { formatPrice } from "../catalogue/format";
 import { HistoryChart } from "./history-chart";
 
 const dateTime = new Intl.DateTimeFormat(undefined, {
   dateStyle: "medium", timeStyle: "medium", timeZone: "Europe/Oslo",
 });
 
-export function InventoryHistorySection({ range }: { range: HistoryRange }) {
+export function InventoryHistorySection({ range, view }: { range: HistoryRange; view: InventoryView }) {
   const [selectedAt, setSelectedAt] = useState<string | null>(null);
   const history = useQuery({
     queryKey: ["history", range],
     queryFn: ({ signal }) => apiRequest<InventoryHistory>(`/history?range=${range}`, "Could not load inventory history.", { signal }),
   });
   const selected = history.data?.points.find(({ at, hasEvent }) => at === selectedAt && hasEvent);
+  const profit = history.data?.estimatedProfit[view];
   return <section aria-labelledby="inventory-history">
     <header className="mb-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -28,7 +31,7 @@ export function InventoryHistorySection({ range }: { range: HistoryRange }) {
       </div>
     </header>
     <nav aria-label="History range" className="mb-4 flex flex-wrap gap-2">
-      {historyRanges.map((option) => <Link key={option} to="/admin/inventory" search={{ range: option }}
+      {historyRanges.map((option) => <Link key={option} to="/admin/inventory" search={{ range: option, view }}
         onClick={() => setSelectedAt(null)} aria-current={range === option ? "true" : undefined}
         className={buttonVariants({ variant: range === option ? "default" : "outline", size: "sm" })}>
         {historyRangeLabels[option]}
@@ -40,8 +43,21 @@ export function InventoryHistorySection({ range }: { range: HistoryRange }) {
       <Button variant="link" className="w-fit px-0" onClick={() => void history.refetch()}>Retry</Button>
     </Alert>}
     {history.data && <div className="grid gap-3">
-      <HistoryChart kind="value" history={history.data} selected={selected} onSelect={(point) => setSelectedAt(point.at)} />
-      <HistoryChart kind="stock" history={history.data} selected={selected} onSelect={(point) => setSelectedAt(point.at)} />
+      {profit && <section aria-labelledby="estimated-profit" className="rounded-xl border bg-card p-4 sm:p-5">
+        <h3 id="estimated-profit" className="font-semibold">Estimated gross profit</h3>
+        <p className="text-2xl font-semibold tabular-nums">{profit.amountMinor === null ? "Unavailable" : formatPrice(profit.amountMinor)}</p>
+        <p className="text-sm text-muted-foreground">
+          {view === "cans"
+            ? "Uses inferred sales, selling prices, and purchase costs at each stock count in the selected range."
+            : "Assumes each bottle emptied in the selected range sold at its full equivalent shot volume."}
+        </p>
+        {profit.unvalued > 0 && <p className="mt-2 text-sm text-muted-foreground">
+          {profit.unvalued.toLocaleString()} {view === "cans" ? "cans" : "bottles"} excluded because data is missing.
+        </p>}
+      </section>}
+      <HistoryChart kind="value" view={view} history={history.data} selected={selected} onSelect={(point) => setSelectedAt(point.at)} />
+      <HistoryChart kind="purchase" view={view} history={history.data} selected={selected} onSelect={(point) => setSelectedAt(point.at)} />
+      <HistoryChart kind="stock" view={view} history={history.data} selected={selected} onSelect={(point) => setSelectedAt(point.at)} />
       <div aria-live="polite">
         {selected && <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-card p-3">
           <Link to="/admin/history/events" search={{ range, at: selected.at }}

@@ -5,6 +5,7 @@ import { products, shipmentAudit, shipmentLines, shipments } from "../db/schema"
 import { RequestError, readBody, readText, recordId } from "../http-input";
 import { canPant, defaultCanPantMinor, type ShipmentReceipt } from "../../../../shared/shipments";
 import { maxStockQuantity } from "../../../../shared/stock-counts";
+import { isOutsideCorrectionWindow } from "../../../../shared/corrections";
 import { lockInventory } from "../liquor/bottles";
 import { lineDetails, saveLines } from "./lines";
 import { readShipment } from "./input";
@@ -80,6 +81,13 @@ export function shipmentRoutes(db: PostgresJsDatabase | undefined) {
       if (id) {
         const [previous] = await tx.select().from(shipments).where(eq(shipments.id, id));
         if (!previous) throw new RequestError("Shipment not found.", 404);
+        const now = Date.now();
+        if (isOutsideCorrectionWindow(previous.arrivedAt, now)) {
+          throw new RequestError("Shipments older than 30 days are read-only.", 409);
+        }
+        if (isOutsideCorrectionWindow(header.arrivedAt, now)) {
+          throw new RequestError("Choose an arrival time within the last 30 days for this correction.", 409);
+        }
         if (body.revision !== previous.revision) throw new RequestError("This shipment changed. Reload it and try again.", 409);
         previousReceipt = receiptOf(previous, previousLines.map((line) => ({ ...lineDetails(line), id: line.id })));
         revision = previous.revision + 1;

@@ -1,4 +1,4 @@
-import { containers, maxProductImageUrlLength, productKinds, shelves } from "../../../../shared/catalogue";
+import { containers, maxProductImageUrlLength, maxProductTagLength, maxProductTags, productKinds, productTagKey, shelves } from "../../../../shared/catalogue";
 import type { Price, ProductDetails } from "../../../../shared/catalogue";
 
 import { RequestError, readText } from "../http-input";
@@ -17,7 +17,26 @@ function readImageUrl(value: unknown) {
   return url.href;
 }
 
-export function readProduct(input: Record<string, unknown>): Omit<ProductDetails, "imageUrl"> & { imageUrl?: string | null } {
+function readTags(value: unknown) {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value) || value.length > maxProductTags) {
+    throw new RequestError(`Enter up to ${maxProductTags} tags.`);
+  }
+  const names = new Map<string, string>();
+  for (const item of value) {
+    const name = readText(item, "Tag", maxProductTagLength);
+    if (/[\r\n]/.test(name)) throw new RequestError("Enter each tag on one line.");
+    const key = productTagKey(name);
+    if (!names.has(key)) names.set(key, name);
+  }
+  // Use the same insertion order when concurrent requests create overlapping tags.
+  return [...names].sort(([left], [right]) => left < right ? -1 : 1).map(([key, name]) => ({ key, name }));
+}
+
+export function readProduct(input: Record<string, unknown>): Omit<ProductDetails, "imageUrl" | "tags"> & {
+  imageUrl?: string | null;
+  tagEntries: ReturnType<typeof readTags>;
+} {
   const name = readText(input.name, "Name", 160);
   const { kind, container, shelf } = input;
   if (!isOneOf(productKinds, kind)) throw new RequestError("Choose a product kind.");
@@ -58,6 +77,7 @@ export function readProduct(input: Record<string, unknown>): Omit<ProductDetails
     alcoholByVolume,
     imageUrl: readImageUrl(input.imageUrl),
     barcodes,
+    tagEntries: readTags(input.tags),
   };
 }
 

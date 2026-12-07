@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { isOutsideCorrectionWindow } from "../../../../shared/corrections";
 import { maxStockQuantity, type StockCount, type StockCountItem } from "../../../../shared/stock-counts";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
@@ -22,6 +23,7 @@ export function CountDetails({ id }: { id: string }) {
     queryKey: ["stock-counts", id],
     queryFn: ({ signal }) => stockCountRequest<StockCount>(`/${id}`, { signal }),
   });
+  const locked = count.data && isOutsideCorrectionWindow(count.data.countedAt);
 
   return (
     <div className="px-3 pb-3 text-sm sm:px-4 sm:pb-4">
@@ -32,12 +34,13 @@ export function CountDetails({ id }: { id: string }) {
       </Alert>}
       {count.data && <>
         <p className="mb-2 text-muted-foreground">Saved <CountTime value={count.data.savedAt} /></p>
+        {locked && <p className="mb-2 text-muted-foreground">Stock counts older than 30 days are read-only.</p>}
         <ul className="divide-y rounded-lg border px-3">
           {count.data.items.map((item) => (
             <li key={item.productId} className="grid gap-2 py-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="break-words font-semibold">{item.productName}</h3>
-                {editing === null && <Button type="button" variant="outline" size="sm" onClick={() => setEditing(item.productId)}>
+                {!locked && editing === null && <Button type="button" variant="outline" size="sm" onClick={() => setEditing(item.productId)}>
                   Correct count<span className="sr-only"> for {item.productName}</span>
                 </Button>}
               </div>

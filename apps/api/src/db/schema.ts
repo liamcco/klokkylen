@@ -34,15 +34,26 @@ export const productBarcodes = klokkylen.table("product_barcodes", {
   productId: uuid("product_id").notNull().references(() => products.id),
 }, (table) => [index("product_barcodes_product_idx").on(table.productId)]);
 
+export const tags = klokkylen.table("tags", {
+  key: text().primaryKey(),
+  name: text().notNull(),
+});
+
+export const productTags = klokkylen.table("product_tags", {
+  productId: uuid("product_id").notNull().references(() => products.id),
+  tagKey: text("tag_key").notNull().references(() => tags.key),
+}, (table) => [primaryKey({ columns: [table.productId, table.tagKey] })]);
+
 export const sellingPrices = klokkylen.table("selling_prices", {
   id: uuid().defaultRandom().primaryKey(),
   productId: uuid("product_id").notNull().references(() => products.id),
+  basis: productKind().notNull().default("unit"),
   effectiveDate: date("effective_date").notNull(),
   amountMinor: integer("amount_minor").notNull(),
   revision: integer().notNull().default(1),
   createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).notNull().defaultNow(),
 }, (table) => [
-  unique("selling_prices_product_date").on(table.productId, table.effectiveDate),
+  unique("selling_prices_product_basis_date").on(table.productId, table.basis, table.effectiveDate),
   check("selling_prices_nonnegative_amount", sql`${table.amountMinor} >= 0`),
 ]);
 

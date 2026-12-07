@@ -7,7 +7,7 @@ import { Badge } from "~/shared/ui/badge";
 import { Card, CardAction, CardContent, CardHeader } from "~/shared/ui/card";
 import { Input } from "~/shared/ui/input";
 import { Button } from "~/shared/ui/button";
-import { catalogueRequest, jsonRequest, productsQuery } from "./api";
+import { catalogueRequest, jsonRequest, productsQuery, productTagsQuery } from "./api";
 import { ProductArt } from "../fridge/drink-art";
 import { drinkMeasurements, formatPrice, shelfLabels } from "./format";
 import { PriceHistory } from "./price-history";
@@ -38,6 +38,7 @@ export function CataloguePage() {
   async function refresh(id: string) {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ["products"] }),
+      queryClient.invalidateQueries({ queryKey: productTagsQuery.queryKey }),
       queryClient.invalidateQueries({ queryKey: ["fridge"] }),
       queryClient.invalidateQueries({ queryKey: ["liquor"] }),
       queryClient.invalidateQueries({ queryKey: ["history"] }),
@@ -100,7 +101,7 @@ export function CataloguePage() {
                       onEdit={() => setEditing(true)}
                       onSave={() => refresh(product.id)}
                     />
-                    {product.kind === "unit" && <PriceHistory id={product.id} today={catalogue.data.today} onSave={() => refresh(product.id)} />}
+                    <PriceHistory id={product.id} today={catalogue.data.today} kind={product.kind} onSave={() => refresh(product.id)} />
                   </>
                 )}
               </CardContent>
@@ -230,6 +231,20 @@ function ProductSummary({ product, onEdit, onSave }: {
           <div>
             <dt className="text-muted-foreground">Expected stock</dt>
             <dd>{product.expectedStock}</dd>
+          </div>
+        )}
+        {product.tags.length > 0 && (
+          <div className="col-span-2">
+            <dt className="text-muted-foreground">Tags</dt>
+            <dd>
+              <ul className="mt-1 flex flex-wrap gap-1.5">
+                {product.tags.map((tag) => (
+                  <li key={tag} className="min-w-0 max-w-full">
+                    <Badge variant="secondary" className="h-auto max-w-full whitespace-normal wrap-anywhere">{tag}</Badge>
+                  </li>
+                ))}
+              </ul>
+            </dd>
           </div>
         )}
         <div className="col-span-2">

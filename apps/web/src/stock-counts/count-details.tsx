@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { maxStockQuantity, type StockCount, type StockCountItem, type StockCountSummary } from "../../../../shared/stock-counts";
+import { maxStockQuantity, type StockCount, type StockCountItem } from "../../../../shared/stock-counts";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
 import { Input } from "~/shared/ui/input";
@@ -14,39 +14,6 @@ const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeS
 
 function CountTime({ value }: { value: string }) {
   return <time dateTime={value}>{dateTime.format(new Date(value))}</time>;
-}
-
-export function CountHistory({ selected, select }: { selected: string | null; select: (id: string | null) => void }) {
-  const history = useQuery({
-    queryKey: ["stock-counts"],
-    queryFn: ({ signal }) => stockCountRequest<StockCountSummary[]>("", { signal }),
-  });
-
-  return (
-    <section aria-labelledby="count-history">
-      <h2 id="count-history" className="mb-3 text-lg font-semibold">Count history</h2>
-      {history.isPending && <p role="status" className="text-sm text-muted-foreground">Loading stock counts…</p>}
-      {history.isError && <Alert variant="destructive">
-        <AlertTitle>{history.error.message}</AlertTitle>
-        <Button variant="link" className="w-fit px-0" onClick={() => void history.refetch()}>Retry</Button>
-      </Alert>}
-      {history.data?.length === 0 && <p className="text-sm text-muted-foreground">No stock counts yet.</p>}
-      {history.data && history.data.length > 0 && (
-        <ul className="divide-y rounded-xl border bg-card">
-          {history.data.map((count) => (
-            <li key={count.id}>
-              <Button type="button" variant="ghost" aria-expanded={selected === count.id}
-                className="h-auto w-full justify-start p-3 text-left whitespace-normal sm:p-4"
-                onClick={() => select(selected === count.id ? null : count.id)}>
-                <CountTime value={count.countedAt} />
-              </Button>
-              {selected === count.id && <CountDetails id={count.id} />}
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  );
 }
 
 export function CountDetails({ id }: { id: string }) {

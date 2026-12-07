@@ -1,9 +1,15 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
+import type { LiquorProduct } from "../../../../shared/liquor";
 import { apiRequest, jsonRequest } from "~/shared/api";
 
 export function liquorRequest<T>(path: string, init?: RequestInit) {
   return apiRequest<T>("/liquor" + path, "Could not reach liquor inventory. Try again.", init);
 }
+
+export const liquorProductsQuery = queryOptions({
+  queryKey: ["liquor"],
+  queryFn: ({ signal }) => liquorRequest<LiquorProduct[]>("", { signal }),
+});
 
 export function useLiquorSave(path: string, onSave: () => void) {
   const queryClient = useQueryClient();

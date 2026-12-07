@@ -6,8 +6,8 @@ import { productsQuery, sellingPricesQuery } from "../catalogue/api";
 import { formatPrice } from "../catalogue/format";
 import { PriceEntryAudit } from "../catalogue/price-history";
 import { BottleHistory } from "../liquor/bottle-history";
-import { ShipmentDetails } from "../shipments/shipment-page";
-import { CountDetails } from "../stock-counts/count-history";
+import { ShipmentDetails } from "../shipments/shipment-details";
+import { CountDetails } from "../stock-counts/count-details";
 
 function RecordError({ message, retry }: { message: string; retry: () => void }) {
   return <Alert variant="destructive">

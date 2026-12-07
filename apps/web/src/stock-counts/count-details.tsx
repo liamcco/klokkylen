@@ -38,6 +38,10 @@ export function CountDetails({ id }: { id: string }) {
       </Alert>}
       {count.data && <>
         {count.data.savedBy && <p className="mb-2 text-muted-foreground">Sparad av {count.data.savedBy}</p>}
+        {count.data.report && <p className="mb-2 text-muted-foreground">
+          Rapport om tomt lager {count.data.report.decision === "confirmed" ? "bekräftad" : "nekad"}.
+          Rapporterad <CountTime value={count.data.report.reportedAt} />{count.data.report.reportedBy && ` av ${count.data.report.reportedBy}`}.
+        </p>}
         {locked && <p className="mb-2 text-muted-foreground">Inventeringar som är äldre än 30 dagar kan bara visas.</p>}
         <ul className="divide-y rounded-lg border px-3">
           {count.data.items.map((item) => (

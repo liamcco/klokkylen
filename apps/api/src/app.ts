@@ -6,6 +6,7 @@ import { catalogueRoutes } from "./catalogue/routes";
 import { klokkylen } from "./db/schema";
 import { historyRoutes } from "./history/routes";
 import { liquorRoutes } from "./liquor/routes";
+import { reportRoutes } from "./reports/routes";
 import { shipmentRoutes } from "./shipments/routes";
 import { stockCountRoutes } from "./stock-counts/routes";
 import { valuationRoutes } from "./valuation/routes";
@@ -31,6 +32,7 @@ export function createApp(client: ReturnType<typeof postgres> | undefined, { res
 
   app.route("/products", catalogueRoutes(db));
   app.route("/stock-counts", stockCountRoutes(db));
+  app.route("/reports", reportRoutes(db));
   app.route("/shipments", shipmentRoutes(db));
   app.route("/liquor", liquorRoutes(db));
   app.route("/valuation", valuationRoutes(db));

@@ -14,6 +14,7 @@ import { drinkMeasurements, formatPrice, shelfLabels } from "../catalogue/format
 import { ProductArt } from "./drink-art";
 import { DrinkHeart } from "./drink-heart";
 import { DrinkTags } from "./drink-tags";
+import { EmptyReport, ReportedEmptyBadge } from "./empty-report";
 import { FridgeShelf } from "./fridge-shelf";
 import { LiquorDrawer } from "./liquor-drawer";
 
@@ -120,7 +121,7 @@ export function FridgePage() {
         {session?.admin && <LiquorDrawer view={view} perPage={perPage} />}
       </div>
       <AppDialog open={Boolean(drink)} onClose={() => setSelected(null)} title={drink?.name ?? "Dryck"}>
-        {drink && <DrinkDetails drink={drink} />}
+        {drink && <DrinkDetails key={drink.id} drink={drink} />}
       </AppDialog>
     </>
   );
@@ -145,6 +146,7 @@ function DrinkDetails({ drink }: { drink: FridgeDrink }) {
     {drink.description && <p className="whitespace-pre-wrap wrap-anywhere text-sm">{drink.description}</p>}
     {drink.productUrl && <a href={drink.productUrl} target="_blank" rel="noreferrer"
       className="w-fit text-sm font-medium text-primary underline underline-offset-4">Visa produktsidan</a>}
+    <EmptyReport drink={drink} />
   </div>;
 }
 
@@ -152,8 +154,11 @@ function DrinkSlot({ drink, onSelect }: { drink: FridgeDrink; onSelect: (id: str
   const soldOut = drink.availability === "Sold out";
   return (
     <div className="relative flex h-full min-w-0 flex-col">
-      <div className={cn("fridge-art w-full", soldOut && "opacity-35 grayscale")}>
-        <ProductArt container={drink.container} imageUrl={drink.imageUrl} className="h-full w-auto max-w-full" />
+      <div className="relative">
+        <div className={cn("fridge-art w-full", soldOut && "opacity-35 grayscale")}>
+          <ProductArt container={drink.container} imageUrl={drink.imageUrl} className="h-full w-auto max-w-full" />
+        </div>
+        {drink.reportedEmpty && <span className="absolute top-2 right-1/4"><ReportedEmptyBadge /></span>}
       </div>
       <div className={cn("fridge-tag w-full", soldOut && "border-t-border text-muted-foreground")}>
         <p className="break-words font-semibold">{drink.name}</p>
@@ -193,7 +198,9 @@ function DrinkList({ id, title, drinks, onSelect, emptyMessage = "Inga drycker i
               )} />
               <div className="min-w-0 flex-1">
                 <p className={cn("break-words font-medium", drink.availability === "Sold out" && "text-muted-foreground")}>{drink.name}</p>
-                <p className="text-xs font-medium">{availabilityLabels[drink.availability]}</p>
+                <p className="flex flex-wrap items-center text-xs font-medium">
+                  {availabilityLabels[drink.availability]}{drink.reportedEmpty && <ReportedEmptyBadge />}
+                </p>
                 {drinkMeasurements(drink) && <p className="text-muted-foreground">{drinkMeasurements(drink)}</p>}
                 <DrinkTags tags={drink.tags} />
               </div>

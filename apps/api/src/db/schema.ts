@@ -214,6 +214,19 @@ export const accounts = klokkylen.table("accounts", {
   displayName: text("display_name"),
 }, (table) => [unique("accounts_issuer_subject").on(table.issuer, table.subject)]);
 
+export const emptyReports = klokkylen.table("empty_reports", {
+  id: uuid().defaultRandom().primaryKey(),
+  productId: uuid("product_id").notNull().references(() => products.id),
+  reporterId: uuid("reporter_id").notNull().references(() => accounts.id),
+  reportedAt: timestamp("reported_at", { withTimezone: true }).notNull().defaultNow(),
+  countId: uuid("count_id").unique().references(() => stockCounts.id),
+  decision: text().$type<"confirmed" | "denied">(),
+}, (table) => [
+  uniqueIndex("empty_reports_pending_product_idx").on(table.productId).where(sql`${table.countId} is null`),
+  check("empty_reports_resolution", sql`(${table.countId} is null) = (${table.decision} is null)
+    and ${table.decision} in ('confirmed', 'denied')`),
+]);
+
 export const drinkHearts = klokkylen.table("drink_hearts", {
   productId: uuid("product_id").notNull().references(() => products.id),
   accountId: uuid("account_id").notNull().references(() => accounts.id),

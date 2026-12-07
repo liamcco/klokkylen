@@ -9,6 +9,7 @@ import { canPant, defaultCanPantMinor, type ShipmentReceipt } from "../../../../
 import { maxStockQuantity } from "../../../../shared/stock-counts";
 import { isOutsideCorrectionWindow } from "../../../../shared/corrections";
 import { lockInventory } from "../liquor/bottles";
+import { clearPendingReports, pendingReportStock } from "../reports/reports";
 import { lineDetails, saveLines } from "./lines";
 import { readShipment } from "./input";
 import { inventoryAt, snapshotInventory } from "./queries";
@@ -103,12 +104,18 @@ export function shipmentRoutes(db: PostgresJsDatabase | undefined) {
       const from = previousReceipt && new Date(previousReceipt.arrivedAt) < header.arrivedAt
         ? new Date(previousReceipt.arrivedAt) : header.arrivedAt;
       const previousInventory = await snapshotInventory(tx, productIds, from);
+      const reportsBefore = await pendingReportStock(tx, productIds);
       const [shipment] = id
         ? await tx.update(shipments).set({ ...header, revision }).where(eq(shipments.id, id)).returning()
         : await tx.insert(shipments).values({ ...header, returnedPantMinor: 0, accountId }).returning();
       if (!shipment) throw new Error("Shipment save returned no record.");
 
       await saveLines(tx, shipment, previousLines, lines, byId, reason, accountId);
+      if (reportsBefore.length) {
+        const before = new Map(reportsBefore.map(({ id, quantity }) => [id, quantity]));
+        const after = await pendingReportStock(tx, [...before.keys()]);
+        await clearPendingReports(tx, after.filter(({ id, quantity }) => quantity > before.get(id)!).map(({ id }) => id));
+      }
       const prices = new Map<string, number>();
       for (const { productId, purchasePriceMinor } of submitted) {
         if (purchasePriceMinor !== undefined) prices.set(productId, purchasePriceMinor);

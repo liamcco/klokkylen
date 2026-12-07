@@ -36,5 +36,14 @@ export type StockCountItem = StockObservation & {
 
 export type StockCount = StockCountSummary & {
   savedBy: string | null;
+  report: Pick<PendingEmptyReport, "id" | "reportedAt" | "reportedBy"> & { decision: "confirmed" | "denied" } | null;
   items: StockCountItem[];
+};
+
+export type PendingEmptyReport = {
+  id: string;
+  productId: string;
+  productName: string;
+  reportedAt: string;
+  reportedBy: string | null;
 };

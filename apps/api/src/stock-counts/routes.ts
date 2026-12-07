@@ -1,13 +1,16 @@
-import { and, asc, desc, eq, getColumns, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, getColumns, isNotNull, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { Hono } from "hono";
 import { accountName } from "../auth/account-name";
 import type { ViewerEnv } from "../auth/viewer";
 import { isOutsideCorrectionWindow } from "../../../../shared/corrections";
-import { products, stockCountCorrections, stockCountItems, stockCounts } from "../db/schema";
+import { emptyReports, products, stockCountCorrections, stockCountItems, stockCounts } from "../db/schema";
 import { RequestError, readBody, readText, recordId } from "../http-input";
 import { readCountItems, readCountedAt, readObservation, readOpeningUnitCost } from "./input";
+import { lockInventory } from "../liquor/bottles";
+import { clearPendingReports } from "../reports/reports";
+import { saveStockCount } from "./save";
 import { unitsArrived } from "../shipments/queries";
 import { countChronology, latestCountFirst } from "./queries";
 
@@ -32,16 +35,9 @@ export function stockCountRoutes(db: PostgresJsDatabase | undefined) {
     const countedAt = readCountedAt(body.countedAt);
     const items = readCountItems(body.items);
     const count = await db.transaction(async (tx) => {
-      const availableProducts = await tx.select({ id: products.id }).from(products)
-        .where(and(eq(products.kind, "unit"), inArray(products.id, items.map(({ productId }) => productId))))
-        .orderBy(asc(products.id)).for("share");
-      if (availableProducts.length !== items.length) {
-        throw new RequestError("Stock counts only accept registered drinks sold by the can or bottle.");
-      }
-
-      const [count] = await tx.insert(stockCounts).values({ countedAt, accountId: c.get("viewer").accountId }).returning();
-      if (!count) throw new Error("Stock count insert returned no record.");
-      await tx.insert(stockCountItems).values(items.map((item) => ({ ...item, countId: count.id })));
+      await lockInventory(tx);
+      const count = await saveStockCount(tx, items, c.get("viewer").accountId, countedAt);
+      await clearPendingReports(tx, items.map(({ productId }) => productId), countedAt);
       return count;
     });
     return c.json(count, 201);
@@ -69,6 +65,12 @@ export function stockCountRoutes(db: PostgresJsDatabase | undefined) {
     const rows = await db.select({
       count: getColumns(stockCounts),
       savedBy: accountName(stockCounts.accountId),
+      report: {
+        id: emptyReports.id,
+        reportedAt: emptyReports.reportedAt,
+        reportedBy: accountName(emptyReports.reporterId),
+        decision: emptyReports.decision,
+      },
       item: {
         productId: stockCountItems.productId,
         productName: products.name,
@@ -93,6 +95,7 @@ export function stockCountRoutes(db: PostgresJsDatabase | undefined) {
       .innerJoin(stockCountItems, eq(stockCountItems.countId, stockCounts.id))
       .innerJoin(products, eq(products.id, stockCountItems.productId))
       .leftJoinLateral(previous, sql`true`)
+      .leftJoin(emptyReports, eq(emptyReports.countId, stockCounts.id))
       .leftJoin(stockCountCorrections, and(
         eq(stockCountCorrections.countId, stockCountItems.countId),
         eq(stockCountCorrections.productId, stockCountItems.productId),
@@ -126,7 +129,7 @@ export function stockCountRoutes(db: PostgresJsDatabase | undefined) {
       if (correction) detail.corrections.push(correction);
       items.set(item.productId, detail);
     }
-    return c.json({ ...first.count, savedBy: first.savedBy, items: [...items.values()] });
+    return c.json({ ...first.count, savedBy: first.savedBy, report: first.report, items: [...items.values()] });
   });
 
   routes.post("/:id/items/:productId/corrections", async (c) => {

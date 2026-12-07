@@ -74,6 +74,7 @@ export function stockAvailability(quantity: number) {
 }
 
 export type FridgeDrink = Pick<Product, "id" | "name" | "description" | "productUrl" | "currentPriceMinor" | "volumeMl" | "alcoholByVolume" | "imageUrl" | "tags"> & {
+  reportedEmpty: boolean;
   heartCount: number;
   hearted: boolean;
   availability: ReturnType<typeof stockAvailability>;

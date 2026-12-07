@@ -7,6 +7,7 @@ import { catalogueChanges, drinkHearts, liquorBottles, liquorOpeningStock, produ
 import { RequestError, readBody, readObject, readText, recordId } from "../http-input";
 import { stockAvailability } from "../../../../shared/catalogue";
 import { lockInventory } from "../liquor/bottles";
+import { addEmptyReport, hasPendingReport } from "../reports/reports";
 import { expectedStock } from "../stock-counts/queries";
 import { readPrice, readProduct } from "./input";
 import { catalogueTags, visibleFridgeDrink } from "./queries";
@@ -71,16 +72,28 @@ export function catalogueRoutes(db: PostgresJsDatabase | undefined) {
       tags: catalogueTags,
       currentPriceMinor: currentPrice(osloDate.format(new Date())),
       expectedStock,
+      reportedEmpty: hasPendingReport,
       heartCount: sql<number>`(select count(*)::int from ${drinkHearts} where ${drinkHearts.productId} = ${products.id})`,
       hearted: sql<boolean>`exists (select 1 from ${drinkHearts}
         where ${drinkHearts.productId} = ${products.id} and ${drinkHearts.accountId} = ${accountId})`,
     }).from(products)
       .where(visibleFridgeDrink)
-      .orderBy(asc(sql`${expectedStock} = 0`), asc(sql`lower(${products.name})`), asc(products.id));
+      .orderBy(asc(sql`${hasPendingReport} or ${expectedStock} = 0`), asc(sql`lower(${products.name})`), asc(products.id));
     return c.json(drinks.map(({ expectedStock, ...drink }) => ({
       ...drink,
-      availability: stockAvailability(expectedStock),
+      availability: stockAvailability(drink.reportedEmpty ? 0 : expectedStock),
     })));
+  });
+
+  routes.post("/fridge/:id/empty-report", async (c) => {
+    const accountId = c.get("viewer").accountId;
+    if (!accountId) return c.json(signInRequired, 401);
+    const productId = recordId(c.req.param("id"));
+    const report = await db.transaction(async (tx) => {
+      await lockInventory(tx);
+      return addEmptyReport(tx, productId, accountId);
+    });
+    return c.json({ id: report.id }, 201);
   });
 
   routes.put("/fridge/:id/heart", async (c) => {

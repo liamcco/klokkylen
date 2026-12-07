@@ -142,7 +142,7 @@ integrationTest("projects active shelf drinks and current prices for the fridge"
   expect(fridge.find((drink: { id: string }) => drink.id === id)).toEqual({
     id, name, shelf: "cider-seltzer", container: "can", volumeMl: 330, alcoholByVolume: null, imageUrl: null,
     currentPriceMinor: 4500, availability: "Sold out", tags: ["Torr"], description: null, productUrl: null,
-    heartCount: 0, hearted: false,
+    heartCount: 0, hearted: false, reportedEmpty: false,
   });
   expect(fridge.some((drink: { id: string }) => drink.id === liquorId)).toBe(false);
   const liquorProducts = await (await app.request("/api/liquor")).json();

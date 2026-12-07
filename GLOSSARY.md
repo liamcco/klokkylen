@@ -12,6 +12,10 @@ The drinks currently held at Klok, counted together across the fridge and any re
 
 A physical count of the cans and bottles of a drink at Klok.
 
+**Empty report**
+
+A member’s report that a drink is gone from both the fridge and the reserve. A pending report shows the drink as sold out until an admin resolves it or newer inventory supersedes it.
+
 **Inferred sale**
 
 A decrease from the expected stock to the stock count for a drink sold by the can or bottle.

@@ -8,6 +8,7 @@ import { SignInPage } from "./auth/sign-in-page";
 import { FridgePage } from "./fridge/fridge-page";
 import { historyEventsQuery, inventoryHistoryQuery, type EventLogSearch } from "./history/api";
 import { liquorProductsQuery } from "./liquor/api";
+import { pendingReportsQuery } from "./reports/api";
 import { shipmentsQuery } from "./shipments/api";
 import { stockCountsQuery } from "./stock-counts/api";
 import { valuationQuery } from "./valuation/api";
@@ -62,6 +63,12 @@ const stockRecordsRoute = createRoute({
     void queryClient.prefetchQuery(productsQuery);
   },
   component: lazyRouteComponent(() => import("./stock-records/stock-records-page"), "StockRecordsPage"),
+});
+const reportsRoute = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "/reports",
+  loader: () => { void queryClient.prefetchQuery(pendingReportsQuery); },
+  component: lazyRouteComponent(() => import("./reports/reports-page"), "ReportsPage"),
 });
 const stockCountRoute = createRoute({
   getParentRoute: () => adminRoute,
@@ -125,7 +132,7 @@ const router = createRouter({
   defaultPreloadStaleTime: 0,
   routeTree: rootRoute.addChildren([
     homeRoute,
-    adminRoute.addChildren([catalogueRoute, stockRecordsRoute, stockCountRoute, shipmentRoute, liquorRoute, inventoryRoute, valuationRoute, historyRoute, eventLogRoute]),
+    adminRoute.addChildren([catalogueRoute, stockRecordsRoute, reportsRoute, stockCountRoute, shipmentRoute, liquorRoute, inventoryRoute, valuationRoute, historyRoute, eventLogRoute]),
   ]),
 });
 
@@ -138,6 +145,7 @@ declare module "@tanstack/react-router" {
 const adminNavLinks = [
   { to: "/admin/products", label: "Produktkatalog" },
   { to: "/admin/stock-records", label: "Lagerposter" },
+  { to: "/admin/reports", label: "Rapporter" },
   { to: "/admin/liquor", label: "Sprit" },
 ] as const;
 const navActiveOptions = { exact: true, includeSearch: false };

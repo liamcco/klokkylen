@@ -24,8 +24,18 @@ Open **Product catalogue** from the home page or go to `/admin/products`. During
 
 To run the catalogue integration tests, apply the migrations to a disposable PostgreSQL database with `DATABASE_URL` pointing at it, then run `CATALOGUE_TEST_DATABASE_URL=<test-database-url> bun test`. The tests write sample products.
 
-## Vercel preview
+## Vercel deployments
 
-Link the Vercel project to the repository root. Configure `DATABASE_URL` in Vercel's Preview environment with a PostgreSQL database dedicated to Klokkylen development. Apply migrations from a shell with that database's connection string in `DATABASE_URL` before deploying. Push a feature branch to trigger a Preview deployment. Its `/api/health` endpoint should return `200` and `{"status":"ready"}`. The Vercel configuration disables automatic deployments from `main`.
+The `klokkylen` Vercel project builds from the repository root. Pushes to `main` deploy to Vercel Production. Feature branches deploy to Preview. Each environment gets its own Neon PostgreSQL database and its own `DATABASE_URL`.
 
-For CSK-managed hosting, `bun run build` produces `apps/api/dist/main.js` and `apps/web/dist/`. Run the API with Bun and serve the web build from the same origin, forwarding `/api/*` to the API. Supply `DATABASE_URL` for the dedicated Klokkylen PostgreSQL database and apply migrations before starting the API. See [ADR 0001](docs/adr/0001-follow-bookie-stack-on-csk-hosting.md).
+Apply committed migrations to the target database before deploying a change that needs them. From a checkout linked to the Vercel project, run the following for Production or change `production` to `preview` for Preview.
+
+```sh
+vercel env run -e production -- sh -ec 'test -n "$DATABASE_URL_UNPOOLED"; DATABASE_URL="$DATABASE_URL_UNPOOLED" bun run --cwd apps/api db:migrate'
+```
+
+Check `/api/health` on the deployed URL for HTTP `200` and `{"status":"ready"}`.
+
+## CSK-managed hosting
+
+`bun run build` produces `apps/api/dist/main.js` and `apps/web/dist/`. Run the API with Bun and serve the web build from the same origin, forwarding `/api/*` to the API. Supply `DATABASE_URL` for the dedicated Klokkylen PostgreSQL database and apply migrations before starting the API. See [ADR 0001](docs/adr/0001-follow-bookie-stack-on-csk-hosting.md).

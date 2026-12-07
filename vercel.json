@@ -5,7 +5,6 @@
   "buildCommand": "bun run vercel-build",
   "outputDirectory": "apps/web/dist",
   "regions": ["fra1"],
-  "git": { "deploymentEnabled": { "main": false } },
   "rewrites": [
     { "source": "/api", "destination": "/api/index" },
     { "source": "/api/(.*)", "destination": "/api/index" },

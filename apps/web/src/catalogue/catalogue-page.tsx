@@ -8,7 +8,7 @@ import { Badge } from "~/shared/ui/badge";
 import { Card, CardAction, CardContent, CardHeader } from "~/shared/ui/card";
 import { Input } from "~/shared/ui/input";
 import { Button, buttonVariants } from "~/shared/ui/button";
-import { catalogueRequest, jsonRequest } from "./api";
+import { catalogueRequest, jsonRequest, productsQuery } from "./api";
 import { DrinkArt } from "../fridge/drink-art";
 import { drinkMeasurements, formatPrice, shelfLabels } from "./format";
 import { PriceHistory } from "./price-history";
@@ -21,10 +21,7 @@ export function CataloguePage() {
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
-  const catalogue = useQuery({
-    queryKey: ["products"],
-    queryFn: ({ signal }) => catalogueRequest<ProductList>("", { signal }),
-  });
+  const catalogue = useQuery(productsQuery);
   const term = search.trim();
   const results = useQuery({
     queryKey: ["products", term],
@@ -43,6 +40,7 @@ export function CataloguePage() {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ["products"] }),
       queryClient.invalidateQueries({ queryKey: ["fridge"] }),
+      queryClient.invalidateQueries({ queryKey: ["history"] }),
       queryClient.invalidateQueries({ queryKey: ["selling-prices", id] }),
     ]);
   }

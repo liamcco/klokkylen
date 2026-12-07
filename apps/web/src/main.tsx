@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router";
+import { createRootRoute, createRoute, createRouter, lazyRouteComponent, RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { CataloguePage } from "./catalogue/catalogue-page";
@@ -38,8 +38,13 @@ const valuationRoute = createRoute({
   path: "/admin/valuation",
   component: ValuationPage,
 });
+const historyRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/admin/history",
+  component: lazyRouteComponent(() => import("./history/history-page"), "HistoryPage"),
+});
 const router = createRouter({
-  routeTree: rootRoute.addChildren([homeRoute, catalogueRoute, stockCountRoute, shipmentRoute, liquorRoute, valuationRoute]),
+  routeTree: rootRoute.addChildren([homeRoute, catalogueRoute, stockCountRoute, shipmentRoute, liquorRoute, valuationRoute, historyRoute]),
 });
 
 declare module "@tanstack/react-router" {

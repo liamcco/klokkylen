@@ -34,6 +34,7 @@ export function ValuationPage() {
           </Link>
           <Link to="/admin/stock-counts" className={buttonVariants({ variant: "link", className: "px-0" })}>Stock counts</Link>
           <Link to="/admin/liquor" className={buttonVariants({ variant: "link", className: "px-0" })}>Liquor</Link>
+          <Link to="/admin/history" className={buttonVariants({ variant: "link", className: "px-0" })}>History</Link>
         </nav>
         <h1>Inventory valuation</h1>
       </header>

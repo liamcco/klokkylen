@@ -10,6 +10,7 @@ export async function refreshStock(queryClient: QueryClient) {
     queryClient.invalidateQueries({ queryKey: ["stock-counts"] }),
     queryClient.invalidateQueries({ queryKey: ["products"] }),
     queryClient.invalidateQueries({ queryKey: ["fridge"] }),
+    queryClient.invalidateQueries({ queryKey: ["history"] }),
     queryClient.invalidateQueries({ queryKey: ["liquor"] }),
   ]);
 }

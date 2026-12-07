@@ -1,0 +1,29 @@
+{
+  "type": "base",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "60d10969-e2c2-4071-a88a-8526eee0ca86",
+  "prevIds": [
+    "00000000-0000-0000-0000-000000000000"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_schema",
+      "statementTarget": [
+        "schema",
+        "klokkylen"
+      ],
+      "writes": [
+        "s|sch|klokkylen",
+        "n|sch|klokkylen",
+        "e|sch|klokkylen"
+      ]
+    }
+  ],
+  "ddl": [
+    {
+      "name": "klokkylen",
+      "entityType": "schemas"
+    }
+  ]
+}

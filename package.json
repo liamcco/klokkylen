@@ -1,0 +1,15 @@
+{
+  "name": "klokkylen",
+  "private": true,
+  "workspaces": ["apps/*"],
+  "packageManager": "bun@1.4.5",
+  "scripts": {
+    "dev": "docker compose -f deploy/compose.dev.yaml up -d --wait && env -u DATABASE_URL bun run db:migrate && env -u DATABASE_URL bun --env-file=.env run --parallel --workspaces dev",
+    "build": "bun run --workspaces build",
+    "typecheck": "bun run --workspaces typecheck",
+    "db:generate": "bun run --cwd apps/api db:generate",
+    "db:check": "bun run --cwd apps/api db:check",
+    "db:migrate": "bun --env-file=../../.env run --cwd apps/api db:migrate",
+    "vercel-build": "bun build apps/api/src/app.ts --target=node --outfile=apps/api/dist/vercel.mjs && bun run --cwd apps/web build"
+  }
+}

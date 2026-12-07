@@ -41,6 +41,7 @@ export function FridgePage() {
         <nav aria-label="Administration" className="flex flex-wrap gap-2">
           <Link to="/admin/products" className={buttonVariants({ variant: "outline" })}>Product catalogue</Link>
           <Link to="/admin/stock-counts" className={buttonVariants({ variant: "outline" })}>Stock counts</Link>
+          <Link to="/admin/shipments" className={buttonVariants({ variant: "outline" })}>Shipments</Link>
         </nav>
       </header>
       <div role="group" aria-label="Display" className="mb-3 flex w-fit gap-1 rounded-full bg-muted p-1">

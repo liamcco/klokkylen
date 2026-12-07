@@ -1,0 +1,106 @@
+import { asc, desc, eq, inArray, sql } from "drizzle-orm";
+import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
+import { Hono } from "hono";
+import { products, shipmentAudit, shipmentLines, shipments } from "../db/schema";
+import { RequestError, readBody, readText, recordId } from "../http-input";
+import type { ShipmentReceipt } from "../../../../shared/shipments";
+import { readShipment } from "./input";
+import { inventoryAt, snapshotInventory } from "./queries";
+
+function readLines(db: PostgresJsDatabase, id: string) {
+  return db.select({
+    productId: shipmentLines.productId,
+    quantity: shipmentLines.quantity,
+    unitsPerPack: shipmentLines.unitsPerPack,
+    netAmountMinor: shipmentLines.netAmountMinor,
+    pantMinor: shipmentLines.pantMinor,
+    note: shipmentLines.note,
+  }).from(shipmentLines).where(eq(shipmentLines.shipmentId, id)).orderBy(asc(shipmentLines.position));
+}
+
+function receiptOf(shipment: typeof shipments.$inferSelect, lines: ShipmentReceipt["lines"]): ShipmentReceipt {
+  const { arrivedAt, pantMinor, returnedPantMinor, receiptTotalMinor, receiptNote } = shipment;
+  return { arrivedAt: arrivedAt.toISOString(), pantMinor, returnedPantMinor, receiptTotalMinor, receiptNote, lines };
+}
+
+export function shipmentRoutes(db: PostgresJsDatabase | undefined) {
+  const routes = new Hono();
+  if (!db) return routes.all("*", (c) => c.json({ error: "Shipment database is unavailable." }, 503));
+
+  routes.use("*", async (c, next) => {
+    c.header("Cache-Control", "no-store");
+    await next();
+  });
+  routes.onError((error, c) => {
+    if (error instanceof RequestError) return c.json({ error: error.message }, error.status);
+    console.error("Shipment request failed", error);
+    return c.json({ error: "Could not complete the shipment request." }, 500);
+  });
+
+  routes.get("/", async (c) => c.json(await db.select({
+    id: shipments.id, arrivedAt: shipments.arrivedAt, savedAt: shipments.savedAt, revision: shipments.revision,
+  }).from(shipments).orderBy(desc(shipments.arrivedAt), desc(shipments.savedAt), desc(shipments.id))));
+
+  routes.get("/:id", async (c) => {
+    const id = recordId(c.req.param("id"));
+    const detail = await db.transaction(async (tx) => {
+      const [shipment] = await tx.select().from(shipments).where(eq(shipments.id, id));
+      if (!shipment) throw new RequestError("Shipment not found.", 404);
+      const lines = await readLines(tx, id);
+      const audit = await tx.select().from(shipmentAudit).where(eq(shipmentAudit.shipmentId, id))
+        .orderBy(desc(shipmentAudit.revision));
+      const inventoryAtArrival = await inventoryAt(tx, [...new Set(lines.map((line) => line.productId))], shipment.arrivedAt);
+      return { ...shipment, lines, audit, inventoryAtArrival };
+    }, { isolationLevel: "repeatable read", accessMode: "read only" });
+    return c.json(detail);
+  });
+
+  const database = db;
+
+  async function saveShipment(body: Record<string, unknown>, id?: string) {
+    const { lines, ...header } = readShipment(body);
+    const reason = id ? readText(body.reason, "Correction reason", 1000) : "Shipment entered";
+
+    return database.transaction(async (tx) => {
+      // Serialize shipment writes so each audit snapshot sees the preceding shipment state.
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext('klokkylen.shipments'))`);
+
+      let previousReceipt: ShipmentReceipt | null = null;
+      let revision = 1;
+      if (id) {
+        const [previous] = await tx.select().from(shipments).where(eq(shipments.id, id));
+        if (!previous) throw new RequestError("Shipment not found.", 404);
+        if (body.revision !== previous.revision) throw new RequestError("This shipment changed. Reload it and try again.", 409);
+        previousReceipt = receiptOf(previous, await readLines(tx, id));
+        revision = previous.revision + 1;
+        if (JSON.stringify(previousReceipt) === JSON.stringify(receiptOf({ ...previous, ...header }, lines))) {
+          throw new RequestError("Change at least one shipment field.");
+        }
+      }
+
+      const productIds = [...new Set([...lines, ...(previousReceipt?.lines ?? [])].map((line) => line.productId))];
+      const registered = await tx.select({ id: products.id }).from(products).where(inArray(products.id, productIds));
+      if (registered.length !== productIds.length) throw new RequestError("Choose a registered product for each line.");
+
+      const from = previousReceipt && new Date(previousReceipt.arrivedAt) < header.arrivedAt
+        ? new Date(previousReceipt.arrivedAt) : header.arrivedAt;
+      const previousInventory = await snapshotInventory(tx, productIds, from);
+      const [shipment] = id
+        ? await tx.update(shipments).set({ ...header, revision }).where(eq(shipments.id, id)).returning()
+        : await tx.insert(shipments).values(header).returning();
+      if (!shipment) throw new Error("Shipment save returned no record.");
+
+      if (id) await tx.delete(shipmentLines).where(eq(shipmentLines.shipmentId, id));
+      await tx.insert(shipmentLines).values(lines.map((line, position) => ({ ...line, shipmentId: shipment.id, position })));
+      await tx.insert(shipmentAudit).values({ shipmentId: shipment.id, revision, previousReceipt, previousInventory, reason });
+      return { id: shipment.id };
+    });
+  }
+
+  routes.post("/", async (c) => c.json(await saveShipment(await readBody(c)), 201));
+  routes.post("/:id/corrections", async (c) => c.json(
+    await saveShipment(await readBody(c), recordId(c.req.param("id"))), 201,
+  ));
+
+  return routes;
+}

@@ -1,20 +1,8 @@
 import { maxStockQuantity, type StockObservation } from "../../../../shared/stock-counts";
-import { RequestError, readObject, readText, recordId } from "../http-input";
+import { RequestError, readEventTime, readObject, readText, recordId } from "../http-input";
 
-export function readCountedAt(value: unknown): Date | undefined {
-  if (value === undefined) return undefined;
-  if (typeof value === "string" &&
-      /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(value)) {
-    const datePart = value.slice(0, 10);
-    const day = new Date(datePart);
-    const countedAt = new Date(value);
-    if (datePart >= "0001-01-01" && !Number.isNaN(day.valueOf()) &&
-        day.toISOString().slice(0, 10) === datePart && !Number.isNaN(countedAt.valueOf())) {
-      return countedAt;
-    }
-  }
-
-  throw new RequestError("Enter a valid counted-at time with a time zone.");
+export function readCountedAt(value: unknown) {
+  return value === undefined ? undefined : readEventTime(value, "counted-at time");
 }
 
 export function readObservation({ quantity, note }: Record<string, unknown>): StockObservation {

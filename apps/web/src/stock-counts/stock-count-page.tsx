@@ -19,6 +19,9 @@ export function StockCountPage() {
           <Link to="/admin/products" className={buttonVariants({ variant: "link", className: "px-0" })}>
             Product catalogue
           </Link>
+          <Link to="/admin/shipments" className={buttonVariants({ variant: "link", className: "px-0" })}>
+            Shipments
+          </Link>
         </nav>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1>Stock counts</h1>

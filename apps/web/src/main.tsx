@@ -4,6 +4,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { CataloguePage } from "./catalogue/catalogue-page";
 import { FridgePage } from "./fridge/fridge-page";
+import { ShipmentPage } from "./shipments/shipment-page";
 import { StockCountPage } from "./stock-counts/stock-count-page";
 import "./styles.css";
 
@@ -20,7 +21,12 @@ const stockCountRoute = createRoute({
   path: "/admin/stock-counts",
   component: StockCountPage,
 });
-const router = createRouter({ routeTree: rootRoute.addChildren([homeRoute, catalogueRoute, stockCountRoute]) });
+const shipmentRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/admin/shipments",
+  component: ShipmentPage,
+});
+const router = createRouter({ routeTree: rootRoute.addChildren([homeRoute, catalogueRoute, stockCountRoute, shipmentRoute]) });
 
 declare module "@tanstack/react-router" {
   interface Register {

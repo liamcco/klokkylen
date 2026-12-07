@@ -1,10 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import { ArrowLeft, Plus, Search, X } from "lucide-react";
 import type { Product, ProductList } from "../../../../shared/catalogue";
-import { Button } from "~/shared/ui/button";
+import { Alert, AlertTitle } from "~/shared/ui/alert";
+import { Badge } from "~/shared/ui/badge";
+import { Card, CardAction, CardContent, CardHeader } from "~/shared/ui/card";
+import { Input } from "~/shared/ui/input";
+import { Button, buttonVariants } from "~/shared/ui/button";
 import { catalogueRequest, jsonRequest } from "./api";
-import { formatPrice, shelfLabels } from "./format";
+import { DrinkArt } from "../fridge/drink-art";
+import { drinkMeasurements, formatPrice, shelfLabels } from "./format";
 import { PriceHistory } from "./price-history";
 import { ProductForm } from "./product-form";
 
@@ -31,11 +37,12 @@ export function CataloguePage() {
 
   useEffect(() => {
     if (creating || selected) heading.current?.focus();
-  }, [creating, selected]);
+  }, [creating, editing, selected]);
 
   async function refresh(id: string) {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ["products"] }),
+      queryClient.invalidateQueries({ queryKey: ["fridge"] }),
       queryClient.invalidateQueries({ queryKey: ["selling-prices", id] }),
     ]);
   }
@@ -52,91 +59,109 @@ export function CataloguePage() {
   }
 
   return (
-    <main className="catalogue">
-      <header className="mb-7">
-        <Link to="/" className="font-semibold text-primary underline underline-offset-4">Klokkylen</Link>
-        <h1 className="mt-3">Product catalogue</h1>
+    <main className="page-shell max-w-[72rem]">
+      <header className="mb-6">
+        <Link to="/" className={buttonVariants({ variant: "link", className: "mb-2 px-0" })}>
+          <ArrowLeft data-icon="inline-start" /> Klokkylen
+        </Link>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1>Product catalogue</h1>
+          <Button type="button" disabled={!catalogue.data || creating} onClick={() => {
+            select(null);
+            setCreating(true);
+          }}><Plus data-icon="inline-start" />New product</Button>
+        </div>
       </header>
       <div className="catalogue-columns">
-        <section aria-label="Products">
-          <div className="flex flex-wrap items-end gap-3">
-            <label className="min-w-48 flex-1">
-              Search by name or barcode
-              <input
-                type="search"
-                maxLength={160}
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-              />
-            </label>
-            <Button type="button" className="h-10" disabled={!catalogue.data} onClick={() => {
-              select(null);
-              setCreating(true);
-            }}>New product</Button>
+        {catalogue.data && (creating || product) && (
+          <section className="catalogue-detail min-w-0" aria-labelledby="product-heading">
+            <Card className="gap-4 border shadow-none ring-0">
+              <CardHeader className="items-center gap-3">
+                <h2 id="product-heading" ref={heading} tabIndex={-1} className="min-w-0 break-words text-xl font-semibold">
+                  {creating ? "New product" : editing ? "Edit product" : product?.name}
+                </h2>
+                <CardAction>
+                  <Button size="icon-sm" variant="ghost" aria-label="Close product panel" onClick={() => select(null)}>
+                    <X />
+                  </Button>
+                </CardAction>
+              </CardHeader>
+              <CardContent>
+                {creating || editing ? (
+                  <ProductForm
+                    key={product?.id ?? "new"}
+                    product={product}
+                    today={catalogue.data.today}
+                    refresh={refresh}
+                    onSave={showSavedProduct}
+                    onCancel={() => creating ? select(null) : setEditing(false)}
+                  />
+                ) : product && (
+                  <>
+                    <ProductSummary
+                      key={product.id}
+                      product={product}
+                      onEdit={() => setEditing(true)}
+                      onSave={() => refresh(product.id)}
+                    />
+                    <PriceHistory key={product.id} id={product.id} today={catalogue.data.today} onSave={() => refresh(product.id)} />
+                  </>
+                )}
+              </CardContent>
+            </Card>
+          </section>
+        )}
+        <section className="catalogue-list min-w-0" aria-label="Products">
+          <div className="relative">
+            <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              className="bg-card pl-9"
+              type="search"
+              aria-label="Search by name or barcode"
+              placeholder="Search by name or barcode"
+              maxLength={160}
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+            />
           </div>
-          {listing.isPending && <p role="status" className="mt-4">Loading products…</p>}
+          {listing.isPending && <p role="status" className="mt-4 text-sm text-muted-foreground">Loading products…</p>}
           {listing.isError && (
-            <p role="alert" className="mt-4 text-destructive">{listing.error.message}{" "}
-              <button className="underline" onClick={() => void listing.refetch()}>Retry</button>
-            </p>
+            <Alert variant="destructive" className="mt-4">
+              <AlertTitle>{listing.error.message}</AlertTitle>
+              <Button variant="link" className="w-fit px-0" onClick={() => void listing.refetch()}>Retry</Button>
+            </Alert>
           )}
           {listing.data?.products.length === 0 && (
-            <p className="mt-4 text-muted-foreground">{term ? "No products match your search." : "No products registered yet."}</p>
+            <p className="mt-4 text-sm text-muted-foreground">{term ? "No products match your search." : "No products registered yet."}</p>
           )}
-          <ul className="mt-4 divide-y divide-border/50 overflow-hidden rounded-md border-border/65 bg-card empty:hidden [&:not(:empty)]:border">
+          <ul className="mt-4 divide-y rounded-xl border bg-card empty:hidden">
             {listing.data?.products.map((item) => (
               <li key={item.id}>
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
                   aria-pressed={item.id === selected?.id}
-                  className="product-row"
+                  className="h-auto w-full justify-start gap-3 rounded-md px-3 py-2.5 text-left whitespace-normal aria-pressed:bg-muted"
                   onClick={() => select(item)}
                 >
-                  <span className="min-w-0">
+                  <span className="flex h-10 w-8 shrink-0 items-end justify-center rounded bg-muted/70 p-1 text-primary/75">
+                    <DrinkArt container={item.container} className="size-full" />
+                  </span>
+                  <span className="min-w-0 flex-1">
                     <span className="block break-words font-semibold">{item.name}</span>
-                    <span className="block text-sm text-muted-foreground">{item.shelf ? shelfLabels[item.shelf] : "Liquor"}</span>
-                  </span>
-                  <span className="text-right text-sm">
-                    <span className="block font-semibold tabular-nums">
-                      {item.currentPriceMinor === null ? "No current price" : formatPrice(item.currentPriceMinor)}
+                    <span className="block text-xs text-muted-foreground">
+                      {[item.shelf ? shelfLabels[item.shelf] : "Liquor", drinkMeasurements(item)].filter(Boolean).join(" / ")}
                     </span>
-                    {!item.active && <span className="text-muted-foreground">Inactive</span>}
                   </span>
-                </button>
+                  <span className="shrink-0 text-right text-xs tabular-nums sm:text-sm">
+                    <span className="block">{item.currentPriceMinor === null ? "No price set" : formatPrice(item.currentPriceMinor)}</span>
+                    {!item.active && <Badge variant="outline">Inactive</Badge>}
+                  </span>
+                </Button>
               </li>
             ))}
           </ul>
         </section>
-        {catalogue.data && (creating || product) && (
-          <section className="catalogue-panel" aria-labelledby="product-heading">
-            <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
-              <h2 id="product-heading" ref={heading} tabIndex={-1} className="min-w-0 break-words text-xl font-bold">
-                {creating ? "New product" : product?.name}
-              </h2>
-              <Button size="sm" variant="ghost" onClick={() => select(null)}>Close</Button>
-            </div>
-            {creating || editing ? (
-              <ProductForm
-                key={product?.id ?? "new"}
-                product={product}
-                today={catalogue.data.today}
-                refresh={refresh}
-                onSave={showSavedProduct}
-                onCancel={() => creating ? select(null) : setEditing(false)}
-              />
-            ) : product && (
-              <>
-                <ProductSummary
-                  key={product.id}
-                  product={product}
-                  onEdit={() => setEditing(true)}
-                  onSave={() => refresh(product.id)}
-                />
-                <PriceHistory key={product.id} id={product.id} today={catalogue.data.today} onSave={() => refresh(product.id)} />
-              </>
-            )}
-          </section>
-        )}
       </div>
     </main>
   );
@@ -158,10 +183,12 @@ function ProductSummary({ product, onEdit, onSave }: {
           <dt className="text-muted-foreground">Kind</dt>
           <dd>{product.kind === "unit" ? "Sold by the can or bottle" : "Liquor"}</dd>
         </div>
-        <div>
-          <dt className="text-muted-foreground">Container</dt>
-          <dd>{product.container === "can" ? "Can" : "Bottle"}</dd>
-        </div>
+        {product.container && (
+          <div>
+            <dt className="text-muted-foreground">Container</dt>
+            <dd>{product.container === "can" ? "Can" : "Bottle"}</dd>
+          </div>
+        )}
         {product.shelf && (
           <div>
             <dt className="text-muted-foreground">Shelf</dt>
@@ -170,11 +197,29 @@ function ProductSummary({ product, onEdit, onSave }: {
         )}
         <div>
           <dt className="text-muted-foreground">Status</dt>
-          <dd>{product.active ? "Active" : "Inactive"}</dd>
+          <dd><Badge variant={product.active ? "secondary" : "outline"}>{product.active ? "Active" : "Inactive"}</Badge></dd>
+        </div>
+        <div>
+          <dt className="text-muted-foreground">Volume</dt>
+          <dd>{product.volumeMl == null ? "—" : `${product.volumeMl / 10} cL`}</dd>
+        </div>
+        <div>
+          <dt className="text-muted-foreground">Alcohol</dt>
+          <dd>{product.alcoholByVolume == null ? "—" : `${product.alcoholByVolume}% ABV`}</dd>
         </div>
         <div className="col-span-2">
           <dt className="text-muted-foreground">Barcodes</dt>
-          <dd className="break-words tabular-nums">{product.barcodes.length ? product.barcodes.join(", ") : "None"}</dd>
+          <dd>
+            {product.barcodes.length ? (
+              <ul className="mt-1 flex flex-wrap gap-1.5">
+                {product.barcodes.map((barcode) => (
+                  <li key={barcode} className="min-w-0 max-w-full">
+                    <Badge variant="outline" className="h-auto max-w-full break-all whitespace-normal tabular-nums">{barcode}</Badge>
+                  </li>
+                ))}
+              </ul>
+            ) : "None"}
+          </dd>
         </div>
       </dl>
       <div className="mt-4 flex flex-wrap gap-2">
@@ -183,7 +228,7 @@ function ProductSummary({ product, onEdit, onSave }: {
           {product.active ? "Deactivate" : "Reactivate"}
         </Button>
       </div>
-      {status.error && <p role="alert" className="mt-2 text-destructive">{status.error.message}</p>}
+      {status.error && <Alert variant="destructive" className="mt-3"><AlertTitle>{status.error.message}</AlertTitle></Alert>}
     </>
   );
 }

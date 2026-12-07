@@ -46,24 +46,43 @@ export function catalogueRoutes(db: PostgresJsDatabase | undefined) {
     return c.json({ error: "Could not complete the catalogue request." }, 500);
   });
 
+  const currentPrice = (today: string) => {
+    const price = db.select({ amountMinor: sellingPrices.amountMinor })
+      .from(sellingPrices)
+      .where(and(eq(sellingPrices.productId, products.id), lte(sellingPrices.effectiveDate, today)))
+      .orderBy(desc(sellingPrices.effectiveDate))
+      .limit(1);
+    return sql<number | null>`(${price})`;
+  };
+
+  routes.get("/fridge", async (c) => {
+    const drinks = await db.select({
+      id: products.id,
+      name: products.name,
+      shelf: products.shelf,
+      container: products.container,
+      volumeMl: products.volumeMl,
+      alcoholByVolume: products.alcoholByVolume,
+      currentPriceMinor: currentPrice(osloDate.format(new Date())),
+    }).from(products)
+      .where(and(eq(products.kind, "unit"), eq(products.active, true)))
+      .orderBy(asc(sql`lower(${products.name})`), asc(products.id));
+    return c.json(drinks);
+  });
+
   routes.get("/", async (c) => {
     const today = osloDate.format(new Date());
     const search = c.req.query("q")?.trim();
     const query = search ? readText(search, "Search", 160) : "";
     const matchingBarcode = db.select({ productId: productBarcodes.productId })
       .from(productBarcodes).where(eq(productBarcodes.barcode, query));
-    const currentPrice = db.select({ amountMinor: sellingPrices.amountMinor })
-      .from(sellingPrices)
-      .where(and(eq(sellingPrices.productId, products.id), lte(sellingPrices.effectiveDate, today)))
-      .orderBy(desc(sellingPrices.effectiveDate))
-      .limit(1);
     const result = await db.select({
       ...getColumns(products),
       barcodes: sql<string[]>`array(
         select ${productBarcodes.barcode} from ${productBarcodes}
         where ${productBarcodes.productId} = ${products.id} order by ${productBarcodes.barcode}
       )`,
-      currentPriceMinor: sql<number | null>`(${currentPrice})`,
+      currentPriceMinor: currentPrice(today),
     }).from(products)
       .where(query ? sql`strpos(lower(${products.name}), lower(${query})) > 0 or ${products.id} in (${matchingBarcode})` : undefined)
       .orderBy(asc(sql`lower(${products.name})`), asc(products.id));

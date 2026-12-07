@@ -15,86 +15,133 @@
   --color-muted-foreground: var(--muted-foreground);
   --color-destructive: var(--destructive);
   --color-border: var(--border);
-  --color-input: var(--border);
+  --color-input: var(--input);
   --color-ring: var(--primary);
-  --radius-4xl: calc(var(--radius) * 2.6);
+  --radius-3xl: 0.65rem;
+  --radius-4xl: 0.875rem;
 }
 
 :root {
-  --background: #e8f2f7;
+  --background: #edf4f7;
   --foreground: #162e40;
-  --card: #f7fbfd;
+  --card: #fbfdfe;
   --primary: #1d567a;
   --primary-foreground: #ffffff;
-  --muted: #dce9f0;
-  --muted-foreground: #375c73;
+  --muted: #e0edf3;
+  --muted-foreground: #436478;
   --destructive: #9e2240;
-  --border: #78a3ba;
-  --radius: 0.55rem;
+  --border: #c8dbe5;
+  --input: #d6e5ed;
 }
 
 @layer base {
+  * {
+    @apply border-border;
+  }
+
   body {
     @apply min-h-dvh bg-background font-sans leading-relaxed text-foreground;
   }
 
-  main {
-    max-width: 36rem;
-    margin-inline: auto;
-    padding: clamp(3rem, 14vh, 9rem) 1.5rem 2rem;
+  h1 {
+    @apply text-3xl leading-tight font-semibold tracking-tight sm:text-4xl;
   }
 
-  h1 {
-    padding-bottom: 1rem;
-    border-bottom: 3px solid var(--border);
-    font-size: clamp(2.75rem, 9vw, 5rem);
-    font-weight: 700;
-    line-height: 1;
-    letter-spacing: -0.05em;
+  :is(h2, summary):focus-visible {
+    @apply outline-2 outline-offset-2 outline-ring;
   }
 }
 
 @layer components {
-  .catalogue {
-    max-width: 76rem;
-    padding-top: clamp(2rem, 6vw, 5rem);
-  }
-
-  .catalogue h1 {
-    font-size: clamp(2.25rem, 6vw, 4rem);
+  .page-shell {
+    @apply mx-auto px-4 pt-6 pb-10 sm:px-8 sm:pt-10;
   }
 
   .catalogue-columns {
     @apply grid items-start gap-6;
   }
 
-  @media (min-width: 56rem) {
+  [data-slot="field"] {
+    @apply min-w-0 gap-1.5;
+  }
+
+  @media (min-width: 54rem) {
     .catalogue-columns {
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+    }
+
+    .catalogue-list {
+      grid-area: 1 / 1;
+    }
+
+    .catalogue-detail {
+      grid-area: 1 / 2;
     }
   }
 
-  .catalogue-panel {
-    @apply min-w-0 rounded-lg border border-border/65 bg-card p-4 sm:p-5;
+  .fridge-shell {
+    @apply rounded-[1.4rem] border-[3px] border-[#acc4d1] bg-[#d8e7ee] p-2.5 sm:p-3.5;
   }
 
-  .catalogue label {
-    @apply grid min-w-0 gap-1 text-sm font-medium;
+  .fridge-light {
+    @apply mx-auto mb-2.5 h-1.5 w-10 rounded-full bg-[#fff6c8];
+    box-shadow: 0 0 10px #ffe98a;
   }
 
-  .catalogue :is(input, select, textarea) {
-    @apply min-h-10 w-full min-w-0 rounded-md border border-input bg-card px-3 py-2 text-base text-foreground;
+  .fridge-interior {
+    @apply grid gap-3 rounded-xl bg-card p-2 sm:p-3;
+    box-shadow: inset 0 2px 10px #162e4010;
   }
 
-  .catalogue :is(input, select, textarea, button, a, summary, h2):focus-visible {
-    @apply outline-2 outline-offset-2 outline-ring;
+  .fridge-shelf {
+    --art-height: 5rem;
+    --slots: 3;
+    @apply min-w-0 border-b border-border/60 pb-3 last:border-0 last:pb-0;
   }
 
-  .product-row {
-    @apply grid w-full cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-l-4 border-transparent px-3 py-3 text-left hover:bg-background focus-visible:-outline-offset-2;
+  @media (min-width: 640px) {
+    .fridge-shelf {
+      --art-height: 6rem;
+      --slots: 5;
+    }
   }
 
-  .product-row[aria-pressed="true"] {
-    @apply border-primary bg-muted;
+  .fridge-track {
+    @apply flex overflow-x-auto snap-x snap-mandatory;
+    scrollbar-width: none;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .fridge-track {
+      scroll-behavior: smooth;
+    }
+  }
+
+  .fridge-page {
+    @apply relative isolate grid w-full shrink-0 snap-start items-stretch gap-1.5 px-1 sm:gap-2.5;
+    grid-template-columns: repeat(var(--slots), minmax(0, 1fr));
+  }
+
+  .fridge-page::before {
+    content: "";
+    top: var(--art-height);
+    @apply absolute inset-x-0 -z-10 h-2 rounded-sm bg-[#c4d7e1] shadow-[inset_0_-2px_0_#a8c1ce];
+  }
+
+  .fridge-slot {
+    @apply flex min-w-0 flex-col;
+  }
+
+  .fridge-art {
+    height: var(--art-height);
+    @apply flex items-end justify-center pt-2 text-primary/70;
+  }
+
+  .fridge-tag {
+    @apply mt-2 flex-1 rounded-b-md border border-t-2 border-t-primary/65 bg-white px-1.5 py-1.5 text-center text-xs leading-snug sm:px-2;
+  }
+
+  .fridge-empty {
+    @apply flex min-h-14 items-center justify-center border-b-4 border-[#c4d7e1] px-2 text-center text-sm text-muted-foreground;
   }
 }

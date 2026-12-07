@@ -6,7 +6,9 @@ export type ProductDetails = {
   name: string;
   kind: (typeof productKinds)[number];
   shelf: (typeof shelves)[number] | null;
-  container: (typeof containers)[number];
+  container: (typeof containers)[number] | null;
+  volumeMl: number | null;
+  alcoholByVolume: number | null;
   barcodes: string[];
 };
 
@@ -38,3 +40,8 @@ export type PriceEntry = Price & {
 };
 
 export type ProductList = { products: Product[]; today: string };
+
+export type FridgeDrink = Pick<Product, "id" | "name" | "currentPriceMinor" | "volumeMl" | "alcoholByVolume"> & {
+  shelf: NonNullable<Product["shelf"]>;
+  container: NonNullable<Product["container"]>;
+};

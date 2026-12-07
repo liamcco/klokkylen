@@ -1,13 +1,14 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { containers, maxProductImageUrlLength, shelves } from "../../../../shared/catalogue";
+import { containers, maxProductDescriptionLength, maxProductImageUrlLength, maxProductUrlLength, productImageSource, shelves } from "../../../../shared/catalogue";
 import type { Product, ProductDetails } from "../../../../shared/catalogue";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
 import { Field, FieldDescription, FieldLabel, FieldLegend, FieldSet } from "~/shared/ui/field";
 import { Input } from "~/shared/ui/input";
 import { NativeSelect, NativeSelectOption } from "~/shared/ui/native-select";
+import { Textarea } from "~/shared/ui/textarea";
 import { Separator } from "~/shared/ui/separator";
 import { catalogueRequest, jsonRequest } from "./api";
 import { BarcodeField, barcodeProblem } from "./barcode-field";
@@ -39,12 +40,14 @@ export function ProductForm({ product, today, refresh, onSave, onCancel }: {
       const purchasePriceMinor = purchasePrice === null ? null : Math.round(purchasePrice * 100);
       const details: Omit<ProductDetails, "purchasePriceMinor"> & { purchasePriceMinor?: number | null } = {
         name: String(data.get("name")),
+        description: String(data.get("description")).trim() || null,
         kind,
         shelf: isUnit ? shelf : null,
         container: isUnit ? data.get("container") as ProductDetails["container"] : null,
         volumeMl: volumeCl === null ? null : Math.round(volumeCl * 10),
         alcoholByVolume: readOptionalDecimal(abv, "ABV", 2),
         imageUrl: String(data.get("imageUrl")).trim() || null,
+        productUrl: String(data.get("productUrl")).trim() || null,
         barcodes,
         tags,
         purchasePriceMinor: purchasePriceMinor === product?.purchasePriceMinor ? undefined : purchasePriceMinor,
@@ -78,6 +81,11 @@ export function ProductForm({ product, today, refresh, onSave, onCancel }: {
           <Field>
             <FieldLabel htmlFor="product-name">Namn</FieldLabel>
             <Input id="product-name" name="name" required maxLength={160} defaultValue={product?.name} />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="product-description">Beskrivning (valfri)</FieldLabel>
+            <Textarea id="product-description" name="description" rows={2} maxLength={maxProductDescriptionLength}
+              defaultValue={product?.description ?? ""} />
           </Field>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field>
@@ -151,7 +159,12 @@ export function ProductForm({ product, today, refresh, onSave, onCancel }: {
             <FieldLabel htmlFor="product-image-url">Bildlänk (valfri)</FieldLabel>
             <Input id="product-image-url" name="imageUrl" type="url" maxLength={maxProductImageUrlLength}
               defaultValue={product?.imageUrl ?? ""} aria-describedby="product-image-hint" />
-            <FieldDescription id="product-image-hint">Klistra in en direkt HTTPS-länk till en bild. En WebP-bild med transparent bakgrund passar bra på hyllan.</FieldDescription>
+            <FieldDescription id="product-image-hint">Klistra in en direkt bildlänk från {productImageSource(kind, hasAlcohol ? 1 : null)}.</FieldDescription>
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="product-url">Produktlänk (valfri)</FieldLabel>
+            <Input id="product-url" name="productUrl" type="url" maxLength={maxProductUrlLength}
+              defaultValue={product?.productUrl ?? ""} />
           </Field>
           <TagField tags={tags} onChange={setTags} disabled={save.isPending} />
         </div>

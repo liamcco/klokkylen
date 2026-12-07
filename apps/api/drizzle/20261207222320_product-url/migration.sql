@@ -1,0 +1,1 @@
+ALTER TABLE "klokkylen"."products" ADD COLUMN "product_url" text;

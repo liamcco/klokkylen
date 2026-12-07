@@ -63,7 +63,7 @@ export function LiquorPage() {
     <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
       <h1>Sprit</h1>
       <div className="flex flex-wrap items-center gap-3">
-        <Link to="/admin/history/events" search={{ range: "all" }} className="text-sm font-medium text-primary underline underline-offset-4">
+        <Link to="/admin/history/events" search={{ range: "all", scope: "liquor" }} className="text-sm font-medium text-primary underline underline-offset-4">
           Händelselogg
         </Link>
         {needsOpeningStock.length > 0 && !recordOpening && (

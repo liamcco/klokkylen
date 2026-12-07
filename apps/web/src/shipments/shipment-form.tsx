@@ -24,7 +24,6 @@ type LineDraft = {
   quantity: string;
   unitPrice: string;
   pantPerCan: string;
-  note: string;
 };
 
 function amountText(minor: number | null | undefined) {
@@ -42,7 +41,6 @@ function draftLine(original?: Shipment["lines"][number]): LineDraft {
     quantity: String(units),
     unitPrice: amountText(price),
     pantPerCan: amountText(pant === defaultCanPantMinor ? null : pant),
-    note: original?.note ?? "",
   };
 }
 
@@ -71,7 +69,7 @@ function receiptLine(draft: LineDraft, isCan: boolean) {
     netAmountMinor: samePrice && sameQuantity ? original.netAmountMinor : quantity * unitPrice,
     purchasePriceMinor: samePrice ? undefined : unitPrice,
     pantPerCanMinor: isCan ? minorAmount(draft.pantPerCan) : null,
-    note: draft.note,
+    note: sameProduct ? original.note : null,
   };
 }
 
@@ -188,22 +186,17 @@ export function ShipmentForm({ catalogue, original, onCancel, onSave }: {
                         </Label>
                       </div>
                       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                        <details className="min-w-36 flex-1 text-sm open:basis-full">
+                        {amounts.pantMinor !== null && <details className="min-w-36 flex-1 text-sm open:basis-full">
                           <summary className="w-fit cursor-pointer font-medium text-primary">
-                            {amounts.pantMinor === null ? "Radanteckning" : "Pant och radanteckning"}
-                            {line.note && <span className="sr-only">, anteckning finns</span>}
+                            Pant
                           </summary>
                           <div className="mt-2 grid gap-3 sm:grid-cols-2">
-                            {amounts.pantMinor !== null && <Label className="grid gap-2">Pant per burk (SEK)
+                            <Label className="grid gap-2">Pant per burk (SEK)
                               <Input inputMode="decimal" className="h-11" placeholder={(defaultCanPantMinor / 100).toFixed(2)}
                                 value={line.pantPerCan} onChange={(event) => updateLine(line.key, { pantPerCan: event.target.value })} />
-                            </Label>}
-                            <Label className="grid gap-2">Anteckning (valfri)
-                              <Input maxLength={1000} className="h-11" value={line.note}
-                                onChange={(event) => updateLine(line.key, { note: event.target.value })} />
                             </Label>
                           </div>
-                        </details>
+                        </details>}
                         <div className="flex flex-wrap gap-x-3 text-xs text-muted-foreground tabular-nums">
                           {Number.isFinite(net) && <span>{formatPrice(net)} exkl. pant</span>}
                           {amounts.pantMinor !== null && Number.isFinite(amounts.pantMinor) && <span>Pant {formatPrice(amounts.pantMinor)}</span>}

@@ -16,7 +16,7 @@ export type StockCountCorrection = {
   previousQuantity: number;
   previousOpeningUnitCostMinor: number | null;
   previousNote: string | null;
-  reason: string;
+  reason: string | null;
   correctedBy: string | null;
   correctedAt: string;
 };

@@ -14,12 +14,14 @@ export const container = klokkylen.enum("container", containers);
 export const products = klokkylen.table("products", {
   id: uuid().defaultRandom().primaryKey(),
   name: text().notNull(),
+  description: text(),
   kind: productKind().notNull(),
   shelf: shelf(),
   container: container(),
   volumeMl: integer("volume_ml"),
   alcoholByVolume: numeric("alcohol_by_volume", { precision: 5, scale: 2, mode: "number" }),
   imageUrl: text("image_url"),
+  productUrl: text("product_url"),
   purchasePriceMinor: integer("purchase_price_minor"),
   active: boolean().notNull().default(true),
 }, (table) => [
@@ -100,7 +102,7 @@ export const stockCountCorrections = klokkylen.table("stock_count_corrections", 
   previousQuantity: integer("previous_quantity").notNull(),
   previousOpeningUnitCostMinor: integer("previous_opening_unit_cost_minor"),
   previousNote: text("previous_note"),
-  reason: text().notNull(),
+  reason: text(),
   correctedBy: text("corrected_by"),
   correctedAt: timestamp("corrected_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [

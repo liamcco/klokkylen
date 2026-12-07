@@ -120,11 +120,14 @@ export function catalogueRoutes(db: PostgresJsDatabase | undefined) {
 
   routes.put("/:id", async (c) => {
     const id = recordId(c.req.param("id"));
-    const { barcodes, tagEntries, ...details } = readProduct(await readBody(c));
+    const body = await readBody(c);
     await db.transaction(async (tx) => {
       await lockInventory(tx);
-      const [product] = await tx.select({ kind: products.kind }).from(products).where(eq(products.id, id)).for("update");
+      const [product] = await tx.select({
+        kind: products.kind, alcoholByVolume: products.alcoholByVolume, imageUrl: products.imageUrl,
+      }).from(products).where(eq(products.id, id)).for("update");
       if (!product) throw new RequestError("Product not found.", 404);
+      const { barcodes, tagEntries, ...details } = readProduct(body, product);
       if (product.kind !== details.kind) {
         const [history] = await tx.execute<{ recorded: boolean }>(sql`
           select exists (select 1 from ${liquorOpeningStock} where ${liquorOpeningStock.productId} = ${id})

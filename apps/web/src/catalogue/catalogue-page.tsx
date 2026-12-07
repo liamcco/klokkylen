@@ -182,6 +182,7 @@ function ProductSummary({ product, onEdit, onSave }: {
   });
   return (
     <>
+      {product.description && <p className="mb-4 whitespace-pre-wrap wrap-anywhere text-sm">{product.description}</p>}
       <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
         <div>
           <dt className="text-muted-foreground">Typ</dt>
@@ -250,6 +251,11 @@ function ProductSummary({ product, onEdit, onSave }: {
           </dd>
         </div>
       </dl>
+      {product.productUrl && <p className="mt-4 text-sm">
+        <a href={product.productUrl} target="_blank" rel="noreferrer" className="text-primary underline underline-offset-4">
+          Visa produktsida
+        </a>
+      </p>}
       <div className="mt-4 flex flex-wrap gap-2">
         <Button size="sm" variant="outline" onClick={onEdit}>Redigera uppgifter</Button>
         <Button size="sm" variant="outline" onClick={() => status.mutate()} disabled={status.isPending}>

@@ -51,3 +51,36 @@ test.skipIf(!client)("paginates simultaneous events in both directions and match
   expect((await events({ range: "365", at: monthsAgo })).events[0]?.id).toBe(olderCount?.id);
   expect((await app.request("/api/history/events?older=invalid")).status).toBe(400);
 });
+
+test.skipIf(!client)("filters the liquor event log before pagination and keeps mixed purchases", async () => {
+  const at = new Date(Date.now() - 2 * 86_400_000).toISOString();
+  const openedAt = new Date(Date.now() - 2 * 86_400_000 + 1000).toISOString();
+  const emptiedAt = new Date(Date.now() - 2 * 86_400_000 + 2000).toISOString();
+  const [beer] = await client!`insert into klokkylen.products (name, kind, shelf, container)
+    values ('History beer', 'unit', 'beer', 'can') returning id`;
+  const [liquor] = await client!`insert into klokkylen.products (name, kind)
+    values ('History liquor', 'liquor') returning id`;
+  const [mixed, beerOnly] = await client!`insert into klokkylen.shipments (arrived_at, returned_pant_minor)
+    values (${at}, 0), (${at}, 0) returning id`;
+  const [line] = await client!`insert into klokkylen.shipment_lines
+    (shipment_id, position, product_id, quantity, net_amount_minor)
+    values (${mixed!.id}, 0, ${liquor!.id}, 1, 1000),
+      (${mixed!.id}, 1, ${beer!.id}, 1, 1000), (${beerOnly!.id}, 0, ${beer!.id}, 1, 1000) returning id`;
+  const [bottle] = await client!`insert into klokkylen.liquor_bottles
+    (product_id, shipment_id, shipment_line_id, arrived_at, opened_at, emptied_at)
+    values (${liquor!.id}, ${mixed!.id}, ${line!.id}, ${at}, ${openedAt}, ${emptiedAt}) returning id`;
+  await client!`insert into klokkylen.liquor_bottles (product_id, arrived_at) values (${liquor!.id}, ${at})`;
+  await client!`insert into klokkylen.stock_counts (counted_at)
+    select ${at}::timestamptz from generate_series(1, 26)`;
+
+  const exact = await app.request("/api/history/events?" + new URLSearchParams({ scope: "liquor", at }));
+  expect(exact.status).toBe(200);
+  expect((await exact.json() as HistoryEventPage).events).toMatchObject([{ kind: "shipment", id: mixed!.id }]);
+  const scoped = await app.request("/api/history/events?scope=liquor&range=7");
+  expect(scoped.status).toBe(200);
+  const page = await scoped.json() as HistoryEventPage;
+  expect(page.events.filter((event) => event.id === bottle!.id)).toMatchObject([
+    { kind: "bottle-empty" }, { kind: "bottle-open" },
+  ]);
+  expect(page.events.every(({ kind }) => ["shipment", "bottle-open", "bottle-empty"].includes(kind))).toBe(true);
+});

@@ -2,6 +2,8 @@ export const productKinds = ["unit", "liquor"] as const;
 export const shelves = ["beer", "cider-seltzer", "alcohol-free", "other"] as const;
 export const containers = ["can", "bottle"] as const;
 export const maxProductImageUrlLength = 4096;
+export const maxProductUrlLength = 4096;
+export const maxProductDescriptionLength = 500;
 export const maxProductTagLength = 80;
 export const maxProductTags = 100;
 
@@ -11,16 +13,22 @@ export function productTagKey(name: string) {
 
 export type ProductDetails = {
   name: string;
+  description: string | null;
   kind: (typeof productKinds)[number];
   shelf: (typeof shelves)[number] | null;
   container: (typeof containers)[number] | null;
   volumeMl: number | null;
   alcoholByVolume: number | null;
   imageUrl: string | null;
+  productUrl: string | null;
   purchasePriceMinor: number | null;
   barcodes: string[];
   tags: string[];
 };
+
+export function productImageSource(kind: ProductDetails["kind"], alcoholByVolume: number | null) {
+  return kind === "liquor" || (alcoholByVolume ?? 0) > 0 ? "Systembolaget" : "ICA";
+}
 
 export type Product = ProductDetails & {
   id: string;

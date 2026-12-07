@@ -1,4 +1,4 @@
-import { containers, maxProductImageUrlLength, maxProductTagLength, maxProductTags, productKinds, productTagKey, shelves } from "../../../../shared/catalogue";
+import { containers, maxProductDescriptionLength, maxProductImageUrlLength, maxProductTagLength, maxProductTags, maxProductUrlLength, productImageSource, productKinds, productTagKey, shelves } from "../../../../shared/catalogue";
 import { maxStockQuantity } from "../../../../shared/stock-counts";
 import type { Price, ProductDetails } from "../../../../shared/catalogue";
 
@@ -8,12 +8,33 @@ function isOneOf<T>(values: readonly T[], value: unknown): value is T {
   return values.some((option) => option === value);
 }
 
-function readImageUrl(value: unknown) {
+function isSystembolagetCdnImage(url: URL | null) {
+  return url?.origin === "https://product-cdn.systembolaget.se" && !url.username && !url.password &&
+    /^\/productimages\/(\d+)\/\1_\d+\.webp$/.test(url.pathname);
+}
+
+function readImageUrl(value: unknown, source: ReturnType<typeof productImageSource>) {
   if (value === undefined || value === null) return value;
   const text = readText(value, "Image URL", maxProductImageUrlLength);
   const url = URL.parse(text);
   if (!url || url.protocol !== "https:" || url.username || url.password) {
     throw new RequestError("Enter a direct HTTPS image URL.");
+  }
+  const valid = source === "ICA"
+    ? url.origin === "https://assets.icanet.se" && url.pathname.startsWith("/images/") && url.pathname.length > 8
+    : isSystembolagetCdnImage(url) || (
+      url.origin === "https://www.systembolaget.se" && /^\/_next\/image\/?$/.test(url.pathname) &&
+      isSystembolagetCdnImage(URL.parse(url.searchParams.get("url") ?? ""))
+    );
+  if (!valid) throw new RequestError(`Ange en direkt bildlänk från ${source}.`);
+  return url.href;
+}
+
+function readProductUrl(value: unknown) {
+  if (value === undefined || value === null) return value;
+  const url = URL.parse(readText(value, "Produktlänk", maxProductUrlLength));
+  if (!url || !["https:", "http:"].includes(url.protocol) || url.username || url.password) {
+    throw new RequestError("Ange en giltig produktlänk med HTTPS eller HTTP.");
   }
   return url.href;
 }
@@ -34,13 +55,18 @@ function readTags(value: unknown) {
   return [...names].sort(([left], [right]) => left < right ? -1 : 1).map(([key, name]) => ({ key, name }));
 }
 
-export function readProduct(input: Record<string, unknown>): Omit<ProductDetails, "imageUrl" | "purchasePriceMinor" | "tags"> & {
+export function readProduct(
+  input: Record<string, unknown>,
+  existing?: Pick<ProductDetails, "kind" | "alcoholByVolume" | "imageUrl">,
+): Omit<ProductDetails, "description" | "imageUrl" | "productUrl" | "purchasePriceMinor" | "tags"> & {
+  description?: string | null;
   imageUrl?: string | null;
+  productUrl?: string | null;
   purchasePriceMinor?: number | null;
   tagEntries: ReturnType<typeof readTags>;
 } {
   const name = readText(input.name, "Name", 160);
-  const { kind, container, shelf } = input;
+  const { kind, container, shelf, description } = input;
   if (!isOneOf(productKinds, kind)) throw new RequestError("Choose a product kind.");
   if (kind === "unit" && !isOneOf(containers, container)) throw new RequestError("Choose a container.");
   if (kind === "unit" && !isOneOf(shelves, shelf)) throw new RequestError("Choose a shelf.");
@@ -76,14 +102,20 @@ export function readProduct(input: Record<string, unknown>): Omit<ProductDetails
   if (new Set(barcodes).size !== barcodes.length) {
     throw new RequestError("Enter each barcode once.");
   }
+  const source = productImageSource(kind, alcoholByVolume);
+  const imageUrl = input.imageUrl === undefined ? existing?.imageUrl : input.imageUrl;
+  const unchangedImage = existing && imageUrl === existing.imageUrl &&
+    source === productImageSource(existing.kind, existing.alcoholByVolume);
   return {
     name,
+    description: description == null ? description : readText(description, "Beskrivning", maxProductDescriptionLength),
     kind,
     container: kind === "unit" && isOneOf(containers, container) ? container : null,
     shelf: isOneOf(shelves, shelf) ? shelf : null,
     volumeMl,
     alcoholByVolume,
-    imageUrl: readImageUrl(input.imageUrl),
+    imageUrl: unchangedImage ? undefined : readImageUrl(imageUrl, source),
+    productUrl: readProductUrl(input.productUrl),
     purchasePriceMinor,
     barcodes,
     tagEntries: readTags(input.tags),

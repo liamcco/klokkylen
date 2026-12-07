@@ -58,7 +58,7 @@ A product the admins don't expect to restock soon. It is hidden from members onc
 
 **Correction**
 
-A change to a saved record that keeps the prior values and the reason, and recalculates affected results.
+A change to a saved record that keeps the prior values and any recorded reason, and recalculates affected results.
 
 **Member**
 

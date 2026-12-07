@@ -1,12 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { historyRangeLabels, historyRanges, type HistoryRange, type InventoryHistory } from "../../../../shared/history";
+import { historyRangeLabels, historyRanges, type HistoryRange } from "../../../../shared/history";
 import type { InventoryView } from "../../../../shared/valuation";
-import { apiRequest } from "~/shared/api";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button, buttonVariants } from "~/shared/ui/button";
 import { formatPrice } from "../catalogue/format";
+import { inventoryHistoryQuery } from "./api";
 import { HistoryChart } from "./history-chart";
 
 const dateTime = new Intl.DateTimeFormat("sv-SE", {
@@ -15,17 +15,14 @@ const dateTime = new Intl.DateTimeFormat("sv-SE", {
 
 export function InventoryHistorySection({ range, view }: { range: HistoryRange; view: InventoryView }) {
   const [selectedAt, setSelectedAt] = useState<string | null>(null);
-  const history = useQuery({
-    queryKey: ["history", range],
-    queryFn: ({ signal }) => apiRequest<InventoryHistory>(`/history?range=${range}`, "Det gick inte att läsa in lagerhistoriken.", { signal }),
-  });
+  const history = useQuery(inventoryHistoryQuery(range));
   const selected = history.data?.points.find(({ at, hasEvent }) => at === selectedAt && hasEvent);
   const profit = history.data?.estimatedProfit[view];
   return <section aria-labelledby="inventory-history">
     <header className="mb-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 id="inventory-history" className="text-xl font-semibold">Historik</h2>
-        <Link to="/admin/history/events" search={{ range }} className={buttonVariants({ variant: "outline" })}>
+        <Link to="/admin/history/events" search={{ range }} preload="viewport" className={buttonVariants({ variant: "outline" })}>
           Öppna händelselogg
         </Link>
       </div>
@@ -49,10 +46,12 @@ export function InventoryHistorySection({ range, view }: { range: HistoryRange; 
         <p className="text-sm text-muted-foreground">
           {view === "cans"
             ? "Beräknas utifrån uppskattad försäljning, försäljningspriser och inköpskostnader vid varje inventering under den valda perioden."
-            : "Utgår från att varje flaska som tömts under perioden sålts som motsvarande snapsvolym."}
+            : "Utgår från 20 kr per motsvarande 4 cl-snaps för flaskor som tömts under perioden."}
         </p>
         {profit.unvalued > 0 && <p className="mt-2 text-sm text-muted-foreground">
-          {profit.unvalued.toLocaleString("sv-SE")} {view === "cans" ? "drycker" : "flaskor"} saknas eftersom uppgifter fattas.
+          {view === "cans"
+            ? `${profit.unvalued.toLocaleString("sv-SE")} drycker saknas eftersom uppgifter fattas.`
+            : `${profit.unvalued.toLocaleString("sv-SE")} flaskor saknar uppgift om inköpspris, volym eller alkoholhalt.`}
         </p>}
       </section>}
       <HistoryChart kind="value" view={view} history={history.data} selected={selected} onSelect={(point) => setSelectedAt(point.at)} />

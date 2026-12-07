@@ -2,18 +2,16 @@ import { Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { maxStockQuantity } from "../../../../shared/stock-counts";
-import { canPant, defaultCanPantMinor, recordedReceiptAmount, shipmentUnits, type Shipment } from "../../../../shared/shipments";
+import { canPant, defaultCanPantMinor, isShipmentProduct, recordedReceiptAmount, shipmentUnits, type Shipment } from "../../../../shared/shipments";
 import type { Product, ProductList } from "../../../../shared/catalogue";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
-import { AppDialog } from "~/shared/ui/dialog";
 import { Button } from "~/shared/ui/button";
+import { DateTimeField } from "~/shared/ui/date-picker";
 import { Input } from "~/shared/ui/input";
 import { Label } from "~/shared/ui/label";
 import { Textarea } from "~/shared/ui/textarea";
 import { localDateTime, readLocalDateTime } from "~/shared/date-time";
 import { jsonRequest } from "~/shared/api";
-import { productsQuery } from "../catalogue/api";
-import { ProductForm } from "../catalogue/product-form";
 import { formatPrice } from "../catalogue/format";
 import { refreshStock } from "../stock-counts/api";
 import { shipmentRequest } from "./api";
@@ -85,9 +83,7 @@ export function ShipmentForm({ catalogue, original, onCancel, onSave }: {
 }) {
   const queryClient = useQueryClient();
   const [initialArrival] = useState(() => original ? new Date(original.arrivedAt) : new Date());
-  const [arrival, setArrival] = useState(() => localDateTime(initialArrival));
   const [lines, setLines] = useState(() => original?.lines.map(draftLine) ?? [draftLine()]);
-  const [creatingFor, setCreatingFor] = useState<string | null>(null);
   const [receiptNote, setReceiptNote] = useState(original?.receiptNote ?? "");
   const [reason, setReason] = useState("");
 
@@ -96,6 +92,7 @@ export function ShipmentForm({ catalogue, original, onCancel, onSave }: {
   }
 
   const productsById = new Map(catalogue.products.map((product) => [product.id, product]));
+  const shipmentProducts = catalogue.products.filter(isShipmentProduct);
   const lineAmounts = lines.map((line) => receiptLine(line, productsById.get(line.productId)?.container === "can"));
   const previewLines = lineAmounts.map((line) => ({
     ...line,
@@ -115,7 +112,7 @@ export function ShipmentForm({ catalogue, original, onCancel, onSave }: {
   }
 
   const save = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (arrival: string) => {
       const date = readLocalDateTime(arrival, "ankomsttid", initialArrival);
       if (lineAmounts.some((line) => !Number.isFinite(line.netAmountMinor))) {
         throw new Error("Ange inköpspris med högst två decimaler på varje rad.");
@@ -147,121 +144,108 @@ export function ShipmentForm({ catalogue, original, onCancel, onSave }: {
   }
 
   return (
-    <>
-      <form onSubmit={(event) => {
-        event.preventDefault();
-        save.mutate();
-      }}>
-        <fieldset disabled={save.isPending} className="grid min-w-0 gap-5">
-          <Label className="grid max-w-xs gap-2">Ankom
-            <Input type="datetime-local" className="h-11" step={1} required
-              value={arrival} onChange={(event) => setArrival(event.target.value)} />
-          </Label>
-          <fieldset className="min-w-0">
-            <legend className="text-lg font-semibold tracking-tight">Kvittorader</legend>
-            <div className="mt-2 grid gap-3">
-              {lines.map((line, index) => {
-                const amounts = previewLines[index]!;
-                const net = amounts.netAmountMinor;
-                const container = productsById.get(line.productId)?.container;
-                const unit = container === "can" ? "burk" : line.productId ? "flaska" : "enhet";
-                return (
-                  <fieldset key={line.key} className="min-w-0">
-                    <legend className="sr-only">Kvittorad {index + 1}</legend>
-                    <div className="overflow-hidden rounded-xl border">
-                      <div className="flex min-h-11 items-center justify-between border-b bg-muted/55 px-3 sm:px-4">
-                        <span aria-hidden="true" className="text-sm font-semibold">Rad {index + 1}</span>
-                        {lines.length > 1 && <Button type="button" variant="ghost" size="icon" className="size-10"
-                          aria-label={`Ta bort kvittorad ${index + 1}`}
-                          onClick={() => setLines((current) => current.filter(({ key }) => key !== line.key))}>
-                          <Trash2 aria-hidden="true" />
-                        </Button>}
+    <form onSubmit={(event) => {
+      event.preventDefault();
+      save.mutate(String(new FormData(event.currentTarget).get("arrival")));
+    }}>
+      <fieldset disabled={save.isPending} className="grid min-w-0 gap-5">
+        <div className="max-w-xs">
+          <DateTimeField name="arrival" label="Ankom" defaultValue={localDateTime(initialArrival)} />
+        </div>
+        <fieldset className="min-w-0">
+          <legend className="text-lg font-semibold tracking-tight">Kvittorader</legend>
+          <div className="mt-2 grid gap-3">
+            {lines.map((line, index) => {
+              const amounts = previewLines[index]!;
+              const net = amounts.netAmountMinor;
+              const product = productsById.get(line.productId);
+              const unit = product?.container === "can" ? "burk" : product ? "flaska" : "enhet";
+              const options = product && product.id === line.original?.productId && !isShipmentProduct(product)
+                ? [...shipmentProducts, product] : shipmentProducts;
+              return (
+                <fieldset key={line.key} className="min-w-0">
+                  <legend className="sr-only">Kvittorad {index + 1}</legend>
+                  <div className="overflow-hidden rounded-xl border">
+                    <div className="flex min-h-11 items-center justify-between border-b bg-muted/55 px-3 sm:px-4">
+                      <span aria-hidden="true" className="text-sm font-semibold">Rad {index + 1}</span>
+                      {lines.length > 1 && <Button type="button" variant="ghost" size="icon" className="size-10"
+                        aria-label={`Ta bort kvittorad ${index + 1}`}
+                        onClick={() => setLines((current) => current.filter(({ key }) => key !== line.key))}>
+                        <Trash2 aria-hidden="true" />
+                      </Button>}
+                    </div>
+                    <div className="grid gap-3 p-3 sm:p-4">
+                      <ShipmentProductPicker id={`product-${line.key}`} products={options} productId={line.productId}
+                        disabled={save.isPending} onChange={(product) => chooseProduct(line.key, product ?? undefined)} />
+                      <div className="grid grid-cols-[minmax(5rem,1fr)_minmax(0,2fr)] items-end gap-3 sm:grid-cols-[8rem_minmax(0,1fr)]">
+                        <Label className="grid gap-2">Antal
+                          <Input type="number" className="h-11 tabular-nums" inputMode="numeric" required min={1} max={maxStockQuantity}
+                            value={line.quantity} onChange={(event) => updateLine(line.key, { quantity: event.target.value })} />
+                        </Label>
+                        <Label className="grid gap-2">Inköpspris per {unit} (SEK)
+                          <Input inputMode="decimal" className="h-11 tabular-nums" required value={line.unitPrice}
+                            onChange={(event) => updateLine(line.key, { unitPrice: event.target.value })} />
+                        </Label>
                       </div>
-                      <div className="grid gap-3 p-3 sm:p-4">
-                        <div className="grid items-end gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
-                          <ShipmentProductPicker id={`product-${line.key}`} products={catalogue.products} productId={line.productId}
-                            disabled={save.isPending} onChange={(product) => chooseProduct(line.key, product ?? undefined)} />
-                          <Button type="button" variant="outline" className="min-h-10 justify-self-start sm:h-11" aria-haspopup="dialog"
-                            onClick={() => setCreatingFor(line.key)}>Skapa produkt</Button>
-                        </div>
-                        <div className="grid grid-cols-[minmax(5rem,1fr)_minmax(0,2fr)] items-end gap-3 sm:grid-cols-[8rem_minmax(0,1fr)]">
-                          <Label className="grid gap-2">Antal
-                            <Input type="number" className="h-11 tabular-nums" inputMode="numeric" required min={1} max={maxStockQuantity}
-                              value={line.quantity} onChange={(event) => updateLine(line.key, { quantity: event.target.value })} />
-                          </Label>
-                          <Label className="grid gap-2">Inköpspris per {unit} (SEK)
-                            <Input inputMode="decimal" className="h-11 tabular-nums" required value={line.unitPrice}
-                              onChange={(event) => updateLine(line.key, { unitPrice: event.target.value })} />
-                          </Label>
-                        </div>
-                        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                          <details className="min-w-36 flex-1 text-sm open:basis-full">
-                            <summary className="w-fit cursor-pointer font-medium text-primary">
-                              {amounts.pantMinor === null ? "Radanteckning" : "Pant och radanteckning"}
-                              {line.note && <span className="sr-only">, anteckning finns</span>}
-                            </summary>
-                            <div className="mt-2 grid gap-3 sm:grid-cols-2">
-                              {amounts.pantMinor !== null && <Label className="grid gap-2">Pant per burk (SEK)
-                                <Input inputMode="decimal" className="h-11" placeholder={(defaultCanPantMinor / 100).toFixed(2)}
-                                  value={line.pantPerCan} onChange={(event) => updateLine(line.key, { pantPerCan: event.target.value })} />
-                              </Label>}
-                              <Label className="grid gap-2">Anteckning (valfri)
-                                <Input maxLength={1000} className="h-11" value={line.note}
-                                  onChange={(event) => updateLine(line.key, { note: event.target.value })} />
-                              </Label>
-                            </div>
-                          </details>
-                          <div className="flex flex-wrap gap-x-3 text-xs text-muted-foreground tabular-nums">
-                            {Number.isFinite(net) && <span>{formatPrice(net)} exkl. pant</span>}
-                            {amounts.pantMinor !== null && Number.isFinite(amounts.pantMinor) && <span>Pant {formatPrice(amounts.pantMinor)}</span>}
+                      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                        <details className="min-w-36 flex-1 text-sm open:basis-full">
+                          <summary className="w-fit cursor-pointer font-medium text-primary">
+                            {amounts.pantMinor === null ? "Radanteckning" : "Pant och radanteckning"}
+                            {line.note && <span className="sr-only">, anteckning finns</span>}
+                          </summary>
+                          <div className="mt-2 grid gap-3 sm:grid-cols-2">
+                            {amounts.pantMinor !== null && <Label className="grid gap-2">Pant per burk (SEK)
+                              <Input inputMode="decimal" className="h-11" placeholder={(defaultCanPantMinor / 100).toFixed(2)}
+                                value={line.pantPerCan} onChange={(event) => updateLine(line.key, { pantPerCan: event.target.value })} />
+                            </Label>}
+                            <Label className="grid gap-2">Anteckning (valfri)
+                              <Input maxLength={1000} className="h-11" value={line.note}
+                                onChange={(event) => updateLine(line.key, { note: event.target.value })} />
+                            </Label>
                           </div>
+                        </details>
+                        <div className="flex flex-wrap gap-x-3 text-xs text-muted-foreground tabular-nums">
+                          {Number.isFinite(net) && <span>{formatPrice(net)} exkl. pant</span>}
+                          {amounts.pantMinor !== null && Number.isFinite(amounts.pantMinor) && <span>Pant {formatPrice(amounts.pantMinor)}</span>}
                         </div>
                       </div>
                     </div>
-                  </fieldset>
-                );
-              })}
-            </div>
-            <Button type="button" variant="outline" className="mt-3 h-11 w-full sm:w-auto" disabled={lines.length >= 100} onClick={addLine}>
-              <Plus aria-hidden="true" /> Lägg till kvittorad
-            </Button>
-          </fieldset>
-          <fieldset className="grid min-w-0 gap-3">
-            <legend className="mb-2 text-lg font-semibold tracking-tight">Kvittosumma</legend>
-            <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 rounded-lg bg-muted/55 p-3 text-sm tabular-nums sm:max-w-md" aria-live="polite">
-              <dt>Inköp exkl. pant</dt><dd className="text-right">{Number.isFinite(recorded) ? formatPrice(recorded - totalPant) : "—"}</dd>
-              <dt>Pant</dt><dd className="text-right">{Number.isFinite(totalPant) ? formatPrice(totalPant) : "—"}</dd>
-              {originalTotal !== null && <>
-                <dt>Tidigare angiven kvittosumma</dt><dd className="text-right">{formatPrice(originalTotal)}</dd>
-                <dt>Skillnad mot kvittot</dt><dd className="text-right">{Number.isFinite(recorded) ? formatPrice(originalTotal - recorded) : "—"}</dd>
-              </>}
-            </dl>
-            <Label className="grid gap-2">Kvittoanteckning (valfri)
-              <Textarea maxLength={1000} value={receiptNote} onChange={(event) => setReceiptNote(event.target.value)} />
-            </Label>
-          </fieldset>
-          {original && <Label className="grid gap-2">Orsak till korrigering
-            <Textarea required maxLength={1000} value={reason} onChange={(event) => setReason(event.target.value)} />
-          </Label>}
-          <div className="dialog-actions">
-            {save.error && <Alert variant="destructive" className="w-full"><AlertTitle>{save.error.message}</AlertTitle></Alert>}
-            <div className="mr-auto text-sm leading-tight tabular-nums max-[479px]:w-full" role="status">
-              <span className="mr-2 text-muted-foreground sm:block">Beräknad kvittosumma</span>
-              <strong>{Number.isFinite(recorded) ? formatPrice(recorded) : "—"}</strong>
-            </div>
-            <Button type="button" variant="outline" className="h-11" onClick={onCancel}>Avbryt</Button>
-            <Button type="submit" className="h-11">{save.isPending ? "Sparar…" : original ? "Spara korrigering" : "Spara inköp"}</Button>
+                  </div>
+                </fieldset>
+              );
+            })}
           </div>
+          <Button type="button" variant="outline" className="mt-3 h-11 w-full sm:w-auto" disabled={lines.length >= 100} onClick={addLine}>
+            <Plus aria-hidden="true" /> Lägg till kvittorad
+          </Button>
         </fieldset>
-      </form>
-      <AppDialog open={creatingFor !== null} onClose={() => setCreatingFor(null)} title="Skapa produkt">
-        {creatingFor !== null && <ProductForm today={catalogue.today} refresh={() => refreshStock(queryClient)}
-          onCancel={() => setCreatingFor(null)} onSave={(id) => {
-            const product = queryClient.getQueryData<ProductList>(productsQuery.queryKey)?.products.find((item) => item.id === id);
-            if (product) chooseProduct(creatingFor, product);
-            setCreatingFor(null);
-          }} />}
-      </AppDialog>
-    </>
+        <fieldset className="grid min-w-0 gap-3">
+          <legend className="mb-2 text-lg font-semibold tracking-tight">Kvittosumma</legend>
+          <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 rounded-lg bg-muted/55 p-3 text-sm tabular-nums sm:max-w-md" aria-live="polite">
+            <dt>Inköp exkl. pant</dt><dd className="text-right">{Number.isFinite(recorded) ? formatPrice(recorded - totalPant) : "—"}</dd>
+            <dt>Pant</dt><dd className="text-right">{Number.isFinite(totalPant) ? formatPrice(totalPant) : "—"}</dd>
+            {originalTotal !== null && <>
+              <dt>Tidigare angiven kvittosumma</dt><dd className="text-right">{formatPrice(originalTotal)}</dd>
+              <dt>Skillnad mot kvittot</dt><dd className="text-right">{Number.isFinite(recorded) ? formatPrice(originalTotal - recorded) : "—"}</dd>
+            </>}
+          </dl>
+          <Label className="grid gap-2">Kvittoanteckning (valfri)
+            <Textarea maxLength={1000} value={receiptNote} onChange={(event) => setReceiptNote(event.target.value)} />
+          </Label>
+        </fieldset>
+        {original && <Label className="grid gap-2">Orsak till korrigering
+          <Textarea required maxLength={1000} value={reason} onChange={(event) => setReason(event.target.value)} />
+        </Label>}
+        <div className="dialog-actions">
+          {save.error && <Alert variant="destructive" className="w-full"><AlertTitle>{save.error.message}</AlertTitle></Alert>}
+          <div className="mr-auto text-sm leading-tight tabular-nums max-[479px]:w-full" role="status">
+            <span className="mr-2 text-muted-foreground sm:block">Beräknad kvittosumma</span>
+            <strong>{Number.isFinite(recorded) ? formatPrice(recorded) : "—"}</strong>
+          </div>
+          <Button type="button" variant="outline" className="h-11" onClick={onCancel}>Avbryt</Button>
+          <Button type="submit" className="h-11">{save.isPending ? "Sparar…" : original ? "Spara korrigering" : "Spara inköp"}</Button>
+        </div>
+      </fieldset>
+    </form>
   );
 }

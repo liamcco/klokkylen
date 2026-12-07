@@ -8,6 +8,7 @@ import { Input } from "~/shared/ui/input";
 import { Label } from "~/shared/ui/label";
 import { jsonRequest } from "~/shared/api";
 import { localDateTime, readLocalDateTime } from "~/shared/date-time";
+import { DateTimeField } from "~/shared/ui/date-picker";
 import { productsQuery } from "../catalogue/api";
 import { drinkMeasurements } from "../catalogue/format";
 import { refreshStock, stockCountRequest } from "./api";
@@ -63,9 +64,7 @@ export function CountForm({ onSave, onCancel }: {
     }}>
       <fieldset disabled={save.isPending} className="min-w-0">
         <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]">
-          <Label className="grid gap-2">Inventerad
-            <Input className="h-11" name="countedAt" type="datetime-local" defaultValue={localDateTime(openedAt)} step={1} required />
-          </Label>
+          <DateTimeField name="countedAt" label="Inventerad" defaultValue={localDateTime(openedAt)} />
           <Label className="grid gap-2">Hitta dryck
             <span className="relative">
               <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />

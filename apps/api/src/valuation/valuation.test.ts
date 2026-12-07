@@ -185,7 +185,6 @@ integrationTest("separates cans and liquor and estimates profit from events with
   const liquor = await post("/products", {
     name: "Shot valuation " + crypto.randomUUID(), kind: "liquor", barcodes: [], volumeMl: 500, alcoholByVolume: 32,
   });
-  await post(`/products/${liquor}/prices`, { effectiveDate: priceDate, amountMinor: 3000 });
   const firstCount = await post("/stock-counts", {
     countedAt: openedAt,
     items: [{ productId: can, quantity: 5 }, { productId: glassBottle, quantity: 5 }],
@@ -219,5 +218,11 @@ integrationTest("separates cans and liquor and estimates profit from events with
   const history = await recent();
   expect(history.points.at(-1)?.inventory).toEqual(after.inventory);
   expect(history.estimatedProfit.cans.amountMinor).toBe((baseline.estimatedProfit.cans.amountMinor ?? 0) + 600);
-  expect(history.estimatedProfit.liquor.amountMinor).toBe((baseline.estimatedProfit.liquor.amountMinor ?? 0) + 20000);
+  const expectedLiquorProfit = {
+    amountMinor: (baseline.estimatedProfit.liquor.amountMinor ?? 0) + 10000,
+    unvalued: baseline.estimatedProfit.liquor.unvalued,
+  };
+  expect(history.estimatedProfit.liquor).toEqual(expectedLiquorProfit);
+  await post(`/products/${liquor}/prices`, { effectiveDate: priceDate, amountMinor: 3000 });
+  expect((await recent()).estimatedProfit.liquor).toEqual(expectedLiquorProfit);
 });

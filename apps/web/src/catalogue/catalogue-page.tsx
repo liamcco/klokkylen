@@ -1,23 +1,27 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { getRouteApi, Link } from "@tanstack/react-router";
 import { ChevronRight, Plus, Search } from "lucide-react";
 import type { Product, ProductList } from "../../../../shared/catalogue";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Badge } from "~/shared/ui/badge";
 import { AppDialog } from "~/shared/ui/dialog";
 import { Input } from "~/shared/ui/input";
-import { Button } from "~/shared/ui/button";
+import { Button, buttonVariants } from "~/shared/ui/button";
 import { catalogueRequest, jsonRequest, productsQuery, productTagsQuery } from "./api";
 import { ProductArt } from "../fridge/drink-art";
 import { drinkMeasurements, formatPrice, shelfLabels } from "./format";
 import { PriceHistory } from "./price-history";
 import { ProductForm } from "./product-form";
 
+const route = getRouteApi("/admin/products");
+
 export function CataloguePage() {
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<Product | { id: string } | null>(null);
-  const [creating, setCreating] = useState(false);
+  const { create: creating } = route.useSearch();
+  const navigate = route.useNavigate();
   const [editing, setEditing] = useState(false);
   const catalogue = useQuery(productsQuery);
   const term = search.trim();
@@ -43,7 +47,7 @@ export function CataloguePage() {
   }
 
   function select(product: Product | { id: string } | null) {
-    setCreating(false);
+    if (creating) void navigate({ search: {}, replace: true });
     setEditing(false);
     setSelected(product);
   }
@@ -58,10 +62,10 @@ export function CataloguePage() {
       <header className="mb-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1>Produktkatalog</h1>
-          <Button type="button" disabled={!catalogue.data || creating} aria-haspopup="dialog" onClick={() => {
-            select(null);
-            setCreating(true);
-          }}><Plus data-icon="inline-start" />Ny produkt</Button>
+          <Link to="/admin/products" search={{ create: true }} aria-haspopup="dialog" disabled={!catalogue.data}
+            className={buttonVariants()} onClick={() => select(null)}>
+            <Plus data-icon="inline-start" />Ny produkt
+          </Link>
         </div>
       </header>
       {catalogue.data && (
@@ -70,7 +74,7 @@ export function CataloguePage() {
           {creating || editing ? (
             <ProductForm
               key={product?.id ?? "new"}
-              product={product}
+              product={creating ? undefined : product}
               today={catalogue.data.today}
               refresh={refresh}
               onSave={showSavedProduct}
@@ -89,7 +93,7 @@ export function CataloguePage() {
           )}
         </AppDialog>
       )}
-      <section className="mx-auto w-full max-w-3xl" aria-label="Produkter">
+      <section aria-label="Produkter">
         <div className="relative">
           <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input

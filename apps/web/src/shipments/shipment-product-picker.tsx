@@ -1,8 +1,15 @@
 import { Combobox } from "@base-ui/react/combobox";
+import { Link } from "@tanstack/react-router";
 import { Check, ChevronDown } from "lucide-react";
+import { useState } from "react";
 import type { Product } from "../../../../shared/catalogue";
 import { Input } from "~/shared/ui/input";
 import { Label } from "~/shared/ui/label";
+
+function matchesProduct(product: Product, query: string) {
+  const term = query.trim();
+  return product.name.toLocaleLowerCase("sv-SE").includes(term.toLocaleLowerCase("sv-SE")) || product.barcodes.includes(term);
+}
 
 export function ShipmentProductPicker({ id, products, productId, disabled, onChange }: {
   id: string;
@@ -11,12 +18,18 @@ export function ShipmentProductPicker({ id, products, productId, disabled, onCha
   disabled: boolean;
   onChange: (product: Product | null) => void;
 }) {
+  const [query, setQuery] = useState("");
+  const noMatches = !products.some((product) => matchesProduct(product, query));
+
   return (
     <Combobox.Root items={products} value={products.find((product) => product.id === productId) ?? null}
       itemToStringLabel={(product) => product.name} isItemEqualToValue={(a, b) => a.id === b.id}
-      filter={(product, query) => product.name.toLocaleLowerCase("sv-SE").includes(query.trim().toLocaleLowerCase("sv-SE"))
-        || product.barcodes.includes(query.trim())}
-      onValueChange={onChange} required disabled={disabled} autoHighlight>
+      filter={matchesProduct}
+      onInputValueChange={(value, { reason }) => { if (reason === "input-change") setQuery(value); }}
+      onValueChange={(product) => {
+        if (product) setQuery("");
+        onChange(product);
+      }} required disabled={disabled} autoHighlight>
       <div className="grid min-w-0 gap-2">
         <Label htmlFor={id}>Produkt</Label>
         <div className="relative">
@@ -26,11 +39,17 @@ export function ShipmentProductPicker({ id, products, productId, disabled, onCha
             <ChevronDown aria-hidden="true" className="size-4" />
           </Combobox.Trigger>
         </div>
+        {noMatches && !disabled && (
+          <Link to="/admin/products" search={{ create: true }} target="_blank" rel="noopener"
+            className="w-fit text-sm font-medium text-primary underline underline-offset-4">
+            + Registrera ny<span className="sr-only"> produkt (öppnas i ny flik)</span>
+          </Link>
+        )}
       </div>
       <Combobox.Portal>
         <Combobox.Positioner sideOffset={4} className="z-50 w-(--anchor-width) max-w-(--available-width)">
-          <Combobox.Popup className="overflow-hidden rounded-xl border bg-card shadow-lg">
-            <Combobox.Empty className="px-3 py-2 text-sm text-muted-foreground empty:hidden">Inga produkter matchar sökningen.</Combobox.Empty>
+          <Combobox.Popup className="overflow-hidden rounded-xl border bg-card shadow-lg data-empty:border-0 data-empty:shadow-none">
+            <Combobox.Empty className="sr-only">Inga produkter matchar sökningen.</Combobox.Empty>
             <Combobox.List className="max-h-[min(16rem,var(--available-height))] overflow-y-auto overscroll-contain p-1 empty:hidden">
               {(product: Product) => (
                 <Combobox.Item key={product.id} value={product}

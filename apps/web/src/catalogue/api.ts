@@ -1,5 +1,5 @@
 import { queryOptions } from "@tanstack/react-query";
-import type { PriceEntry, ProductList } from "../../../../shared/catalogue";
+import type { FridgeDrink, PriceEntry, ProductList } from "../../../../shared/catalogue";
 import { apiRequest } from "~/shared/api";
 
 export { jsonRequest } from "~/shared/api";
@@ -11,6 +11,12 @@ export function catalogueRequest<T>(path: string, init?: RequestInit) {
 export const productsQuery = queryOptions({
   queryKey: ["products"],
   queryFn: ({ signal }) => catalogueRequest<ProductList>("", { signal }),
+  refetchOnWindowFocus: "always",
+});
+
+export const fridgeQuery = queryOptions({
+  queryKey: ["fridge"],
+  queryFn: ({ signal }) => catalogueRequest<FridgeDrink[]>("/fridge", { signal }),
 });
 
 export const productTagsQuery = queryOptions({

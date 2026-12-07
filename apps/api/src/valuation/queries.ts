@@ -5,6 +5,7 @@ import { purchaseCostAt, sellingPriceAt, stockAt } from "../shipments/queries";
 
 // The ABV column stores percentage points. A 40 mL shot at 40% ABV has 1,600 mL × percentage points.
 export const liquorShots = sql`product.volume_ml::numeric * product.alcohol_by_volume / 1600`;
+export const equivalentShotPriceMinor = 2000;
 
 function inventoryFigures(totals: SQLWrapper) {
   return sql`jsonb_build_object(
@@ -51,7 +52,7 @@ export function stockAndValueAt(time: SQLWrapper) {
       select coalesce(sum(cost_minor), 0) as known_purchase,
         sum(cost_minor) filter (where shots > 0) / nullif(sum(shots) filter (where cost_minor is not null), 0) as average_purchase,
         count(*) filter (where cost_minor is null) as unknown_cost,
-        coalesce(sum(shots * 2000), 0) as selling,
+        coalesce(sum(shots * ${equivalentShotPriceMinor}), 0) as selling,
         0 as missing_price,
         coalesce(sum(shots), 0) as quantity,
         count(*) filter (where shots is null) as unknown_measurements,

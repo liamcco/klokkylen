@@ -1,0 +1,8 @@
+import { queryOptions } from "@tanstack/react-query";
+import type { InventoryValuation } from "../../../../shared/valuation";
+import { apiRequest } from "~/shared/api";
+
+export const valuationQuery = queryOptions({
+  queryKey: ["valuation"],
+  queryFn: ({ signal }) => apiRequest<InventoryValuation>("/valuation", "Det gick inte att läsa in lagervärdet.", { signal }),
+});

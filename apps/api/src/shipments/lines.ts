@@ -2,7 +2,7 @@ import { eq, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type { ProductDetails } from "../../../../shared/catalogue";
 import { maxLiquorBottlesPerEntry } from "../../../../shared/liquor";
-import { shipmentUnits } from "../../../../shared/shipments";
+import { isShipmentProduct, shipmentUnits } from "../../../../shared/shipments";
 import { shipmentLines, shipments } from "../db/schema";
 import { RequestError } from "../http-input";
 import { reconcileShipmentBottles } from "../liquor/shipment-bottles";
@@ -54,10 +54,10 @@ export async function saveLines(
   shipment: typeof shipments.$inferSelect,
   previous: SavedLine[],
   lines: IncomingLine[],
-  kinds: Map<string, ProductDetails["kind"]>,
+  products: Map<string, Pick<ProductDetails, "kind" | "container">>,
   reason: string,
 ) {
-  const isLiquor = (line: { productId: string }) => kinds.get(line.productId) === "liquor";
+  const isLiquor = (line: { productId: string }) => products.get(line.productId)?.kind === "liquor";
   const liquorUnits = lines.filter(isLiquor).reduce((count, line) => count + shipmentUnits(line), 0);
   const previousLiquorUnits = previous.filter(isLiquor).reduce((count, line) => count + shipmentUnits(line), 0);
   if (liquorUnits > Math.max(maxLiquorBottlesPerEntry, previousLiquorUnits)) {
@@ -65,6 +65,9 @@ export async function saveLines(
   }
 
   const matched = matchLines(previous, lines, new Set(lines.filter(isLiquor).map(({ productId }) => productId)));
+  if (lines.some((line, position) => !matched[position] && !isShipmentProduct(products.get(line.productId)!))) {
+    throw new RequestError("Välj en registrerad burk eller spritprodukt för varje ny kvittorad.");
+  }
   const retainedIds = new Set(matched.map((line) => line?.id));
   for (const line of previous) {
     if (retainedIds.has(line.id)) continue;

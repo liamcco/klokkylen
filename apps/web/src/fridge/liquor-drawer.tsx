@@ -6,6 +6,7 @@ import { Button } from "~/shared/ui/button";
 import { liquorProductsQuery } from "../liquor/api";
 import { formatBottleCount } from "../liquor/format";
 import { ProductArt } from "./drink-art";
+import { DrinkTags } from "./drink-tags";
 import { FridgeShelf } from "./fridge-shelf";
 
 export function LiquorDrawer({ view, perPage }: { view: "fridge" | "list"; perPage: number }) {
@@ -36,7 +37,10 @@ export function LiquorDrawer({ view, perPage }: { view: "fridge" | "list"; perPa
             {bottles.map((product) => (
               <li key={product.id} className="flex items-center gap-3 py-2 text-sm">
                 <ProductArt container="bottle" imageUrl={product.imageUrl} className="h-9 w-6 shrink-0 text-[#865432]" />
-                <div className="min-w-0"><BottleLabel product={product} /></div>
+                <div className="min-w-0">
+                  <BottleLabel product={product} />
+                  <DrinkTags tags={product.tags} />
+                </div>
               </li>
             ))}
           </ul>

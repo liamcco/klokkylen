@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { Hono } from "hono";
+import { catalogueTags } from "../catalogue/queries";
 import { maxLiquorBottlesPerEntry, type LiquorBottle } from "../../../../shared/liquor";
 import { maxStockQuantity } from "../../../../shared/stock-counts";
 import { liquorBottleHistory, liquorBottles, liquorOpeningStock, products } from "../db/schema";
@@ -51,6 +52,7 @@ export function liquorRoutes(db: PostgresJsDatabase | undefined) {
     id: products.id,
     name: products.name,
     imageUrl: products.imageUrl,
+    tags: catalogueTags,
     hasOpeningStock: sql<boolean>`${liquorOpeningStock.productId} is not null`,
     opened: sql<number>`count(${liquorBottles.openedAt})`.mapWith(Number),
     unopened: sql<number>`count(${liquorBottles.id}) - count(${liquorBottles.openedAt})`.mapWith(Number),

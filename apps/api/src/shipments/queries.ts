@@ -44,10 +44,10 @@ export function purchaseCostAt(productId: SQLWrapper, through: SQLWrapper) {
   ))`;
 }
 
-export function sellingPriceAt(productId: SQLWrapper, through: SQLWrapper, basis: "unit" | "liquor" = "unit") {
+export function sellingPriceAt(productId: SQLWrapper, through: SQLWrapper) {
   return sql`(
     select price.amount_minor from klokkylen.selling_prices price
-    where price.product_id = ${productId} and price.basis = ${basis}
+    where price.product_id = ${productId} and price.basis = 'unit'
       and price.effective_date <= (${through} at time zone 'Europe/Oslo')::date
     order by price.effective_date desc limit 1
   )`;

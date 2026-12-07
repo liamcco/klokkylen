@@ -57,7 +57,7 @@ export function stockAvailability(quantity: number) {
   return quantity > 0 ? "Low stock" : "Sold out";
 }
 
-export type FridgeDrink = Pick<Product, "id" | "name" | "currentPriceMinor" | "volumeMl" | "alcoholByVolume" | "imageUrl"> & {
+export type FridgeDrink = Pick<Product, "id" | "name" | "currentPriceMinor" | "volumeMl" | "alcoholByVolume" | "imageUrl" | "tags"> & {
   availability: ReturnType<typeof stockAvailability>;
   shelf: NonNullable<Product["shelf"]>;
   container: NonNullable<Product["container"]>;

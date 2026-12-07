@@ -1,0 +1,36 @@
+export const maxStockQuantity = 2147483647;
+
+export type StockCountSummary = {
+  id: string;
+  countedAt: string;
+  savedAt: string;
+};
+
+export type StockObservation = {
+  quantity: number;
+  note: string | null;
+};
+
+export type StockCountCorrection = {
+  revision: number;
+  previousQuantity: number;
+  previousNote: string | null;
+  reason: string;
+  correctedBy: string | null;
+  correctedAt: string;
+};
+
+export type StockCountItem = StockObservation & {
+  productId: string;
+  productName: string;
+  revision: number;
+  previousCountedAt: string | null;
+  expectedQuantity: number | null;
+  inferredSales: number;
+  stockAdjustment: number;
+  corrections: StockCountCorrection[];
+};
+
+export type StockCount = StockCountSummary & {
+  items: StockCountItem[];
+};

@@ -22,7 +22,9 @@ Update `apps/api/src/db/schema.ts` and run `bun run db:generate --name=<migratio
 
 Open **Product catalogue** from the home page or go to `/admin/products`. During development, catalogue access is open while CSK Hub sign-in and admin authorization are deferred. Price corrections record the prior amount and date, the reason, and the save time. The actor is recorded as unknown during open access.
 
-To run the catalogue integration tests, apply the migrations to a disposable PostgreSQL database with `DATABASE_URL` pointing at it, then run `CATALOGUE_TEST_DATABASE_URL=<test-database-url> bun test`. The tests write sample products.
+Open **Stock counts** from the home page or go to `/admin/stock-counts`. Enter quantities for the drinks you counted. Use **Count history** to see reconciliation and correct an earlier count.
+
+To run the catalogue and stock count integration tests, apply the migrations to a disposable PostgreSQL database with `DATABASE_URL` pointing at it, then run `CATALOGUE_TEST_DATABASE_URL=<test-database-url> bun test`. The tests write sample products and stock counts.
 
 ## Vercel deployments
 

@@ -1,0 +1,148 @@
+import { and, asc, desc, eq, getColumns, inArray, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
+import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
+import { Hono } from "hono";
+import { products, stockCountCorrections, stockCountItems, stockCounts } from "../db/schema";
+import { RequestError, readBody, readText, recordId } from "../http-input";
+import { readCountItems, readCountedAt, readObservation } from "./input";
+import { countChronology, latestCountFirst } from "./queries";
+
+export function stockCountRoutes(db: PostgresJsDatabase | undefined) {
+  const routes = new Hono();
+  if (!db) return routes.all("*", (c) => c.json({ error: "Stock database is unavailable." }, 503));
+
+  routes.use("*", async (c, next) => {
+    c.header("Cache-Control", "no-store");
+    await next();
+  });
+  routes.onError((error, c) => {
+    if (error instanceof RequestError) return c.json({ error: error.message }, error.status);
+    console.error("Stock count request failed", error);
+    return c.json({ error: "Could not complete the stock count request." }, 500);
+  });
+
+  routes.get("/", async (c) => c.json(await db.select().from(stockCounts).orderBy(...latestCountFirst)));
+
+  routes.post("/", async (c) => {
+    const body = await readBody(c);
+    const countedAt = readCountedAt(body.countedAt);
+    const items = readCountItems(body.items);
+    const count = await db.transaction(async (tx) => {
+      const availableProducts = await tx.select({ id: products.id }).from(products)
+        .where(and(eq(products.kind, "unit"), inArray(products.id, items.map(({ productId }) => productId))))
+        .orderBy(asc(products.id)).for("share");
+      if (availableProducts.length !== items.length) {
+        throw new RequestError("Stock counts only accept registered drinks sold by the can or bottle.");
+      }
+
+      const [count] = await tx.insert(stockCounts).values({ countedAt }).returning();
+      if (!count) throw new Error("Stock count insert returned no record.");
+      await tx.insert(stockCountItems).values(items.map((item) => ({ ...item, countId: count.id })));
+      return count;
+    });
+    return c.json(count, 201);
+  });
+
+  routes.get("/:id", async (c) => {
+    const id = recordId(c.req.param("id"));
+    const priorCount = alias(stockCounts, "prior_count");
+    const priorItem = alias(stockCountItems, "prior_item");
+    const earlier = countChronology(priorCount);
+    const closing = countChronology(stockCounts);
+    const previous = db.select({ countedAt: priorCount.countedAt, quantity: priorItem.quantity })
+      .from(priorItem)
+      .innerJoin(priorCount, eq(priorItem.countId, priorCount.id))
+      .where(and(eq(priorItem.productId, stockCountItems.productId), sql`
+        (${sql.join(earlier, sql`, `)}) < (${sql.join(closing, sql`, `)})
+      `))
+      .orderBy(...earlier.map(desc))
+      .limit(1)
+      .as("previous");
+
+    const rows = await db.select({
+      count: getColumns(stockCounts),
+      item: {
+        productId: stockCountItems.productId,
+        productName: products.name,
+        quantity: stockCountItems.quantity,
+        note: stockCountItems.note,
+        revision: stockCountItems.revision,
+      },
+      previous: { countedAt: previous.countedAt, quantity: previous.quantity },
+      correction: {
+        revision: stockCountCorrections.revision,
+        previousQuantity: stockCountCorrections.previousQuantity,
+        previousNote: stockCountCorrections.previousNote,
+        reason: stockCountCorrections.reason,
+        correctedBy: stockCountCorrections.correctedBy,
+        correctedAt: stockCountCorrections.correctedAt,
+      },
+    }).from(stockCounts)
+      .innerJoin(stockCountItems, eq(stockCountItems.countId, stockCounts.id))
+      .innerJoin(products, eq(products.id, stockCountItems.productId))
+      .leftJoinLateral(previous, sql`true`)
+      .leftJoin(stockCountCorrections, and(
+        eq(stockCountCorrections.countId, stockCountItems.countId),
+        eq(stockCountCorrections.productId, stockCountItems.productId),
+      ))
+      .where(eq(stockCounts.id, id))
+      .orderBy(asc(sql`lower(${products.name})`), asc(products.id), desc(stockCountCorrections.revision));
+
+    const first = rows[0];
+    if (!first) throw new RequestError("Stock count not found.", 404);
+
+    type Row = (typeof rows)[number];
+    const items = new Map<string, Row["item"] & {
+      previousCountedAt: Date | null;
+      expectedQuantity: number | null;
+      inferredSales: number;
+      stockAdjustment: number;
+      corrections: NonNullable<Row["correction"]>[];
+    }>();
+    for (const { item, previous, correction } of rows) {
+      const difference = previous ? item.quantity - previous.quantity : 0;
+      const detail = items.get(item.productId) ?? {
+        ...item,
+        previousCountedAt: previous?.countedAt ?? null,
+        expectedQuantity: previous?.quantity ?? null,
+        inferredSales: Math.max(0, -difference),
+        stockAdjustment: Math.max(0, difference),
+        corrections: [],
+      };
+      if (correction) detail.corrections.push(correction);
+      items.set(item.productId, detail);
+    }
+    return c.json({ ...first.count, items: [...items.values()] });
+  });
+
+  routes.post("/:id/items/:productId/corrections", async (c) => {
+    const countId = recordId(c.req.param("id"));
+    const productId = recordId(c.req.param("productId"));
+    const body = await readBody(c);
+    const observation = readObservation(body);
+    const reason = readText(body.reason, "Correction reason", 1000);
+    await db.transaction(async (tx) => {
+      const target = and(eq(stockCountItems.countId, countId), eq(stockCountItems.productId, productId));
+      const [previous] = await tx.select().from(stockCountItems).where(target).for("update");
+      if (!previous) throw new RequestError("Counted drink not found.", 404);
+      if (previous.revision !== body.revision) {
+        throw new RequestError("This count changed. Reload it and try again.", 409);
+      }
+      if (observation.quantity === previous.quantity && observation.note === previous.note) {
+        throw new RequestError("Change the quantity or note.");
+      }
+      await tx.insert(stockCountCorrections).values({
+        countId,
+        productId,
+        revision: previous.revision,
+        previousQuantity: previous.quantity,
+        previousNote: previous.note,
+        reason,
+      });
+      await tx.update(stockCountItems).set({ ...observation, revision: previous.revision + 1 }).where(target);
+    });
+    return c.json({ id: countId }, 201);
+  });
+
+  return routes;
+}

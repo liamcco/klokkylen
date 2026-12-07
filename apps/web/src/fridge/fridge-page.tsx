@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight, LayoutGrid, List } from "lucide-react";
 import { shelves, type FridgeDrink } from "../../../../shared/catalogue";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button, buttonVariants } from "~/shared/ui/button";
+import { cn } from "~/shared/utils";
 import { catalogueRequest } from "../catalogue/api";
 import { drinkMeasurements, formatPrice, shelfLabels } from "../catalogue/format";
 import { DrinkArt } from "./drink-art";
@@ -37,7 +38,10 @@ export function FridgePage() {
     <main className="page-shell max-w-[62rem]">
       <header className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <h1>Klokkylen</h1>
-        <Link to="/admin/products" className={buttonVariants({ variant: "outline" })}>Product catalogue</Link>
+        <nav aria-label="Administration" className="flex flex-wrap gap-2">
+          <Link to="/admin/products" className={buttonVariants({ variant: "outline" })}>Product catalogue</Link>
+          <Link to="/admin/stock-counts" className={buttonVariants({ variant: "outline" })}>Stock counts</Link>
+        </nav>
       </header>
       <div role="group" aria-label="Display" className="mb-3 flex w-fit gap-1 rounded-full bg-muted p-1">
         <Button size="sm" variant={view === "fridge" ? "default" : "ghost"} aria-pressed={view === "fridge"}
@@ -78,11 +82,12 @@ function FridgeShelf({ shelf, drinks, perPage }: {
   const track = useRef<HTMLDivElement>(null);
   const pageCount = Math.ceil(drinks.length / perPage);
   const name = shelfLabels[shelf];
+  const currentPage = Math.min(page, Math.max(0, pageCount - 1));
 
   function move(direction: number) {
     const element = track.current;
     if (!element) return;
-    element.scrollTo({ left: (page + direction) * element.clientWidth });
+    element.scrollTo({ left: (currentPage + direction) * element.clientWidth });
   }
 
   return (
@@ -91,10 +96,10 @@ function FridgeShelf({ shelf, drinks, perPage }: {
         <h2 id={shelf} className="text-sm font-semibold">{name}</h2>
         {pageCount > 1 && (
           <div className="flex items-center gap-1">
-            <Button variant="ghost" size="icon-sm" aria-label={`Previous drinks on ${name}`} disabled={page <= 0}
+            <Button variant="ghost" size="icon-sm" aria-label={`Previous drinks on ${name}`} disabled={currentPage <= 0}
               onClick={() => move(-1)}><ChevronLeft /></Button>
-            <span className="text-xs tabular-nums text-muted-foreground" aria-live="polite">{page + 1} / {pageCount}</span>
-            <Button variant="ghost" size="icon-sm" aria-label={`More drinks on ${name}`} disabled={page >= pageCount - 1}
+            <span className="text-xs tabular-nums text-muted-foreground" aria-live="polite">{currentPage + 1} / {pageCount}</span>
+            <Button variant="ghost" size="icon-sm" aria-label={`More drinks on ${name}`} disabled={currentPage >= pageCount - 1}
               onClick={() => move(1)}><ChevronRight /></Button>
           </div>
         )}
@@ -109,10 +114,15 @@ function FridgeShelf({ shelf, drinks, perPage }: {
             <ul className="fridge-page" key={index}>
               {drinks.slice(index * perPage, (index + 1) * perPage).map((drink) => (
                 <li key={drink.id} className="fridge-slot">
-                  <div className="fridge-art"><DrinkArt container={drink.container} className="h-full w-auto max-w-full" /></div>
-                  <div className="fridge-tag">
+                  <div className={cn("fridge-art", drink.availability === "Sold out" && "opacity-35 grayscale")}>
+                    <DrinkArt container={drink.container} className="h-full w-auto max-w-full" />
+                  </div>
+                  <div className={cn("fridge-tag", drink.availability === "Sold out" && "border-t-border text-muted-foreground")}>
                     <p className="break-words font-semibold">{drink.name}</p>
-                    <p className="font-medium tabular-nums text-primary">{priceLabel(drink)}</p>
+                    <p className={cn("font-medium tabular-nums", drink.availability !== "Sold out" && "text-primary")}>
+                      {priceLabel(drink)}
+                    </p>
+                    <p className="font-medium">{drink.availability}</p>
                     {drinkMeasurements(drink) && <p className="text-muted-foreground">{drinkMeasurements(drink)}</p>}
                   </div>
                 </li>
@@ -135,9 +145,13 @@ function DrinkList({ shelf, drinks }: { shelf: FridgeDrink["shelf"]; drinks: Fri
       <ul className="divide-y">
         {drinks.map((drink) => (
           <li key={drink.id} className="flex items-center gap-3 py-2 text-sm">
-            <DrinkArt container={drink.container} className="h-9 w-6 shrink-0 text-primary/75" />
+            <DrinkArt container={drink.container} className={cn(
+              "h-9 w-6 shrink-0 text-primary/75",
+              drink.availability === "Sold out" && "opacity-35 grayscale",
+            )} />
             <div className="min-w-0 flex-1">
-              <p className="break-words font-medium">{drink.name}</p>
+              <p className={cn("break-words font-medium", drink.availability === "Sold out" && "text-muted-foreground")}>{drink.name}</p>
+              <p className="text-xs font-medium">{drink.availability}</p>
               {drinkMeasurements(drink) && <p className="text-muted-foreground">{drinkMeasurements(drink)}</p>}
             </div>
             <span className="tabular-nums">{priceLabel(drink)}</span>

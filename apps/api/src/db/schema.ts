@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, date, index, integer, numeric, pgSchema, primaryKey, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, date, foreignKey, index, integer, numeric, pgSchema, primaryKey, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 import { containers, productKinds, shelves } from "../../../../shared/catalogue";
 
 export const klokkylen = pgSchema("klokkylen");
@@ -52,4 +52,39 @@ export const priceCorrections = klokkylen.table("price_corrections", {
   correctedAt: timestamp("corrected_at", { withTimezone: true, mode: "string" }).notNull().defaultNow(),
 }, (table) => [
   primaryKey({ columns: [table.priceId, table.revision] }),
+]);
+
+export const stockCounts = klokkylen.table("stock_counts", {
+  id: uuid().defaultRandom().primaryKey(),
+  countedAt: timestamp("counted_at", { withTimezone: true }).notNull().defaultNow(),
+  savedAt: timestamp("saved_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const stockCountItems = klokkylen.table("stock_count_items", {
+  countId: uuid("count_id").notNull().references(() => stockCounts.id),
+  productId: uuid("product_id").notNull().references(() => products.id),
+  quantity: integer().notNull(),
+  note: text(),
+  revision: integer().notNull().default(1),
+}, (table) => [
+  primaryKey({ columns: [table.countId, table.productId] }),
+  index("stock_count_items_product_idx").on(table.productId),
+  check("stock_count_items_nonnegative_quantity", sql`${table.quantity} >= 0`),
+]);
+
+export const stockCountCorrections = klokkylen.table("stock_count_corrections", {
+  countId: uuid("count_id").notNull(),
+  productId: uuid("product_id").notNull(),
+  revision: integer().notNull(),
+  previousQuantity: integer("previous_quantity").notNull(),
+  previousNote: text("previous_note"),
+  reason: text().notNull(),
+  correctedBy: text("corrected_by"),
+  correctedAt: timestamp("corrected_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  primaryKey({ columns: [table.countId, table.productId, table.revision] }),
+  foreignKey({
+    columns: [table.countId, table.productId],
+    foreignColumns: [stockCountItems.countId, stockCountItems.productId],
+  }),
 ]);

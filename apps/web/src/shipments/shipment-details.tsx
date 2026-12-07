@@ -84,10 +84,6 @@ export function ShipmentDetails({ id, catalogue, onSave }: {
 
   const shipment = detail.data;
   const locked = isOutsideCorrectionWindow(shipment.arrivedAt);
-  function nameFor(productId: string) {
-    return catalogue.products.find(({ id }) => id === productId)?.name ?? productId;
-  }
-
   return (
     <div className="grid gap-4 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -97,50 +93,6 @@ export function ShipmentDetails({ id, catalogue, onSave }: {
           : <Button variant="outline" size="sm" className="min-h-10" aria-haspopup="dialog" onClick={() => setOriginal(shipment)}>Korrigera inköp</Button>)}
       </div>
       <Receipt receipt={shipment} catalogue={catalogue} />
-      <details>
-        <summary className="w-fit cursor-pointer font-medium">Inköpshistorik</summary>
-        <ul className="mt-2 grid gap-3 border-l pl-3">
-          {shipment.audit.map((entry) => (
-            <li key={entry.revision} className="grid gap-2">
-              <p className="break-words"><strong>{entry.reason}</strong> · <ShipmentTime value={entry.recordedAt} />
-                {entry.recordedBy && ` av ${entry.recordedBy}`}
-              </p>
-              {entry.previousReceipt && <details>
-                <summary className="w-fit cursor-pointer">Föregående kvitto</summary>
-                <p className="my-2">Inköp registrerat <ShipmentTime value={entry.previousReceipt.arrivedAt} /></p>
-                <Receipt receipt={entry.previousReceipt} catalogue={catalogue} />
-              </details>}
-              {entry.previousInventory.counts.length > 0 && <details>
-                <summary className="w-fit cursor-pointer">Föregående inventeringsavstämning</summary>
-                <ul className="mt-2 divide-y">
-                  {entry.previousInventory.counts.map((count) => (
-                    <li key={count.countId + count.productId} className="py-2">
-                      <p>{nameFor(count.productId)} · <ShipmentTime value={count.countedAt} /></p>
-                      <p className="text-muted-foreground">
-                        {count.expectedQuantity === null ? "Ingångslager" : `Förväntat ${count.expectedQuantity} · Beräknad försäljning ${count.inferredSales} · Justering ${count.stockAdjustment}`}
-                      </p>
-                    </li>
-                  ))}
-                </ul>
-              </details>}
-              {entry.previousInventory.values.length > 0 && <details>
-                <summary className="w-fit cursor-pointer">Föregående lagervärden</summary>
-                <ul className="mt-2 divide-y">
-                  {entry.previousInventory.values.map((value) => (
-                    <li key={value.at + value.productId} className="py-2">
-                      <p>{nameFor(value.productId)} · <ShipmentTime value={value.at} /></p>
-                      <p className="text-muted-foreground">
-                        {value.quantity} enheter · Inköpsvärde {value.purchaseValueMinor === null ? "okänt" : formatPrice(value.purchaseValueMinor)}
-                        {" · "}Försäljningsvärde {value.sellingValueMinor === null ? "okänt" : formatPrice(value.sellingValueMinor)}
-                      </p>
-                    </li>
-                  ))}
-                </ul>
-              </details>}
-            </li>
-          ))}
-        </ul>
-      </details>
       <AppDialog open={original !== null} onClose={() => setOriginal(null)}
         title="Korrigera inköp" wide>
         {original && onSave && <ShipmentForm catalogue={catalogue} original={original}

@@ -25,6 +25,33 @@ export function PriceHistory({ id, today, kind, onSave }: {
   const path = "/" + id + "/prices";
   const history = useQuery(sellingPricesQuery(id));
   const [editing, setEditing] = useState<"new" | PriceEntry | null>(null);
+  const entries = history.data ?? [];
+  const current = entries.find((entry) => entry.effectiveDate <= today);
+  const upcoming = entries.filter((entry) => entry.effectiveDate > today);
+  const previous = entries.filter((entry) => entry.effectiveDate < (current?.effectiveDate ?? today));
+
+  function renderPrice(entry: PriceEntry) {
+    return (
+      <li key={entry.id} className="py-3">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <p className="font-semibold tabular-nums">{formatPrice(entry.amountMinor)}</p>
+            <p className="text-sm text-muted-foreground">Gäller från <time>{formatDate(entry.effectiveDate)}</time></p>
+          </div>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={Boolean(editing)}
+            onClick={() => setEditing(entry)}
+            aria-label={`Korrigera pris från ${formatDate(entry.effectiveDate)}`}
+          >
+            Korrigera
+          </Button>
+        </div>
+        {entry.corrections.length > 0 && <PriceEntryAudit entry={entry} />}
+      </li>
+    );
+  }
 
   return (
     <section className="mt-6 border-t border-border/60 pt-5" aria-label="Försäljningspriser">
@@ -54,28 +81,18 @@ export function PriceHistory({ id, today, kind, onSave }: {
           <Button variant="link" className="w-fit px-0" onClick={() => void history.refetch()}>Försök igen</Button>
         </Alert>
       )}
-      <ul className="mt-3 divide-y divide-border/50">
-        {history.data?.map((entry) => (
-          <li key={entry.id} className="py-3">
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <div>
-                <p className="font-semibold tabular-nums">{formatPrice(entry.amountMinor)}</p>
-                <p className="text-sm text-muted-foreground">Gäller från <time>{formatDate(entry.effectiveDate)}</time></p>
-              </div>
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={Boolean(editing)}
-                onClick={() => setEditing(entry)}
-                aria-label={`Korrigera pris från ${formatDate(entry.effectiveDate)}`}
-               >
-                Korrigera
-              </Button>
-            </div>
-            <PriceEntryAudit entry={entry} />
-          </li>
-        ))}
-      </ul>
+      {(current || upcoming.length > 0) && (
+        <ul className="mt-3 divide-y divide-border/50">
+          {current && renderPrice(current)}
+          {upcoming.map(renderPrice)}
+        </ul>
+      )}
+      {previous.length > 0 && (
+        <details className="mt-3">
+          <summary className="w-fit cursor-pointer text-sm font-medium">Tidigare priser</summary>
+          <ul className="mt-1 divide-y divide-border/50">{previous.map(renderPrice)}</ul>
+        </details>
+      )}
     </section>
   );
 }

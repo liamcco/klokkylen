@@ -11,6 +11,7 @@ import { cn } from "~/shared/utils";
 import { sessionQuery } from "../auth/api";
 import { fridgeQuery } from "../catalogue/api";
 import { drinkMeasurements, formatPrice, shelfLabels } from "../catalogue/format";
+import { WishDialog } from "../wishes/wish-dialog";
 import { ProductArt } from "./drink-art";
 import { DrinkHeart } from "./drink-heart";
 import { DrinkTags } from "./drink-tags";
@@ -71,8 +72,9 @@ export function FridgePage() {
 
   return (
     <>
-      <header className="mb-5">
+      <header className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <h1>Klokkylen</h1>
+        <WishDialog />
       </header>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <div role="group" aria-label="Visning" className="flex w-fit gap-1 rounded-full bg-muted p-1">

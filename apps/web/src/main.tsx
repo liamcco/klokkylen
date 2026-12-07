@@ -17,6 +17,7 @@ import type { InventoryView } from "../../../shared/valuation";
 import { onAccessLost } from "./shared/api";
 import { Alert, AlertTitle } from "./shared/ui/alert";
 import { Button } from "./shared/ui/button";
+import { wishesQuery } from "./wishes/api";
 import "./styles.css";
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 15_000 } } });
@@ -69,6 +70,12 @@ const reportsRoute = createRoute({
   path: "/reports",
   loader: () => { void queryClient.prefetchQuery(pendingReportsQuery); },
   component: lazyRouteComponent(() => import("./reports/reports-page"), "ReportsPage"),
+});
+const wishlistRoute = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "/wishlist",
+  loader: () => { void queryClient.prefetchQuery(wishesQuery); },
+  component: lazyRouteComponent(() => import("./wishes/wishlist-page"), "WishlistPage"),
 });
 const stockCountRoute = createRoute({
   getParentRoute: () => adminRoute,
@@ -132,7 +139,7 @@ const router = createRouter({
   defaultPreloadStaleTime: 0,
   routeTree: rootRoute.addChildren([
     homeRoute,
-    adminRoute.addChildren([catalogueRoute, stockRecordsRoute, reportsRoute, stockCountRoute, shipmentRoute, liquorRoute, inventoryRoute, valuationRoute, historyRoute, eventLogRoute]),
+    adminRoute.addChildren([catalogueRoute, stockRecordsRoute, reportsRoute, wishlistRoute, stockCountRoute, shipmentRoute, liquorRoute, inventoryRoute, valuationRoute, historyRoute, eventLogRoute]),
   ]),
 });
 
@@ -146,6 +153,7 @@ const adminNavLinks = [
   { to: "/admin/products", label: "Produktkatalog" },
   { to: "/admin/stock-records", label: "Lagerposter" },
   { to: "/admin/reports", label: "Rapporter" },
+  { to: "/admin/wishlist", label: "Önskelista" },
   { to: "/admin/liquor", label: "Sprit" },
 ] as const;
 const navActiveOptions = { exact: true, includeSearch: false };

@@ -245,3 +245,20 @@ export const sessions = klokkylen.table("sessions", {
   admin: boolean().notNull(),
   adminCheckedAt: timestamp("admin_checked_at", { withTimezone: true }).notNull(),
 }, (table) => [index("sessions_expires_idx").on(table.expiresAt)]);
+
+export const wishGroups = klokkylen.table("wish_groups", {
+  id: uuid().defaultRandom().primaryKey(),
+  productNumber: text("product_number").notNull(),
+  productUrl: text("product_url").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  archivedAt: timestamp("archived_at", { withTimezone: true }),
+  archivedBy: uuid("archived_by").references(() => accounts.id),
+}, (table) => [
+  uniqueIndex("wish_groups_active_product_idx").on(table.productNumber).where(sql`${table.archivedAt} is null`),
+  check("wish_groups_archive", sql`(${table.archivedAt} is null) = (${table.archivedBy} is null)`),
+]);
+
+export const drinkWishes = klokkylen.table("drink_wishes", {
+  groupId: uuid("group_id").notNull().references(() => wishGroups.id),
+  accountId: uuid("account_id").notNull().references(() => accounts.id),
+}, (table) => [primaryKey({ columns: [table.groupId, table.accountId] })]);

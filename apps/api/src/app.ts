@@ -10,6 +10,7 @@ import { reportRoutes } from "./reports/routes";
 import { shipmentRoutes } from "./shipments/routes";
 import { stockCountRoutes } from "./stock-counts/routes";
 import { valuationRoutes } from "./valuation/routes";
+import { wishRoutes } from "./wishes/routes";
 import { createAccess } from "./auth";
 import { requireAccess, type ResolveViewer, type ViewerEnv } from "./auth/viewer";
 
@@ -24,15 +25,16 @@ export function createApp(client: ReturnType<typeof postgres> | undefined, { res
   const app = new Hono<ViewerEnv>().basePath("/api");
   if (authRoutes) app.route("/auth", authRoutes);
 
-  // Every member may see drink availability; everything else in the inventory is admin work.
+  // Fridge interactions and wish submissions are available to members. Inventory management requires admin access.
   app.use("*", requireAccess(resolveViewer, {
     publicPaths: ["/api/auth/*", "/api/health"],
-    memberPaths: ["/api/products/fridge", "/api/products/fridge/*"],
+    memberPaths: ["/api/products/fridge", "/api/products/fridge/*", "/api/wishes/submit"],
   }));
 
   app.route("/products", catalogueRoutes(db));
   app.route("/stock-counts", stockCountRoutes(db));
   app.route("/reports", reportRoutes(db));
+  app.route("/wishes", wishRoutes(db));
   app.route("/shipments", shipmentRoutes(db));
   app.route("/liquor", liquorRoutes(db));
   app.route("/valuation", valuationRoutes(db));

@@ -79,3 +79,7 @@ A member whose CSK Hub `klokkylen-roles` claim contains `klokkyl_admin`: an acti
 **Hub renewal**
 
 Signing in to CSK Hub again after the Hub token behind a session expires. Admin work waits for it; availability doesn't.
+
+**Wish**
+
+A member’s suggestion to buy a drink, submitted as a Systembolaget product link. Admins see wishes for the same product grouped by the number of distinct members.

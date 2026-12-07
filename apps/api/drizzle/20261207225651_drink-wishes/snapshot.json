@@ -1,0 +1,406 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "a3baacab-2967-4772-ac01-1909abff8bc5",
+  "prevIds": [
+    "776ff100-0e08-4a24-9019-ab1877995996"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "drink_wishes"
+      ],
+      "writes": [
+        "s|tbl|klokkylen.drink_wishes",
+        "n|tbl|klokkylen.drink_wishes",
+        "e|tbl|klokkylen.drink_wishes",
+        "n|rel|klokkylen.drink_wishes",
+        "n|type|klokkylen.drink_wishes",
+        "n|rel|klokkylen.drink_wishes_pkey"
+      ],
+      "reads": [
+        "n|sch|klokkylen"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "wish_groups"
+      ],
+      "writes": [
+        "s|tbl|klokkylen.wish_groups",
+        "n|tbl|klokkylen.wish_groups",
+        "e|tbl|klokkylen.wish_groups",
+        "n|rel|klokkylen.wish_groups",
+        "n|type|klokkylen.wish_groups",
+        "n|rel|klokkylen.wish_groups_pkey"
+      ],
+      "reads": [
+        "n|sch|klokkylen"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "klokkylen",
+        "wish_groups",
+        "wish_groups_active_product_idx"
+      ],
+      "writes": [
+        "s|idx|klokkylen.wish_groups_active_product_idx",
+        "n|idx|klokkylen.wish_groups_active_product_idx",
+        "e|idx|klokkylen.wish_groups_active_product_idx",
+        "n|rel|klokkylen.wish_groups_active_product_idx"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.wish_groups",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.wish_groups.product_number"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "drink_wishes"
+      ],
+      "writes": [
+        "s|fk|klokkylen.drink_wishes.drink_wishes_group_id_wish_groups_id_fkey",
+        "n|fk|klokkylen.drink_wishes.drink_wishes_group_id_wish_groups_id_fkey",
+        "e|fk|klokkylen.drink_wishes.drink_wishes_group_id_wish_groups_id_fkey",
+        "n|con|klokkylen.drink_wishes.drink_wishes_group_id_wish_groups_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.drink_wishes",
+        "n|sch|klokkylen",
+        "n|tbl|klokkylen.wish_groups",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.drink_wishes.group_id",
+        "n|col|klokkylen.wish_groups.id",
+        "e|uniqueness|klokkylen.wish_groups.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "drink_wishes"
+      ],
+      "writes": [
+        "s|fk|klokkylen.drink_wishes.drink_wishes_account_id_accounts_id_fkey",
+        "n|fk|klokkylen.drink_wishes.drink_wishes_account_id_accounts_id_fkey",
+        "e|fk|klokkylen.drink_wishes.drink_wishes_account_id_accounts_id_fkey",
+        "n|con|klokkylen.drink_wishes.drink_wishes_account_id_accounts_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.drink_wishes",
+        "n|sch|klokkylen",
+        "n|tbl|klokkylen.accounts",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.drink_wishes.account_id",
+        "n|col|klokkylen.accounts.id",
+        "e|uniqueness|klokkylen.accounts.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "wish_groups"
+      ],
+      "writes": [
+        "s|fk|klokkylen.wish_groups.wish_groups_archived_by_accounts_id_fkey",
+        "n|fk|klokkylen.wish_groups.wish_groups_archived_by_accounts_id_fkey",
+        "e|fk|klokkylen.wish_groups.wish_groups_archived_by_accounts_id_fkey",
+        "n|con|klokkylen.wish_groups.wish_groups_archived_by_accounts_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.wish_groups",
+        "n|sch|klokkylen",
+        "n|tbl|klokkylen.accounts",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.wish_groups.archived_by",
+        "n|col|klokkylen.accounts.id",
+        "e|uniqueness|klokkylen.accounts.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "name": "drink_wishes",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "name": "wish_groups",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "drink_wishes",
+        "name": "group_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "drink_wishes",
+        "name": "account_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "wish_groups",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "gen_random_uuid()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "wish_groups",
+        "name": "product_number",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "wish_groups",
+        "name": "product_url",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "wish_groups",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "wish_groups",
+        "name": "archived_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "wish_groups",
+        "name": "archived_by",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "wish_groups",
+        "name": "wish_groups_active_product_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "product_number",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "\"archived_at\" is null",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "drink_wishes",
+        "name": "drink_wishes_group_id_wish_groups_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "group_id"
+        ],
+        "schemaTo": "klokkylen",
+        "tableTo": "wish_groups",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "drink_wishes",
+        "name": "drink_wishes_account_id_accounts_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "account_id"
+        ],
+        "schemaTo": "klokkylen",
+        "tableTo": "accounts",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "wish_groups",
+        "name": "wish_groups_archived_by_accounts_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "archived_by"
+        ],
+        "schemaTo": "klokkylen",
+        "tableTo": "accounts",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "drink_wishes",
+        "name": "drink_wishes_pkey",
+        "columns": [
+          "group_id",
+          "account_id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "wish_groups",
+        "name": "wish_groups_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "wish_groups",
+        "name": "wish_groups_archive",
+        "value": "(\"archived_at\" is null) = (\"archived_by\" is null)",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

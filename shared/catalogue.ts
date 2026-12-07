@@ -51,10 +51,18 @@ export type PriceCorrection = {
   correctedAt: string;
 };
 
+export type CatalogueChange = {
+  id: string;
+  action: "register" | "edit" | "activate" | "deactivate" | "purchase-price";
+  recordedAt: string;
+  recordedBy: string | null;
+};
+
 export type PriceEntry = Price & {
   id: string;
   revision: number;
   createdAt: string;
+  createdBy: string | null;
   corrections: PriceCorrection[];
 };
 

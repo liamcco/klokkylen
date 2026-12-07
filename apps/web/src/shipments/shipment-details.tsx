@@ -87,12 +87,21 @@ export function ShipmentDetails({ id, catalogue, onSave }: {
   return (
     <div className="grid gap-4 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-muted-foreground">Sparad <ShipmentTime value={shipment.savedAt} /></p>
+        <p className="text-muted-foreground">Sparad <ShipmentTime value={shipment.savedAt} />{shipment.savedBy && ` av ${shipment.savedBy}`}</p>
         {onSave && (locked
           ? <p className="text-muted-foreground">Inköp som är äldre än 30 dagar kan bara visas.</p>
           : <Button variant="outline" size="sm" className="min-h-10" aria-haspopup="dialog" onClick={() => setOriginal(shipment)}>Korrigera inköp</Button>)}
       </div>
       <Receipt receipt={shipment} catalogue={catalogue} />
+      {shipment.audit.some(({ revision }) => revision > 1) && <details>
+        <summary className="cursor-pointer font-medium">Korrigeringar</summary>
+        <ul className="mt-2 grid gap-2 border-l pl-3">
+          {shipment.audit.filter(({ revision }) => revision > 1).map(({ revision, recordedAt, recordedBy, reason }) => <li key={revision}>
+            <p>{reason}</p>
+            <p className="text-muted-foreground"><ShipmentTime value={recordedAt} />{recordedBy && ` av ${recordedBy}`}</p>
+          </li>)}
+        </ul>
+      </details>}
       <AppDialog open={original !== null} onClose={() => setOriginal(null)}
         title="Korrigera inköp" wide>
         {original && onSave && <ShipmentForm catalogue={catalogue} original={original}

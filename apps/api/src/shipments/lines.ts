@@ -56,6 +56,7 @@ export async function saveLines(
   lines: IncomingLine[],
   products: Map<string, Pick<ProductDetails, "kind" | "container">>,
   reason: string,
+  accountId: string | null,
 ) {
   const isLiquor = (line: { productId: string }) => products.get(line.productId)?.kind === "liquor";
   const liquorUnits = lines.filter(isLiquor).reduce((count, line) => count + shipmentUnits(line), 0);
@@ -71,7 +72,7 @@ export async function saveLines(
   const retainedIds = new Set(matched.map((line) => line?.id));
   for (const line of previous) {
     if (retainedIds.has(line.id)) continue;
-    if (isLiquor(line)) await reconcileShipmentBottles(db, line, shipment.arrivedAt, reason, 0);
+    if (isLiquor(line)) await reconcileShipmentBottles(db, line, shipment.arrivedAt, reason, accountId, 0);
     await db.delete(shipmentLines).where(eq(shipmentLines.id, line.id));
   }
   // Move retained lines out of the submitted positions while applying reorders.
@@ -88,6 +89,6 @@ export async function saveLines(
       ? await db.update(shipmentLines).set(values).where(eq(shipmentLines.id, existing.id)).returning()
       : await db.insert(shipmentLines).values(values).returning();
     if (!saved) throw new Error("Receipt line save returned no record.");
-    if (isLiquor(saved)) await reconcileShipmentBottles(db, saved, shipment.arrivedAt, reason);
+    if (isLiquor(saved)) await reconcileShipmentBottles(db, saved, shipment.arrivedAt, reason, accountId);
   }
 }

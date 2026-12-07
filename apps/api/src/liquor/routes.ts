@@ -1,6 +1,8 @@
-import { and, asc, desc, eq, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
+import { getColumns, and, asc, desc, eq, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { Hono } from "hono";
+import { accountName } from "../auth/account-name";
+import type { ViewerEnv } from "../auth/viewer";
 import { catalogueTags } from "../catalogue/queries";
 import { maxLiquorBottlesPerEntry, type LiquorBottle } from "../../../../shared/liquor";
 import { maxStockQuantity } from "../../../../shared/stock-counts";
@@ -34,7 +36,7 @@ function emptyingTime(bottle: Bottle, time: Date, now: Date) {
 }
 
 export function liquorRoutes(db: PostgresJsDatabase | undefined) {
-  const routes = new Hono();
+  const routes = new Hono<ViewerEnv>();
   if (!db) return routes.all("*", (c) => c.json({ error: "Liquor database is unavailable." }, 503));
 
   routes.use("*", async (c, next) => {
@@ -65,11 +67,11 @@ export function liquorRoutes(db: PostgresJsDatabase | undefined) {
 
   routes.get("/:productId", async (c) => {
     const productId = recordId(c.req.param("productId"));
-    const bottles = await db.transaction(async (tx) => {
+    const detail = await db.transaction(async (tx) => {
       await requireLiquor(tx, productId);
-      const rows = await tx.select().from(liquorBottles).where(eq(liquorBottles.productId, productId))
+      const rows = await tx.select({ ...getColumns(liquorBottles), recordedBy: accountName(liquorBottles.accountId) }).from(liquorBottles).where(eq(liquorBottles.productId, productId))
         .orderBy(asc(liquorBottles.arrivedAt), asc(liquorBottles.id));
-      const history = await tx.select({ entry: liquorBottleHistory }).from(liquorBottleHistory)
+      const history = await tx.select({ entry: { ...getColumns(liquorBottleHistory), recordedBy: accountName(liquorBottleHistory.accountId, liquorBottleHistory.recordedBy) } }).from(liquorBottleHistory)
         .innerJoin(liquorBottles, eq(liquorBottles.id, liquorBottleHistory.bottleId))
         .where(eq(liquorBottles.productId, productId)).orderBy(desc(liquorBottleHistory.revision));
       const byBottle = new Map<string, LiquorBottle["history"]>();
@@ -78,9 +80,14 @@ export function liquorRoutes(db: PostgresJsDatabase | undefined) {
         entries.push({ ...entry, recordedAt: entry.recordedAt.toISOString() });
         byBottle.set(bottleId, entries);
       }
-      return rows.map(({ productId: _productId, ...bottle }) => ({ ...bottle, history: byBottle.get(bottle.id) ?? [] }));
+      const [opening] = await tx.select({ recordedAt: liquorOpeningStock.recordedAt, recordedBy: accountName(liquorOpeningStock.accountId) })
+        .from(liquorOpeningStock).where(eq(liquorOpeningStock.productId, productId));
+      return {
+        opening: opening ?? null,
+        bottles: rows.map(({ productId: _productId, ...bottle }) => ({ ...bottle, history: byBottle.get(bottle.id) ?? [] })),
+      };
     }, { isolationLevel: "repeatable read", accessMode: "read only" });
-    return c.json({ bottles });
+    return c.json(detail);
   });
 
   routes.post("/:productId/opening-stock", async (c) => {
@@ -100,15 +107,16 @@ export function liquorRoutes(db: PostgresJsDatabase | undefined) {
     }
     const costs = Array.isArray(costsMinor) ? costsMinor.map(readCost) : Array<number | null>(quantity).fill(defaultCost);
 
+    const accountId = c.get("viewer").accountId;
     await db.transaction(async (tx) => {
       await lockInventory(tx);
       await requireLiquor(tx, productId);
-      const [entry] = await tx.insert(liquorOpeningStock).values({ productId, recordedAt: new Date() })
+      const [entry] = await tx.insert(liquorOpeningStock).values({ productId, accountId, recordedAt: new Date() })
         .onConflictDoNothing().returning();
       if (!entry) throw new RequestError("Opening stock has already been recorded for this liquor.", 409);
       if (costs.length) {
         await tx.insert(liquorBottles).values(costs.map((costMinor, index) => ({
-          productId, arrivedAt: entry.recordedAt, openedAt: index < opened ? entry.recordedAt : null, costMinor,
+          productId, accountId, arrivedAt: entry.recordedAt, openedAt: index < opened ? entry.recordedAt : null, costMinor,
         })));
       }
     });
@@ -131,7 +139,7 @@ export function liquorRoutes(db: PostgresJsDatabase | undefined) {
       )).orderBy(desc(isNotNull(liquorBottles.openedAt)), asc(liquorBottles.arrivedAt), asc(liquorBottles.id)).limit(1);
       if (!bottle) throw new RequestError(action === "open" ? "No unopened bottles are available." : "No bottles are available at that time.", 409);
       const changes = action === "open" ? { openedAt: now } : { emptiedAt: at };
-      await updateBottle(tx, bottle, changes, action);
+      await updateBottle(tx, bottle, changes, action, c.get("viewer").accountId);
       return bottle.id;
     });
     return c.json({ id }, 201);
@@ -149,25 +157,25 @@ export function liquorRoutes(db: PostgresJsDatabase | undefined) {
       switch (body.action) {
         case "reverse-opening":
           if (!bottle.openedAt) throw new RequestError("Choose a bottle with an opening to reverse.", 409);
-          await updateBottle(tx, bottle, { openedAt: null }, body.action, reason);
+          await updateBottle(tx, bottle, { openedAt: null }, body.action, c.get("viewer").accountId, reason);
           break;
         case "correct-emptying": {
           if (!bottle.emptiedAt) throw new RequestError("Choose an emptied bottle.", 409);
           const emptiedAt = emptyingTime(bottle, readEventTime(body.emptiedAt, "emptying time"), new Date());
           if (emptiedAt.valueOf() === bottle.emptiedAt.valueOf()) throw new RequestError("Change the emptying time.");
-          await updateBottle(tx, bottle, { emptiedAt }, body.action, reason);
+          await updateBottle(tx, bottle, { emptiedAt }, body.action, c.get("viewer").accountId, reason);
           break;
         }
         case "restore":
           if (!bottle.emptiedAt) throw new RequestError("Choose an emptied bottle.", 409);
-          await updateBottle(tx, bottle, { emptiedAt: null }, body.action, reason);
+          await updateBottle(tx, bottle, { emptiedAt: null }, body.action, c.get("viewer").accountId, reason);
           break;
         case "set-cost": {
           if (bottle.shipmentId) throw new RequestError("Correct a shipment bottle's cost on its shipment.");
           if (body.costMinor === undefined) throw new RequestError("Enter a purchase cost or mark it unknown.");
           const costMinor = readCost(body.costMinor);
           if (costMinor === bottle.costMinor) throw new RequestError("Change the purchase cost.");
-          await updateBottle(tx, bottle, { costMinor }, body.action, reason);
+          await updateBottle(tx, bottle, { costMinor }, body.action, c.get("viewer").accountId, reason);
           break;
         }
         default:

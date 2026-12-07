@@ -10,6 +10,7 @@ export async function reconcileShipmentBottles(
   line: typeof shipmentLines.$inferSelect,
   arrivedAt: Date,
   reason: string,
+  accountId: string | null,
   quantity = shipmentUnits(line),
 ) {
   const current = await db.select().from(liquorBottles)
@@ -30,7 +31,7 @@ export async function reconcileShipmentBottles(
   const untouched = removed.filter(({ revision }) => revision === 0).map(({ id }) => id);
   if (untouched.length) await db.delete(liquorBottles).where(inArray(liquorBottles.id, untouched));
   for (const bottle of removed) {
-    if (bottle.revision > 0) await updateBottle(db, bottle, { removedAt: new Date() }, "remove", reason);
+    if (bottle.revision > 0) await updateBottle(db, bottle, { removedAt: new Date() }, "remove", accountId, reason);
   }
   if (!quantity) return;
 
@@ -41,8 +42,8 @@ export async function reconcileShipmentBottles(
   const added = quantity - kept.length;
   if (added > 0) {
     await db.execute(sql`
-      insert into ${liquorBottles} (product_id, shipment_id, shipment_line_id, arrived_at, cost_minor)
-      select ${line.productId}, ${line.shipmentId}, ${line.id}, ${arrivedAt.toISOString()}, ${unitCost}
+      insert into ${liquorBottles} (product_id, shipment_id, shipment_line_id, arrived_at, cost_minor, account_id)
+      select ${line.productId}, ${line.shipmentId}, ${line.id}, ${arrivedAt.toISOString()}, ${unitCost}, ${accountId}::uuid
       from generate_series(1, ${added}::integer)
     `);
   }

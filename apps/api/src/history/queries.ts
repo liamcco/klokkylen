@@ -97,7 +97,7 @@ export async function historyEvents(db: PostgresJsDatabase, range: HistoryRange,
   )` : sql``;
   const rows = await db.execute<DatedHistoryEvent>(sql`
     select to_jsonb(page.at) as at, page.kind, page.id,
-      page.product_id as "productId", product.name as "productName"
+      page.product_id as "productId", product.name as "productName", account.display_name as "actorName"
     from (
       select event.* from (${events}) event
       where event.at <= ${through.toISOString()}::timestamptz
@@ -109,6 +109,24 @@ export async function historyEvents(db: PostgresJsDatabase, range: HistoryRange,
       limit ${pageSize + 1}
     ) page
     left join klokkylen.products product on product.id = page.product_id
+    left join klokkylen.accounts account on account.id = case page.kind
+      when 'shipment' then (select account_id from klokkylen.shipments where id = page.id)
+      when 'stock-count' then (select account_id from klokkylen.stock_counts where id = page.id)
+      when 'price' then (select account_id from klokkylen.selling_prices where id = page.id)
+      when 'bottle-arrival' then (select account_id from klokkylen.liquor_bottles where id = page.id)
+      else (
+        select audit.account_id from klokkylen.liquor_bottle_history audit
+        where audit.bottle_id = page.id and case page.kind
+          when 'bottle-open' then audit.action = 'open'
+          when 'bottle-empty' then audit.action in ('empty', 'correct-emptying')
+          when 'bottle-open-reversed' then audit.action = 'reverse-opening'
+            and (audit.previous->>'openedAt')::timestamptz = page.at
+          when 'bottle-empty-restored' then audit.action = 'restore'
+            and (audit.previous->>'emptiedAt')::timestamptz = page.at
+          else false end
+        order by audit.revision desc limit 1
+      )
+    end
     order by page.at ${direction}, page.kind ${direction}, page.id ${direction}
   `);
   const page = rows.slice(0, pageSize);

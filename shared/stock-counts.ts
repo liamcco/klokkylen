@@ -35,5 +35,6 @@ export type StockCountItem = StockObservation & {
 };
 
 export type StockCount = StockCountSummary & {
+  savedBy: string | null;
   items: StockCountItem[];
 };

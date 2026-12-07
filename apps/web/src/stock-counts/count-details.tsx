@@ -37,6 +37,7 @@ export function CountDetails({ id }: { id: string }) {
         <Button variant="link" className="w-fit px-0" onClick={() => void count.refetch()}>Försök igen</Button>
       </Alert>}
       {count.data && <>
+        {count.data.savedBy && <p className="mb-2 text-muted-foreground">Sparad av {count.data.savedBy}</p>}
         {locked && <p className="mb-2 text-muted-foreground">Inventeringar som är äldre än 30 dagar kan bara visas.</p>}
         <ul className="divide-y rounded-lg border px-3">
           {count.data.items.map((item) => (

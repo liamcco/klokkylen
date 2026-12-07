@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { ChevronRight, Plus, Search } from "lucide-react";
-import type { Product, ProductList } from "../../../../shared/catalogue";
+import type { CatalogueChange, Product, ProductList } from "../../../../shared/catalogue";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Badge } from "~/shared/ui/badge";
 import { AppDialog } from "~/shared/ui/dialog";
@@ -43,6 +43,7 @@ export function CataloguePage() {
       queryClient.invalidateQueries({ queryKey: ["history"] }),
       queryClient.invalidateQueries({ queryKey: ["valuation"] }),
       queryClient.invalidateQueries({ queryKey: ["selling-prices", id] }),
+      queryClient.invalidateQueries({ queryKey: ["catalogue-changes", id] }),
     ]);
   }
 
@@ -89,6 +90,7 @@ export function CataloguePage() {
                 onSave={() => refresh(product.id)}
               />
               <PriceHistory id={product.id} today={catalogue.data.today} kind={product.kind} onSave={() => refresh(product.id)} />
+              <CatalogueChanges id={product.id} />
             </>
           )}
         </AppDialog>
@@ -265,4 +267,37 @@ function ProductSummary({ product, onEdit, onSave }: {
       {status.error && <Alert variant="destructive" className="mt-3"><AlertTitle>{status.error.message}</AlertTitle></Alert>}
     </>
   );
+}
+
+const changeLabels: Record<CatalogueChange["action"], string> = {
+  register: "Registrerad",
+  edit: "Redigerad",
+  activate: "Återaktiverad",
+  deactivate: "Inaktiverad",
+  "purchase-price": "Inköpspris uppdaterat",
+};
+const changeTime = new Intl.DateTimeFormat("sv-SE", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Oslo" });
+
+function CatalogueChanges({ id }: { id: string }) {
+  const [open, setOpen] = useState(false);
+  const changes = useQuery({
+    queryKey: ["catalogue-changes", id],
+    queryFn: ({ signal }) => catalogueRequest<CatalogueChange[]>(`/${id}/changes`, { signal }),
+    enabled: open,
+  });
+  return <details className="mt-4 text-sm" onToggle={(event) => setOpen(event.currentTarget.open)}>
+    <summary className="w-fit cursor-pointer font-medium">Katalogändringar</summary>
+    {changes.isPending && <p role="status" className="mt-2 text-muted-foreground">Läser in ändringar…</p>}
+    {changes.isError && <Alert variant="destructive" className="mt-2">
+      <AlertTitle>{changes.error.message}</AlertTitle>
+      <Button variant="link" onClick={() => void changes.refetch()}>Försök igen</Button>
+    </Alert>}
+    {changes.data?.length === 0 && <p className="mt-2 text-muted-foreground">Inga registrerade katalogändringar.</p>}
+    {changes.data && <ul className="mt-2 divide-y">
+      {changes.data.map(({ id: changeId, action, recordedAt, recordedBy }) => <li key={changeId} className="py-2">
+        {changeLabels[action]}{recordedBy && ` av ${recordedBy}`}
+        <time className="ml-2 text-muted-foreground" dateTime={recordedAt}>{changeTime.format(new Date(recordedAt))}</time>
+      </li>)}
+    </ul>}
+  </details>;
 }

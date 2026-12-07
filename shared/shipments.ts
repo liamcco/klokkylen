@@ -29,6 +29,7 @@ export type ShipmentSummary = {
 };
 
 export type Shipment = ShipmentReceipt & ShipmentSummary & {
+  savedBy: string | null;
   lines: (ShipmentLine & { id: string })[];
   inventoryAtArrival: InventoryValue[];
   audit: {

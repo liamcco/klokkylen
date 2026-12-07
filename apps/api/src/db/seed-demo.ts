@@ -85,7 +85,7 @@ function generateHistory(firstDay: number) {
     for (let index = 0; index < quantity; index++) {
       const id = crypto.randomUUID();
       bottles.push({
-        id, productId: drink.id, shipmentId, shipmentLineId, arrivedAt,
+        id, productId: drink.id, shipmentId, shipmentLineId, arrivedAt, accountId: null,
         openedAt: null, emptiedAt: null, costMinor: drink.costMinor, removedAt: null, revision: 0,
       });
       poursRemaining.set(id, Math.floor(drink.volumeMl / 40));

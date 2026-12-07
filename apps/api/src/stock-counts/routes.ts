@@ -2,6 +2,8 @@ import { and, asc, desc, eq, getColumns, inArray, isNotNull, sql } from "drizzle
 import { alias } from "drizzle-orm/pg-core";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { Hono } from "hono";
+import { accountName } from "../auth/account-name";
+import type { ViewerEnv } from "../auth/viewer";
 import { isOutsideCorrectionWindow } from "../../../../shared/corrections";
 import { products, stockCountCorrections, stockCountItems, stockCounts } from "../db/schema";
 import { RequestError, readBody, readText, recordId } from "../http-input";
@@ -10,7 +12,7 @@ import { unitsArrived } from "../shipments/queries";
 import { countChronology, latestCountFirst } from "./queries";
 
 export function stockCountRoutes(db: PostgresJsDatabase | undefined) {
-  const routes = new Hono();
+  const routes = new Hono<ViewerEnv>();
   if (!db) return routes.all("*", (c) => c.json({ error: "Stock database is unavailable." }, 503));
 
   routes.use("*", async (c, next) => {
@@ -37,7 +39,7 @@ export function stockCountRoutes(db: PostgresJsDatabase | undefined) {
         throw new RequestError("Stock counts only accept registered drinks sold by the can or bottle.");
       }
 
-      const [count] = await tx.insert(stockCounts).values({ countedAt }).returning();
+      const [count] = await tx.insert(stockCounts).values({ countedAt, accountId: c.get("viewer").accountId }).returning();
       if (!count) throw new Error("Stock count insert returned no record.");
       await tx.insert(stockCountItems).values(items.map((item) => ({ ...item, countId: count.id })));
       return count;
@@ -66,6 +68,7 @@ export function stockCountRoutes(db: PostgresJsDatabase | undefined) {
 
     const rows = await db.select({
       count: getColumns(stockCounts),
+      savedBy: accountName(stockCounts.accountId),
       item: {
         productId: stockCountItems.productId,
         productName: products.name,
@@ -83,7 +86,7 @@ export function stockCountRoutes(db: PostgresJsDatabase | undefined) {
         previousOpeningUnitCostMinor: stockCountCorrections.previousOpeningUnitCostMinor,
         previousNote: stockCountCorrections.previousNote,
         reason: stockCountCorrections.reason,
-        correctedBy: stockCountCorrections.correctedBy,
+        correctedBy: accountName(stockCountCorrections.accountId, stockCountCorrections.correctedBy),
         correctedAt: stockCountCorrections.correctedAt,
       },
     }).from(stockCounts)
@@ -123,7 +126,7 @@ export function stockCountRoutes(db: PostgresJsDatabase | undefined) {
       if (correction) detail.corrections.push(correction);
       items.set(item.productId, detail);
     }
-    return c.json({ ...first.count, items: [...items.values()] });
+    return c.json({ ...first.count, savedBy: first.savedBy, items: [...items.values()] });
   });
 
   routes.post("/:id/items/:productId/corrections", async (c) => {
@@ -172,6 +175,7 @@ export function stockCountRoutes(db: PostgresJsDatabase | undefined) {
         previousOpeningUnitCostMinor: previous.openingUnitCostMinor,
         previousNote: previous.note,
         reason,
+        accountId: c.get("viewer").accountId,
       });
       await tx.update(stockCountItems).set({
         quantity: observation.quantity, note, openingUnitCostMinor, revision: previous.revision + 1,

@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { historyRangeLabels, type HistoryEvent } from "../../../../shared/history";
+import { historyRangeLabels, type DatedHistoryEvent, type HistoryEvent } from "../../../../shared/history";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button, buttonVariants } from "~/shared/ui/button";
 import { EventDetails } from "./event-details";
@@ -59,7 +59,7 @@ export function EventLogPage() {
   </>;
 }
 
-function EventRow({ event }: { event: HistoryEvent & { at: string } }) {
+function EventRow({ event }: { event: DatedHistoryEvent }) {
   const [open, setOpen] = useState(false);
   return <details onToggle={(toggle) => setOpen(toggle.currentTarget.open)}>
     <summary className="cursor-pointer break-words py-3 font-medium">
@@ -67,6 +67,7 @@ function EventRow({ event }: { event: HistoryEvent & { at: string } }) {
         <span>{eventLabel[event.kind]}
           {"productName" in event && event.productName && <span className="ml-2 font-normal text-muted-foreground">{event.productName}</span>}
         </span>
+        {event.actorName && <span className="text-sm font-normal text-muted-foreground">av {event.actorName}</span>}
         <time dateTime={event.at} className="text-sm font-normal tabular-nums text-muted-foreground">{dateTime.format(new Date(event.at))}</time>
       </span>
     </summary>

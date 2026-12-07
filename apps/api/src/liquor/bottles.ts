@@ -15,12 +15,13 @@ export async function updateBottle(
   bottle: Bottle,
   changes: Partial<Pick<Bottle, "openedAt" | "emptiedAt" | "costMinor" | "removedAt">>,
   action: LiquorBottle["history"][number]["action"],
+  accountId: string | null,
   reason: string | null = null,
 ) {
   const revision = bottle.revision + 1;
   await db.update(liquorBottles).set({ ...changes, revision }).where(eq(liquorBottles.id, bottle.id));
   await db.insert(liquorBottleHistory).values({
-    bottleId: bottle.id, revision, action, reason, recordedAt: new Date(),
+    bottleId: bottle.id, revision, action, reason, accountId, recordedAt: new Date(),
     previous: {
       openedAt: bottle.openedAt?.toISOString() ?? null,
       emptiedAt: bottle.emptiedAt?.toISOString() ?? null,

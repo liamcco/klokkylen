@@ -7,6 +7,7 @@ import { Input } from "~/shared/ui/input";
 import { Label } from "~/shared/ui/label";
 import { Textarea } from "~/shared/ui/textarea";
 import { jsonRequest } from "~/shared/api";
+import { formatPrice, readOptionalDecimal } from "../catalogue/format";
 import { refreshStock, stockCountRequest } from "./api";
 
 const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "medium" });
@@ -84,15 +85,27 @@ function CountDetails({ id }: { id: string }) {
                   {item.stockAdjustment > 0 && <div><dt>Stock adjustment</dt><dd className="font-semibold tabular-nums">+{item.stockAdjustment}</dd></div>}
                 </>}
               </dl>
+              {(item.openingUnitCostMinor !== null ||
+                (item.previousCountedAt === null && item.openingCostCountId === null)) && (
+                <p>Opening unit cost {item.openingUnitCostMinor === null ? "unknown" : formatPrice(item.openingUnitCostMinor)}</p>
+              )}
+              {item.previousCountedAt === null && item.openingCostCountId !== null && item.openingCostCountId !== id && (
+                <p className="text-muted-foreground">Opening unit cost recorded on another stock count.</p>
+              )}
               {item.note && <p className="break-words">{item.note}</p>}
               {item.corrections.length > 0 && (
                 <details className="text-muted-foreground">
                   <summary className="w-fit cursor-pointer">Correction history ({item.corrections.length})</summary>
                   <ul className="mt-2 grid gap-2 border-l pl-3">
-                    {item.corrections.map((correction) => (
+                    {item.corrections.map((correction, index) => (
                       <li key={correction.revision} className="break-words">
                         <p>Corrected <CountTime value={correction.correctedAt} />{correction.correctedBy && ` by ${correction.correctedBy}`}</p>
                         <p>Previous quantity was {correction.previousQuantity}.</p>
+                        {correction.previousOpeningUnitCostMinor !==
+                          (index === 0 ? item.openingUnitCostMinor : item.corrections[index - 1]?.previousOpeningUnitCostMinor) && (
+                          <p>Previous opening unit cost was {correction.previousOpeningUnitCostMinor === null
+                            ? "unknown" : formatPrice(correction.previousOpeningUnitCostMinor)}.</p>
+                        )}
                         {correction.previousNote && <p>Previous note was {correction.previousNote}</p>}
                         <p>{correction.reason}</p>
                       </li>
@@ -113,12 +126,21 @@ function CorrectionForm({ id, item, close }: { id: string; item: StockCountItem;
   const queryClient = useQueryClient();
   const [original] = useState(item);
   const save = useMutation({
-    mutationFn: (data: FormData) => stockCountRequest(`/${id}/items/${original.productId}/corrections`, jsonRequest("POST", {
-      quantity: Number(data.get("quantity")),
-      note: data.get("note"),
-      revision: original.revision,
-      reason: data.get("reason"),
-    })),
+    mutationFn: (data: FormData) => {
+      const cost = data.get("openingUnitCost");
+      const amount = typeof cost === "string" ? readOptionalDecimal(cost, "opening unit cost", 2) : null;
+      const amountMinor = amount === null ? null : Math.round(amount * 100);
+      if (amountMinor !== null && amountMinor > maxStockQuantity) {
+        throw new Error("Opening unit cost is too large.");
+      }
+      return stockCountRequest(`/${id}/items/${original.productId}/corrections`, jsonRequest("POST", {
+        quantity: Number(data.get("quantity")),
+        note: data.get("note"),
+        revision: original.revision,
+        reason: data.get("reason"),
+        openingUnitCostMinor: cost === null ? undefined : amountMinor,
+      }));
+    },
     onSuccess: async () => {
       await refreshStock(queryClient);
       close();
@@ -140,6 +162,14 @@ function CorrectionForm({ id, item, close }: { id: string; item: StockCountItem;
           Note (optional)
           <Input name="note" defaultValue={original.note ?? ""} maxLength={1000} />
         </Label>
+        {(original.openingCostCountId === id ||
+          (original.previousCountedAt === null && original.openingCostCountId === null)) && (
+          <Label className="grid gap-2">
+            Opening unit cost (SEK, optional)
+            <Input name="openingUnitCost" className="w-40" inputMode="decimal"
+              defaultValue={original.openingUnitCostMinor === null ? "" : String(original.openingUnitCostMinor / 100)} />
+          </Label>
+        )}
         <Label className="grid gap-2">
           Correction reason
           <Textarea name="reason" maxLength={1000} required />

@@ -1,10 +1,10 @@
-import { and, asc, desc, eq, getColumns, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, getColumns, inArray, isNotNull, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { Hono } from "hono";
 import { products, stockCountCorrections, stockCountItems, stockCounts } from "../db/schema";
 import { RequestError, readBody, readText, recordId } from "../http-input";
-import { readCountItems, readCountedAt, readObservation } from "./input";
+import { readCountItems, readCountedAt, readObservation, readOpeningUnitCost } from "./input";
 import { unitsArrived } from "../shipments/queries";
 import { countChronology, latestCountFirst } from "./queries";
 
@@ -48,6 +48,9 @@ export function stockCountRoutes(db: PostgresJsDatabase | undefined) {
     const id = recordId(c.req.param("id"));
     const priorCount = alias(stockCounts, "prior_count");
     const priorItem = alias(stockCountItems, "prior_item");
+    const costItem = alias(stockCountItems, "cost_item");
+    const costCount = db.select({ id: costItem.countId }).from(costItem)
+      .where(and(eq(costItem.productId, stockCountItems.productId), isNotNull(costItem.openingUnitCostMinor)));
     const earlier = countChronology(priorCount);
     const closing = countChronology(stockCounts);
     const previous = db.select({ countedAt: priorCount.countedAt, quantity: priorItem.quantity })
@@ -66,6 +69,8 @@ export function stockCountRoutes(db: PostgresJsDatabase | undefined) {
         productId: stockCountItems.productId,
         productName: products.name,
         quantity: stockCountItems.quantity,
+        openingUnitCostMinor: stockCountItems.openingUnitCostMinor,
+        openingCostCountId: sql<string | null>`(${costCount})`,
         note: stockCountItems.note,
         revision: stockCountItems.revision,
         unitsArrived: unitsArrived(stockCountItems.productId, previous.countedAt, stockCounts.countedAt),
@@ -74,6 +79,7 @@ export function stockCountRoutes(db: PostgresJsDatabase | undefined) {
       correction: {
         revision: stockCountCorrections.revision,
         previousQuantity: stockCountCorrections.previousQuantity,
+        previousOpeningUnitCostMinor: stockCountCorrections.previousOpeningUnitCostMinor,
         previousNote: stockCountCorrections.previousNote,
         reason: stockCountCorrections.reason,
         correctedBy: stockCountCorrections.correctedBy,
@@ -124,26 +130,45 @@ export function stockCountRoutes(db: PostgresJsDatabase | undefined) {
     const productId = recordId(c.req.param("productId"));
     const body = await readBody(c);
     const observation = readObservation(body);
+    const submittedCost = readOpeningUnitCost(body.openingUnitCostMinor);
     const reason = readText(body.reason, "Correction reason", 1000);
     await db.transaction(async (tx) => {
+      if (submittedCost !== undefined) {
+        await tx.select({ id: products.id }).from(products).where(eq(products.id, productId)).for("update");
+      }
       const target = and(eq(stockCountItems.countId, countId), eq(stockCountItems.productId, productId));
       const [previous] = await tx.select().from(stockCountItems).where(target).for("update");
       if (!previous) throw new RequestError("Counted drink not found.", 404);
       if (previous.revision !== body.revision) {
         throw new RequestError("This count changed. Reload it and try again.", 409);
       }
-      if (observation.quantity === previous.quantity && observation.note === previous.note) {
-        throw new RequestError("Change the quantity or note.");
+      const openingUnitCostMinor = submittedCost === undefined ? previous.openingUnitCostMinor : submittedCost;
+      if (openingUnitCostMinor !== null && previous.openingUnitCostMinor === null) {
+        const [first] = await tx.select({ id: stockCounts.id }).from(stockCounts)
+          .innerJoin(stockCountItems, eq(stockCountItems.countId, stockCounts.id))
+          .where(eq(stockCountItems.productId, productId))
+          .orderBy(...countChronology(stockCounts).map(asc)).limit(1);
+        if (first?.id !== countId) throw new RequestError("Record an opening unit cost on the first stock count for this drink.");
+        const [existingCost] = await tx.select({ id: stockCountItems.countId }).from(stockCountItems)
+          .where(and(eq(stockCountItems.productId, productId), isNotNull(stockCountItems.openingUnitCostMinor)));
+        if (existingCost) throw new RequestError("This drink already has an opening unit cost on another stock count.", 409);
+      }
+      if (observation.quantity === previous.quantity && observation.note === previous.note &&
+          openingUnitCostMinor === previous.openingUnitCostMinor) {
+        throw new RequestError("Change the quantity, note, or opening unit cost.");
       }
       await tx.insert(stockCountCorrections).values({
         countId,
         productId,
         revision: previous.revision,
         previousQuantity: previous.quantity,
+        previousOpeningUnitCostMinor: previous.openingUnitCostMinor,
         previousNote: previous.note,
         reason,
       });
-      await tx.update(stockCountItems).set({ ...observation, revision: previous.revision + 1 }).where(target);
+      await tx.update(stockCountItems).set({
+        ...observation, openingUnitCostMinor, revision: previous.revision + 1,
+      }).where(target);
     });
     return c.json({ id: countId }, 201);
   });

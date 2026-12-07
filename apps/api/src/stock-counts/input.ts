@@ -5,6 +5,14 @@ export function readCountedAt(value: unknown) {
   return value === undefined ? undefined : readEventTime(value, "counted-at time");
 }
 
+export function readOpeningUnitCost(value: unknown) {
+  if (value === undefined || value === null) return value;
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 0 || value > maxStockQuantity) {
+    throw new RequestError("Enter a valid opening unit cost or leave it unknown.");
+  }
+  return value;
+}
+
 export function readObservation({ quantity, note }: Record<string, unknown>): StockObservation {
   if (typeof quantity !== "number" || !Number.isInteger(quantity) || quantity < 0 || quantity > maxStockQuantity) {
     throw new RequestError("Enter a whole quantity of zero or more.");

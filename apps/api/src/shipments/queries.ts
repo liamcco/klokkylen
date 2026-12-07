@@ -28,8 +28,8 @@ export function stockAt(productId: SQLWrapper, through: SQLWrapper) {
   )`;
 }
 
-function latestPurchaseCost(productId: SQLWrapper, through: SQLWrapper) {
-  return sql`(
+export function purchaseCostAt(productId: SQLWrapper, through: SQLWrapper) {
+  return sql`coalesce((
     select sum(line.net_amount_minor)::numeric / sum(${units})
     from klokkylen.shipment_lines line
     join klokkylen.shipments shipment on shipment.id = line.shipment_id
@@ -37,6 +37,19 @@ function latestPurchaseCost(productId: SQLWrapper, through: SQLWrapper) {
     group by shipment.id
     order by shipment.arrived_at desc, shipment.saved_at desc, shipment.id desc
     limit 1
+  ), (
+    select item.opening_unit_cost_minor
+    from klokkylen.stock_count_items item
+    where item.product_id = ${productId} and item.opening_unit_cost_minor is not null
+  ))`;
+}
+
+export function sellingPriceAt(productId: SQLWrapper, through: SQLWrapper) {
+  return sql`(
+    select price.amount_minor from klokkylen.selling_prices price
+    where price.product_id = ${productId}
+      and price.effective_date <= (${through} at time zone 'Europe/Oslo')::date
+    order by price.effective_date desc limit 1
   )`;
 }
 
@@ -45,13 +58,8 @@ function valuesAtEvents() {
   const time = sql`event.at`;
   return sql`
     select event.product_id as "productId", event.at, stock.quantity,
-      stock.quantity::numeric * ${latestPurchaseCost(product, time)} as "purchaseValueMinor",
-      stock.quantity::numeric * (
-        select price.amount_minor from klokkylen.selling_prices price
-        where price.product_id = event.product_id
-          and price.effective_date <= (event.at at time zone 'Europe/Oslo')::date
-        order by price.effective_date desc limit 1
-      ) as "sellingValueMinor"
+      stock.quantity::numeric * ${purchaseCostAt(product, time)} as "purchaseValueMinor",
+      stock.quantity::numeric * ${sellingPriceAt(product, time)} as "sellingValueMinor"
     from events event
     cross join lateral (select ${stockAt(product, time)} as quantity) stock
   `;

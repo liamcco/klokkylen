@@ -7,6 +7,7 @@ import { klokkylen } from "./db/schema";
 import { liquorRoutes } from "./liquor/routes";
 import { shipmentRoutes } from "./shipments/routes";
 import { stockCountRoutes } from "./stock-counts/routes";
+import { valuationRoutes } from "./valuation/routes";
 
 export function createApp(client?: ReturnType<typeof postgres>) {
   const db = client ? drizzle({ client }) : undefined;
@@ -15,6 +16,7 @@ export function createApp(client?: ReturnType<typeof postgres>) {
   app.route("/stock-counts", stockCountRoutes(db));
   app.route("/shipments", shipmentRoutes(db));
   app.route("/liquor", liquorRoutes(db));
+  app.route("/valuation", valuationRoutes(db));
 
   app.get("/health", async (c) => {
     c.header("Cache-Control", "no-store");

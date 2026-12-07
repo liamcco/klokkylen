@@ -68,9 +68,13 @@ integrationTest("validates product kind, shelf and barcode type", async () => {
   expect((await request("", "POST", liquor)).status).toBe(400);
   expect((await request("", "POST", { ...liquor, shelf: null, barcodes: [123] })).status).toBe(400);
   expect((await request("", "POST", { ...liquor, shelf: null, barcodes: ["0001\n0002"] })).status).toBe(400);
-  expect((await request("", "POST", { ...liquor, shelf: null })).status).toBe(201);
+  const registered = await request("", "POST", { ...liquor, shelf: null, initialPrice: undefined });
+  expect(registered.status).toBe(201);
+  const { id } = await registered.json();
+  expect((await request(`/${id}/prices`, "POST", sample.initialPrice)).status).toBe(400);
+  expect(await (await request(`/${id}/prices`)).json()).toEqual([]);
   expect(await (await request("?q=" + encodeURIComponent(name))).json()).toMatchObject({
-    products: [{ name, kind: "liquor", shelf: null, container: null, volumeMl: 700, alcoholByVolume: 40 }],
+    products: [{ name, kind: "liquor", shelf: null, container: null, volumeMl: 700, alcoholByVolume: 40, currentPriceMinor: null }],
   });
   expect((await request("/invalid/prices")).status).toBe(404);
 });

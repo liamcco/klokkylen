@@ -5,6 +5,4 @@ export type InventoryValuation = {
   unknownCostUnits: number;
   unknownCostBottles: number;
   sellingValueMinor: number;
-  pantPaidMinor: number;
-  pantCreditedMinor: number;
 };

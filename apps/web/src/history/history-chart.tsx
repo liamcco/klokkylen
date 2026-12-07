@@ -78,7 +78,7 @@ export function HistoryChart({ kind, history, selected, onSelect }: {
     })));
     const changes = series.map(({ key, color }) => dot(points.filter((point, index) => {
       const previous = points[index - 1];
-      if (!point.events.length) return false;
+      if (!point.hasEvent) return false;
       if (!previous || previous[key] !== point[key]) return true;
       return key === "knownPurchaseValueMinor" && (
         point.unknownCostUnits !== previous.unknownCostUnits || point.unknownCostBottles !== previous.unknownCostBottles
@@ -94,7 +94,10 @@ export function HistoryChart({ kind, history, selected, onSelect }: {
           stroke: "var(--muted-foreground)", strokeDasharray: "3 3",
         }))] : []),
         ...changes,
-        ...(kind === "value" ? [decorative(dot(points.filter(hasUnknownCost), {
+        ...(kind === "value" ? [decorative(dot(points.filter((point, index) => hasUnknownCost(point) && (
+          !index || point.unknownCostUnits !== points[index - 1]?.unknownCostUnits ||
+          point.unknownCostBottles !== points[index - 1]?.unknownCostBottles
+        )), {
           id: "unknown-cost", x, y: "knownPurchaseValueMinor", key: "at", r: 5.5,
           fill: "none", stroke: unknown, strokeWidth: 2,
         }))] : []),
@@ -152,7 +155,7 @@ export function HistoryChart({ kind, history, selected, onSelect }: {
         : "Rings flag unknown purchase costs"}
     </p>}
     <Chart definition={definition} height={200} ariaLabel={title}
-      ariaDescription="Use the arrow keys to move between changes. Press Enter to show the events below."
+      ariaDescription="Use the arrow keys to move between changes. Press Enter to select a time and open its events."
       onSelect={(point) => { if (point) onSelect(point.datum); }}
       className="mt-2 [&_svg:focus-visible]:outline-2 [&_svg:focus-visible]:outline-ring" />
   </section>;

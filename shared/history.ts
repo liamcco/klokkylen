@@ -1,5 +1,18 @@
-export const historyRanges = ["30", "90", "all"] as const;
+export const historyRanges = ["7", "30", "90", "365", "all"] as const;
 export type HistoryRange = typeof historyRanges[number];
+
+export function readHistoryRange(value: unknown) {
+  return historyRanges.find((range) => range === value);
+}
+
+export const historyRangeLabels: Record<HistoryRange, string> = {
+  "7": "7 days", "30": "30 days", "90": "90 days", "365": "365 days", all: "All time",
+};
+
+export const historyEventKinds = [
+  "shipment", "stock-count", "price", "bottle-arrival", "bottle-open", "bottle-empty",
+  "bottle-open-reversed", "bottle-empty-restored",
+] as const;
 
 export type HistoryEvent =
   | { kind: "shipment" | "stock-count"; id: string }
@@ -21,11 +34,19 @@ export type HistoryTotals = {
 
 export type HistoryPoint = HistoryTotals & {
   at: string;
-  events: HistoryEvent[];
+  hasEvent: boolean;
 };
 
 export type InventoryHistory = {
   from: string;
   through: string;
   points: HistoryPoint[];
+};
+
+export type DatedHistoryEvent = HistoryEvent & { at: string };
+
+export type HistoryEventPage = {
+  events: DatedHistoryEvent[];
+  older?: string;
+  newer?: string;
 };

@@ -9,7 +9,7 @@ import { reconcileShipmentBottles } from "../liquor/shipment-bottles";
 import type { readShipment } from "./input";
 
 type SavedLine = typeof shipmentLines.$inferSelect;
-type IncomingLine = ReturnType<typeof readShipment>["lines"][number];
+type IncomingLine = Omit<ReturnType<typeof readShipment>["lines"][number], "pantPerCanMinor"> & { pantMinor: number | null };
 
 export function lineDetails({ productId, quantity, unitsPerPack, netAmountMinor, pantMinor, note }: SavedLine | IncomingLine) {
   return { productId, quantity, unitsPerPack, netAmountMinor, pantMinor, note };
@@ -62,9 +62,6 @@ export async function saveLines(
   const previousLiquorUnits = previous.filter(isLiquor).reduce((count, line) => count + shipmentUnits(line), 0);
   if (liquorUnits > Math.max(maxLiquorBottlesPerEntry, previousLiquorUnits)) {
     throw new RequestError(`A shipment can contain up to ${maxLiquorBottlesPerEntry} liquor bottles.`);
-  }
-  if (lines.some((line) => isLiquor(line) && line.pantMinor !== null)) {
-    throw new RequestError("Liquor bottles do not have pant. Remove pant from the liquor line.");
   }
 
   const matched = matchLines(previous, lines, new Set(lines.filter(isLiquor).map(({ productId }) => productId)));

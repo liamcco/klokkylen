@@ -9,10 +9,6 @@ function wholeNumber(value: unknown, label: string, minimum: number, maximum = m
   return value;
 }
 
-function pant(value: unknown) {
-  return value == null ? null : wholeNumber(value, "pant amount", 0);
-}
-
 function note(value: unknown, label: string) {
   return value == null || (typeof value === "string" && !value.trim()) ? null : readText(value, label, 1000);
 }
@@ -37,19 +33,13 @@ export function readShipment(body: Record<string, unknown>) {
       quantity,
       unitsPerPack,
       netAmountMinor: wholeNumber(line.netAmountMinor, "net amount", 0),
-      pantMinor: pant(line.pantMinor),
+      pantPerCanMinor: line.pantPerCanMinor == null ? null : wholeNumber(line.pantPerCanMinor, "pant per can", 0),
       note: note(line.note, "Line note"),
     };
   });
-  const pantMinor = pant(body.pantMinor);
-  if (pantMinor !== null && lines.some((line) => line.pantMinor !== null)) {
-    throw new RequestError("Record pant charged at either line or shipment level.");
-  }
   return {
     arrivedAt,
     lines,
-    pantMinor,
-    returnedPantMinor: pant(body.returnedPantMinor) ?? 0,
     receiptTotalMinor: body.receiptTotalMinor == null ? null
       : wholeNumber(body.receiptTotalMinor, "receipt total", -maxStockQuantity - 1),
     receiptNote: note(body.receiptNote, "Receipt note"),

@@ -78,7 +78,7 @@ export function catalogueRoutes(db: PostgresJsDatabase | undefined) {
         select ${productBarcodes.barcode} from ${productBarcodes}
         where ${productBarcodes.productId} = ${products.id} order by ${productBarcodes.barcode}
       )`,
-      currentPriceMinor: currentPrice(today),
+      currentPriceMinor: sql<number | null>`case when ${products.kind} = 'unit' then ${currentPrice(today)} end`,
       expectedStock: sql<number | null>`case when ${products.kind} = 'unit' then ${expectedStock} end`,
     }).from(products)
       .where(query ? sql`strpos(lower(${products.name}), lower(${query})) > 0 or ${products.id} in (${matchingBarcode})` : undefined)
@@ -89,14 +89,14 @@ export function catalogueRoutes(db: PostgresJsDatabase | undefined) {
   routes.post("/", async (c) => {
     const body = await readBody(c);
     const { barcodes, ...details } = readProduct(body);
-    const initialPrice = readPrice(readObject(body.initialPrice));
+    const initialPrice = details.kind === "unit" ? readPrice(readObject(body.initialPrice)) : null;
     const product = await db.transaction(async (tx) => {
       const [product] = await tx.insert(products).values(details).returning();
       if (!product) throw new Error("Product insert returned no record.");
       if (barcodes.length) {
         await tx.insert(productBarcodes).values(barcodes.map((barcode) => ({ barcode, productId: product.id })));
       }
-      await tx.insert(sellingPrices).values({ ...initialPrice, productId: product.id });
+      if (initialPrice) await tx.insert(sellingPrices).values({ ...initialPrice, productId: product.id });
       return product;
     });
     return c.json({ id: product.id }, 201);
@@ -144,7 +144,7 @@ export function catalogueRoutes(db: PostgresJsDatabase | undefined) {
       price: getColumns(sellingPrices),
       correction: getColumns(priceCorrections),
     }).from(products)
-      .leftJoin(sellingPrices, eq(sellingPrices.productId, products.id))
+      .leftJoin(sellingPrices, and(eq(sellingPrices.productId, products.id), eq(products.kind, "unit")))
       .leftJoin(priceCorrections, eq(priceCorrections.priceId, sellingPrices.id))
       .where(eq(products.id, id))
       .orderBy(desc(sellingPrices.effectiveDate), desc(priceCorrections.revision));
@@ -164,9 +164,13 @@ export function catalogueRoutes(db: PostgresJsDatabase | undefined) {
   routes.post("/:id/prices", async (c) => {
     const productId = recordId(c.req.param("id"));
     const price = readPrice(await readBody(c));
-    const [product] = await db.select({ id: products.id }).from(products).where(eq(products.id, productId));
-    if (!product) throw new RequestError("Product not found.", 404);
-    await db.insert(sellingPrices).values({ ...price, productId });
+    await db.transaction(async (tx) => {
+      await lockInventory(tx);
+      const [product] = await tx.select({ kind: products.kind }).from(products).where(eq(products.id, productId));
+      if (!product) throw new RequestError("Product not found.", 404);
+      if (product.kind === "liquor") throw new RequestError("Selling prices apply to drinks sold by the can or bottle.");
+      await tx.insert(sellingPrices).values({ ...price, productId });
+    });
     return c.json({ id: productId }, 201);
   });
 
@@ -177,6 +181,9 @@ export function catalogueRoutes(db: PostgresJsDatabase | undefined) {
     const price = readPrice(body);
     const reason = readText(body.reason, "Correction reason", 1000);
     await db.transaction(async (tx) => {
+      await lockInventory(tx);
+      const [product] = await tx.select({ kind: products.kind }).from(products).where(eq(products.id, id));
+      if (!product || product.kind === "liquor") throw new RequestError("Price entry not found.", 404);
       const target = and(eq(sellingPrices.id, priceId), eq(sellingPrices.productId, id));
       const [previous] = await tx.select().from(sellingPrices).where(target).for("update");
       if (!previous) throw new RequestError("Price entry not found.", 404);

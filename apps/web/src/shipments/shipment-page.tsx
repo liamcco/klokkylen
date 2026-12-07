@@ -37,8 +37,6 @@ function Receipt({ receipt, nameFor }: { receipt: ShipmentReceipt; nameFor: (id:
         })}
       </ul>
       <dl className="grid w-fit grid-cols-[1fr_auto] gap-x-5 gap-y-1 tabular-nums">
-        {receipt.pantMinor !== null && <><dt>Shipment pant</dt><dd>{formatPrice(receipt.pantMinor)}</dd></>}
-        <dt>Returned-empty credit</dt><dd>{formatPrice(receipt.returnedPantMinor)}</dd>
         <dt>Recorded amount</dt><dd>{formatPrice(recorded)}</dd>
         {receipt.receiptTotalMinor !== null && <>
           <dt>Receipt total</dt><dd>{formatPrice(receipt.receiptTotalMinor)}</dd>

@@ -123,7 +123,7 @@ integrationTest("shipment reductions preserve opened bottles, then remove them o
   const beer = await register("unit");
   const line = { productId, quantity: 3, netAmountMinor: 30000 };
   const extraLine = { productId, quantity: 3, netAmountMinor: 60000 };
-  const beerLine = { productId: beer, quantity: 1, netAmountMinor: 1000, pantMinor: 100 };
+  const beerLine = { productId: beer, quantity: 1, netAmountMinor: 1000, pantPerCanMinor: 100 };
   const arrivedAt = "2025-03-04T14:00:00.000Z";
   const key = await post("/shipments", { arrivedAt, lines: [line, extraLine, beerLine] });
   const path = `/shipments/${key}`;

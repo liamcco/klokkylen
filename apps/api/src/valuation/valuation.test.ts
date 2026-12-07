@@ -24,7 +24,7 @@ function register(amountMinor: number, kind: "unit" | "liquor" = "unit") {
   return post("/products", {
     name: "Valuation test " + crypto.randomUUID(), kind, barcodes: [],
     ...(kind === "unit" && { container: "can", shelf: "beer" }),
-    initialPrice: { amountMinor, effectiveDate: "2001-01-01" },
+    ...(kind === "unit" && { initialPrice: { amountMinor, effectiveDate: "2001-01-01" } }),
   });
 }
 
@@ -40,7 +40,7 @@ test("valuation reports an unavailable stock database", async () => {
   expect(response.status).toBe(503);
 });
 
-integrationTest("values past stock using net costs, effective selling prices, and separate pant", async () => {
+integrationTest("values past stock using net costs, and effective selling prices while excluding pant", async () => {
   const openingAt = "2001-01-02T12:00:00.000Z";
   const arrivedAt = "2001-01-03T12:00:00.000Z";
   const priceChangeAt = "2001-01-03T23:00:00.000Z";
@@ -80,13 +80,12 @@ integrationTest("values past stock using net costs, effective selling prices, an
   });
 
   const lines = [
-    { productId: drink, quantity: 2, unitsPerPack: 3, netAmountMinor: 601, pantMinor: 60 },
-    { productId: drink, quantity: 2, netAmountMinor: 203, pantMinor: 20 },
+    { productId: drink, quantity: 2, unitsPerPack: 3, netAmountMinor: 601, pantPerCanMinor: 10 },
+    { productId: drink, quantity: 2, netAmountMinor: 203, pantPerCanMinor: 10 },
   ];
-  const shipment = await post("/shipments", { arrivedAt, lines, returnedPantMinor: 30 });
+  const shipment = await post("/shipments", { arrivedAt, lines });
   await post("/shipments", {
     arrivedAt, lines: [{ productId: liquor, quantity: 2, netAmountMinor: 15501 }],
-    pantMinor: 40, returnedPantMinor: 50,
   });
   await post(`/liquor/${liquor}/actions`, { action: "empty", emptiedAt: emptyAt });
 
@@ -96,8 +95,6 @@ integrationTest("values past stock using net costs, effective selling prices, an
     liquorPurchaseValueMinor: arrivalBaseline.liquorPurchaseValueMinor + 15501,
     unknownCostUnits: arrivalBaseline.unknownCostUnits + 2,
     sellingValueMinor: arrivalBaseline.sellingValueMinor + 4000,
-    pantPaidMinor: arrivalBaseline.pantPaidMinor + 120,
-    pantCreditedMinor: arrivalBaseline.pantCreditedMinor + 80,
   });
   expect((await valuation(priceChangeAt)).sellingValueMinor).toBe(priceBaseline.sellingValueMinor + 5200);
   expect(await valuation(emptyAt)).toMatchObject({
@@ -114,7 +111,7 @@ integrationTest("values past stock using net costs, effective selling prices, an
 
   await post(`/shipments/${shipment}/corrections`, {
     arrivedAt, lines: [{ ...lines[0], netAmountMinor: 685 }, lines[1]],
-    returnedPantMinor: 30, revision: 1, reason: "Corrected the receipt",
+    revision: 1, reason: "Corrected the receipt",
   });
   expect((await valuation(arrivedAt)).knownPurchaseValueMinor).toBe(arrivalBaseline.knownPurchaseValueMinor + 16833);
 

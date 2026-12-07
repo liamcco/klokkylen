@@ -41,6 +41,7 @@ export function CataloguePage() {
       queryClient.invalidateQueries({ queryKey: ["products"] }),
       queryClient.invalidateQueries({ queryKey: ["fridge"] }),
       queryClient.invalidateQueries({ queryKey: ["history"] }),
+      queryClient.invalidateQueries({ queryKey: ["valuation"] }),
       queryClient.invalidateQueries({ queryKey: ["selling-prices", id] }),
     ]);
   }
@@ -107,7 +108,7 @@ export function CataloguePage() {
                       onEdit={() => setEditing(true)}
                       onSave={() => refresh(product.id)}
                     />
-                    <PriceHistory key={product.id} id={product.id} today={catalogue.data.today} onSave={() => refresh(product.id)} />
+                    {product.kind === "unit" && <PriceHistory id={product.id} today={catalogue.data.today} onSave={() => refresh(product.id)} />}
                   </>
                 )}
               </CardContent>
@@ -157,7 +158,7 @@ export function CataloguePage() {
                     </span>
                   </span>
                   <span className="shrink-0 text-right text-xs tabular-nums sm:text-sm">
-                    <span className="block">{item.currentPriceMinor === null ? "No price set" : formatPrice(item.currentPriceMinor)}</span>
+                    {item.kind === "unit" && <span className="block">{item.currentPriceMinor === null ? "No price set" : formatPrice(item.currentPriceMinor)}</span>}
                     {!item.active && <Badge variant="outline">Inactive</Badge>}
                   </span>
                 </Button>

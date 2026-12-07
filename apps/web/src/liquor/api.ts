@@ -13,6 +13,7 @@ export function useLiquorSave(path: string, onSave: () => void) {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["liquor"] }),
         queryClient.invalidateQueries({ queryKey: ["history"] }),
+        queryClient.invalidateQueries({ queryKey: ["valuation"] }),
       ]);
       onSave();
     },

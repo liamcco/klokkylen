@@ -3,7 +3,8 @@ import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { Hono } from "hono";
 import { products, shipmentAudit, shipmentLines, shipments } from "../db/schema";
 import { RequestError, readBody, readText, recordId } from "../http-input";
-import type { ShipmentReceipt } from "../../../../shared/shipments";
+import { canPant, defaultCanPantMinor, type ShipmentReceipt } from "../../../../shared/shipments";
+import { maxStockQuantity } from "../../../../shared/stock-counts";
 import { lockInventory } from "../liquor/bottles";
 import { lineDetails, saveLines } from "./lines";
 import { readShipment } from "./input";
@@ -13,9 +14,9 @@ function readLines(db: PostgresJsDatabase, id: string) {
   return db.select().from(shipmentLines).where(eq(shipmentLines.shipmentId, id)).orderBy(asc(shipmentLines.position));
 }
 
-function receiptOf(shipment: typeof shipments.$inferSelect, lines: ShipmentReceipt["lines"]): ShipmentReceipt {
-  const { arrivedAt, pantMinor, returnedPantMinor, receiptTotalMinor, receiptNote } = shipment;
-  return { arrivedAt: arrivedAt.toISOString(), pantMinor, returnedPantMinor, receiptTotalMinor, receiptNote, lines };
+function receiptOf(shipment: Pick<typeof shipments.$inferSelect, "arrivedAt" | "receiptTotalMinor" | "receiptNote">, lines: ShipmentReceipt["lines"]): ShipmentReceipt {
+  const { arrivedAt, receiptTotalMinor, receiptNote } = shipment;
+  return { arrivedAt: arrivedAt.toISOString(), receiptTotalMinor, receiptNote, lines };
 }
 
 export function shipmentRoutes(db: PostgresJsDatabase | undefined) {
@@ -45,7 +46,7 @@ export function shipmentRoutes(db: PostgresJsDatabase | undefined) {
       const audit = await tx.select().from(shipmentAudit).where(eq(shipmentAudit.shipmentId, id))
         .orderBy(desc(shipmentAudit.revision));
       const inventoryAtArrival = await inventoryAt(tx, [...new Set(lines.map((line) => line.productId))], shipment.arrivedAt);
-      return { ...shipment, lines, audit, inventoryAtArrival };
+      return { id, savedAt: shipment.savedAt, revision: shipment.revision, ...receiptOf(shipment, lines), audit, inventoryAtArrival };
     }, { isolationLevel: "repeatable read", accessMode: "read only" });
     return c.json(detail);
   });
@@ -53,13 +54,27 @@ export function shipmentRoutes(db: PostgresJsDatabase | undefined) {
   const database = db;
 
   async function saveShipment(body: Record<string, unknown>, id?: string) {
-    const { lines, ...header } = readShipment(body);
+    const { lines: submitted, ...header } = readShipment(body);
     const reason = id ? readText(body.reason, "Correction reason", 1000) : "Shipment entered";
 
     return database.transaction(async (tx) => {
       await lockInventory(tx);
 
       const previousLines = id ? await readLines(tx, id) : [];
+      const productIds = [...new Set([...submitted, ...previousLines].map((line) => line.productId))];
+      const registered = await tx.select({ id: products.id, kind: products.kind, container: products.container })
+        .from(products).where(inArray(products.id, productIds));
+      if (registered.length !== productIds.length) throw new RequestError("Choose a registered product for each line.");
+
+      const byId = new Map(registered.map((product) => [product.id, product]));
+      const lines = submitted.map(({ pantPerCanMinor, ...line }) => {
+        const isCan = byId.get(line.productId)?.container === "can";
+        if (!isCan && pantPerCanMinor !== null) throw new RequestError("Pant applies only to cans.");
+        const pantMinor = isCan ? canPant(line, pantPerCanMinor ?? defaultCanPantMinor) : null;
+        if (pantMinor !== null && pantMinor > maxStockQuantity) throw new RequestError("The pant amount on a line is too large.");
+        return { ...line, pantMinor };
+      });
+
       let previousReceipt: ShipmentReceipt | null = null;
       let revision = 1;
       if (id) {
@@ -75,16 +90,12 @@ export function shipmentRoutes(db: PostgresJsDatabase | undefined) {
         }
       }
 
-      const productIds = [...new Set([...lines, ...previousLines].map((line) => line.productId))];
-      const registered = await tx.select({ id: products.id, kind: products.kind }).from(products).where(inArray(products.id, productIds));
-      if (registered.length !== productIds.length) throw new RequestError("Choose a registered product for each line.");
-
       const from = previousReceipt && new Date(previousReceipt.arrivedAt) < header.arrivedAt
         ? new Date(previousReceipt.arrivedAt) : header.arrivedAt;
       const previousInventory = await snapshotInventory(tx, productIds, from);
       const [shipment] = id
         ? await tx.update(shipments).set({ ...header, revision }).where(eq(shipments.id, id)).returning()
-        : await tx.insert(shipments).values(header).returning();
+        : await tx.insert(shipments).values({ ...header, returnedPantMinor: 0 }).returning();
       if (!shipment) throw new Error("Shipment save returned no record.");
 
       await saveLines(tx, shipment, previousLines, lines, new Map(registered.map(({ id, kind }) => [id, kind])), reason);

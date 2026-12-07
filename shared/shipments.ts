@@ -10,8 +10,6 @@ export type ShipmentLine = {
 
 export type ShipmentReceipt = {
   arrivedAt: string;
-  pantMinor: number | null;
-  returnedPantMinor: number;
   receiptTotalMinor: number | null;
   receiptNote: string | null;
   lines: ShipmentLine[];
@@ -59,9 +57,14 @@ export function shipmentUnits(line: Pick<ShipmentLine, "quantity" | "unitsPerPac
   return line.quantity * (line.unitsPerPack ?? 1);
 }
 
-export function recordedReceiptAmount(receipt: Pick<ShipmentReceipt, "pantMinor" | "returnedPantMinor"> & {
+export const defaultCanPantMinor = 200;
+
+export function canPant(line: Pick<ShipmentLine, "quantity" | "unitsPerPack">, rate = defaultCanPantMinor) {
+  return shipmentUnits(line) * rate;
+}
+
+export function recordedReceiptAmount(receipt: {
   lines: readonly Pick<ShipmentLine, "netAmountMinor" | "pantMinor">[];
 }) {
-  return receipt.lines.reduce((total, line) => total + line.netAmountMinor + (line.pantMinor ?? 0), 0)
-    + (receipt.pantMinor ?? 0) - receipt.returnedPantMinor;
+  return receipt.lines.reduce((total, line) => total + line.netAmountMinor + (line.pantMinor ?? 0), 0);
 }

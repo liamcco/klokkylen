@@ -44,7 +44,7 @@ export function ProductForm({ product, today, refresh, onSave, onCancel }: {
       };
       return product
         ? catalogueRequest<{ id: string }>("/" + product.id, jsonRequest("PUT", details))
-        : catalogueRequest<{ id: string }>("", jsonRequest("POST", { ...details, initialPrice: readPriceFields(data) }));
+        : catalogueRequest<{ id: string }>("", jsonRequest("POST", { ...details, initialPrice: isUnit ? readPriceFields(data) : undefined }));
     },
     onSuccess: ({ id }) => refresh(id),
   });
@@ -145,7 +145,7 @@ export function ProductForm({ product, today, refresh, onSave, onCancel }: {
           onDraft={setBarcodeDraft}
           onError={setBarcodeError}
         />
-        {!product && (
+        {!product && isUnit && (
           <>
             <Separator />
             <FieldSet>

@@ -1,28 +1,19 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
-import { useState } from "react";
 import type { InventoryValuation } from "../../../../shared/valuation";
 import { apiRequest } from "~/shared/api";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button, buttonVariants } from "~/shared/ui/button";
-import { Input } from "~/shared/ui/input";
-import { Label } from "~/shared/ui/label";
 import { formatPrice } from "../catalogue/format";
 
-const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "medium", timeZone: "UTC" });
+const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "medium", timeZone: "Europe/Oslo" });
 const count = new Intl.NumberFormat();
 
 export function ValuationPage() {
-  const [at, setAt] = useState<string | null>(null);
-  const [inputError, setInputError] = useState<string | null>(null);
   const valuation = useQuery({
-    queryKey: ["valuation", at],
-    queryFn: ({ signal }) => apiRequest<InventoryValuation>(
-      at === null ? "/valuation" : `/valuation?${new URLSearchParams({ at })}`,
-      "Could not load inventory valuation.",
-      { signal },
-    ),
+    queryKey: ["valuation"],
+    queryFn: ({ signal }) => apiRequest<InventoryValuation>("/valuation", "Could not load inventory valuation.", { signal }),
   });
 
   return (
@@ -34,34 +25,10 @@ export function ValuationPage() {
           </Link>
           <Link to="/admin/stock-counts" className={buttonVariants({ variant: "link", className: "px-0" })}>Stock counts</Link>
           <Link to="/admin/liquor" className={buttonVariants({ variant: "link", className: "px-0" })}>Liquor</Link>
-          <Link to="/admin/history" className={buttonVariants({ variant: "link", className: "px-0" })}>History</Link>
+          <Link to="/admin/history" search={{ range: "30" }} className={buttonVariants({ variant: "link", className: "px-0" })}>History</Link>
         </nav>
-        <h1>Inventory valuation</h1>
+        <h1>Current inventory value</h1>
       </header>
-      <form className="mb-5 flex flex-wrap items-end gap-2" onSubmit={(event) => {
-        event.preventDefault();
-        try {
-          const time = new Date(`${new FormData(event.currentTarget).get("at")}Z`).toISOString();
-          setInputError(null);
-          if (time === at) void valuation.refetch();
-          else setAt(time);
-        } catch {
-          setInputError("Enter a valid valuation time.");
-        }
-      }}>
-        <div className="grid gap-2">
-          <Label htmlFor="valuation-time">Historical date and time (UTC)</Label>
-          <Input id="valuation-time" name="at" type="datetime-local"
-            defaultValue={new Date().toISOString().slice(0, 19)} step={1} required />
-        </div>
-        <Button type="submit">Show valuation</Button>
-        <Button type="button" variant="outline" onClick={() => {
-          setInputError(null);
-          if (at === null) void valuation.refetch();
-          else setAt(null);
-        }}>Show current</Button>
-      </form>
-      {inputError && <Alert className="mb-4" variant="destructive"><AlertTitle>{inputError}</AlertTitle></Alert>}
       {valuation.isPending && <p role="status" className="text-sm text-muted-foreground">Calculating valuation…</p>}
       {valuation.isError && <Alert variant="destructive">
         <AlertTitle>{valuation.error.message}</AlertTitle>
@@ -76,7 +43,7 @@ function ValuationTotals({ value }: { value: InventoryValuation }) {
   return (
     <section className="rounded-xl border bg-card p-4 sm:p-5" aria-labelledby="valuation-totals">
       <h2 id="valuation-totals" className="text-sm text-muted-foreground">
-        As of <time dateTime={value.at}>{dateTime.format(new Date(value.at))} UTC</time>
+        As of <time dateTime={value.at}>{dateTime.format(new Date(value.at))}</time> (Oslo time)
       </h2>
       <div className="mt-3 grid gap-4 sm:grid-cols-2">
         <section>
@@ -95,17 +62,11 @@ function ValuationTotals({ value }: { value: InventoryValuation }) {
           )}
         </section>
         <section>
-          <h3 className="font-semibold">Selling-price value</h3>
+          <h3 className="font-semibold">Selling value</h3>
           <p className="text-2xl font-semibold tabular-nums">{formatPrice(value.sellingValueMinor)}</p>
+          <p className="text-sm text-muted-foreground">Drinks sold by the can or bottle</p>
         </section>
       </div>
-      <section className="mt-4 border-t pt-4">
-        <h3 className="font-semibold">Recorded pant</h3>
-        <dl className="mt-2 grid max-w-xs grid-cols-[1fr_auto] gap-x-3 gap-y-1 text-sm">
-          <dt>Paid</dt><dd className="text-right tabular-nums">{formatPrice(value.pantPaidMinor)}</dd>
-          <dt>Credited</dt><dd className="text-right tabular-nums">{formatPrice(value.pantCreditedMinor)}</dd>
-        </dl>
-      </section>
     </section>
   );
 }

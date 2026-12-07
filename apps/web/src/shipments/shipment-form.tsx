@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { maxStockQuantity } from "../../../../shared/stock-counts";
-import { recordedReceiptAmount, shipmentUnits, type Shipment, type ShipmentLine } from "../../../../shared/shipments";
+import { canPant, defaultCanPantMinor, recordedReceiptAmount, shipmentUnits, type Shipment, type ShipmentLine } from "../../../../shared/shipments";
 import type { ProductList } from "../../../../shared/catalogue";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
@@ -24,7 +24,7 @@ type LineDraft = {
   packed: boolean;
   unitsPerPack: string;
   net: string;
-  pant: string;
+  pantPerCan: string;
   note: string;
 };
 
@@ -33,10 +33,11 @@ function amountText(minor: number | null) {
 }
 
 function draftLine(line?: ShipmentLine): LineDraft {
+  const rate = line?.pantMinor != null ? line.pantMinor / shipmentUnits(line) : defaultCanPantMinor;
   return {
     key: crypto.randomUUID(), id: line?.id ?? null, productId: line?.productId ?? "", quantity: String(line?.quantity ?? 1),
     packed: line?.unitsPerPack != null, unitsPerPack: String(line?.unitsPerPack ?? ""),
-    net: amountText(line?.netAmountMinor ?? null), pant: amountText(line?.pantMinor ?? null),
+    net: amountText(line?.netAmountMinor ?? null), pantPerCan: amountText(rate === defaultCanPantMinor ? null : rate),
     note: line?.note ?? "",
   };
 }
@@ -59,9 +60,6 @@ export function ShipmentForm({ catalogue, original, onCancel, onSave }: {
   const [arrival, setArrival] = useState(() => localDateTime(initialArrival));
   const [lines, setLines] = useState(() => original?.lines.map(draftLine) ?? [draftLine()]);
   const [creatingFor, setCreatingFor] = useState<string | null>(null);
-  const [pantMode, setPantMode] = useState(original?.lines.some((line) => line.pantMinor !== null) ? "line" : "shipment");
-  const [pant, setPant] = useState(amountText(original?.pantMinor ?? null));
-  const [returned, setReturned] = useState(amountText(original?.returnedPantMinor || null));
   const [total, setTotal] = useState(amountText(original?.receiptTotalMinor ?? null));
   const [receiptNote, setReceiptNote] = useState(original?.receiptNote ?? "");
   const [reason, setReason] = useState("");
@@ -71,23 +69,22 @@ export function ShipmentForm({ catalogue, original, onCancel, onSave }: {
     setLines((current) => current.map((line) => line.key === key ? { ...line, ...changes } : line));
   }
 
-  const liquorIds = new Set(catalogue.products.filter(({ kind }) => kind === "liquor").map(({ id }) => id));
-  const hasPantLines = lines.some((line) => !liquorIds.has(line.productId));
+  const canIds = new Set(catalogue.products.filter(({ container }) => container === "can").map(({ id }) => id));
   const lineAmounts = lines.map((line) => ({
     id: line.id,
     productId: line.productId, quantity: Number(line.quantity),
     unitsPerPack: line.packed ? Number(line.unitsPerPack) : null,
     netAmountMinor: minorAmount(line.net) ?? NaN,
-    pantMinor: pantMode === "line" && !liquorIds.has(line.productId) ? minorAmount(line.pant) : null,
+    pantPerCanMinor: canIds.has(line.productId) ? minorAmount(line.pantPerCan) : null,
     note: line.note,
   }));
-  const amounts = {
-    lines: lineAmounts,
-    pantMinor: (hasPantLines || original?.pantMinor != null) && pantMode === "shipment" ? minorAmount(pant) : null,
-    returnedPantMinor: minorAmount(returned) ?? 0,
-  };
+  const previewLines = lineAmounts.map((line) => ({
+    ...line,
+    pantMinor: canIds.has(line.productId) ? canPant(line, line.pantPerCanMinor ?? defaultCanPantMinor) : null,
+  }));
+  const totalPant = previewLines.reduce((sum, line) => sum + (line.pantMinor ?? 0), 0);
   const receiptTotalMinor = minorAmount(total, true);
-  const recorded = recordedReceiptAmount(amounts);
+  const recorded = recordedReceiptAmount({ lines: previewLines });
   const difference = receiptTotalMinor === null ? null : receiptTotalMinor - recorded;
 
   const save = useMutation({
@@ -100,7 +97,7 @@ export function ShipmentForm({ catalogue, original, onCancel, onSave }: {
         throw new Error("Enter receipt and pant amounts with up to two decimal places.");
       }
       return shipmentRequest<{ id: string }>(original ? `/${original.id}/corrections` : "", jsonRequest("POST", {
-        arrivedAt: date.toISOString(), ...amounts, receiptTotalMinor, receiptNote,
+        arrivedAt: date.toISOString(), lines: lineAmounts, receiptTotalMinor, receiptNote,
         revision: original?.revision, reason,
       }));
     },
@@ -127,12 +124,6 @@ export function ShipmentForm({ catalogue, original, onCancel, onSave }: {
             <Label className="grid gap-2">Arrived at
               <Input type="datetime-local" step={1} required value={arrival} onChange={(event) => setArrival(event.target.value)} />
             </Label>
-            {(hasPantLines || original?.pantMinor != null) && <Label className="grid gap-2">Pant charged
-              <NativeSelect className="w-full" value={pantMode} onChange={(event) => setPantMode(event.target.value)}>
-                <NativeSelectOption value="shipment">Once for the shipment</NativeSelectOption>
-                <NativeSelectOption value="line">On each eligible line</NativeSelectOption>
-              </NativeSelect>
-            </Label>}
           </div>
           <fieldset className="min-w-0">
             <legend className="font-semibold">Receipt lines</legend>
@@ -141,8 +132,9 @@ export function ShipmentForm({ catalogue, original, onCancel, onSave }: {
             </Label>
             <div className="mt-3 divide-y border-y">
               {lines.map((line, index) => {
-                const units = shipmentUnits(lineAmounts[index]!);
-                const net = lineAmounts[index]!.netAmountMinor;
+                const amounts = previewLines[index]!;
+                const units = shipmentUnits(amounts);
+                const net = amounts.netAmountMinor;
                 return (
                   <fieldset key={line.key} className="min-w-0 py-3">
                     <legend className="sr-only">Receipt line {index + 1}</legend>
@@ -150,7 +142,7 @@ export function ShipmentForm({ catalogue, original, onCancel, onSave }: {
                       <div className="flex flex-wrap items-end gap-2">
                         <Label className="grid min-w-48 flex-1 gap-2">Product
                           <NativeSelect className="w-full" value={line.productId} required
-                            onChange={(event) => updateLine(line.key, { productId: event.target.value })}>
+                            onChange={(event) => updateLine(line.key, { productId: event.target.value, pantPerCan: "" })}>
                             <NativeSelectOption value="">Choose a product</NativeSelectOption>
                             {catalogue.products.filter((product) => product.id === line.productId || matching.has(product.id))
                               .map((product) => (
@@ -181,16 +173,21 @@ export function ShipmentForm({ catalogue, original, onCancel, onSave }: {
                           <Input type="number" inputMode="numeric" required min={1} max={maxStockQuantity}
                             value={line.unitsPerPack} onChange={(event) => updateLine(line.key, { unitsPerPack: event.target.value })} />
                         </Label>}
-                        <Label className="grid gap-2">Net amount (SEK)
+                        <Label className="grid gap-2">Net amount excl. pant (SEK)
                           <Input inputMode="decimal" required value={line.net}
                             onChange={(event) => updateLine(line.key, { net: event.target.value })} />
                         </Label>
                       </div>
                       <div className="grid gap-3 sm:grid-cols-2">
-                        {pantMode === "line" && !liquorIds.has(line.productId) && <Label className="grid gap-2">Pant charged (SEK)
-                          <Input inputMode="decimal" value={line.pant}
-                            onChange={(event) => updateLine(line.key, { pant: event.target.value })} />
-                        </Label>}
+                        {amounts.pantMinor !== null && <div className="grid gap-1.5">
+                          <Label className="grid gap-2">Pant per can (SEK)
+                            <Input inputMode="decimal" placeholder={(defaultCanPantMinor / 100).toFixed(2)}
+                              value={line.pantPerCan} onChange={(event) => updateLine(line.key, { pantPerCan: event.target.value })} />
+                          </Label>
+                          {Number.isFinite(amounts.pantMinor) && units > 0 && <p className="text-sm text-muted-foreground">
+                            Line pant <span className="font-medium tabular-nums text-foreground">{formatPrice(amounts.pantMinor)}</span>
+                          </p>}
+                        </div>}
                         <Label className="grid gap-2">Line note (optional)
                           <Input maxLength={1000} value={line.note} onChange={(event) => updateLine(line.key, { note: event.target.value })} />
                         </Label>
@@ -208,20 +205,18 @@ export function ShipmentForm({ catalogue, original, onCancel, onSave }: {
           </fieldset>
           <fieldset className="grid min-w-0 gap-3">
             <legend className="mb-2 font-semibold">Receipt totals</legend>
-            <div className="grid gap-3 sm:grid-cols-3">
-              {(hasPantLines || original?.pantMinor != null) && pantMode === "shipment" && <Label className="grid gap-2">Pant charged (SEK)
-                <Input inputMode="decimal" value={pant} onChange={(event) => setPant(event.target.value)} />
-              </Label>}
-              <Label className="grid gap-2">Returned-empty credit (SEK)
-                <Input inputMode="decimal" value={returned} onChange={(event) => setReturned(event.target.value)} />
-              </Label>
+            <div className="grid gap-3 sm:grid-cols-2">
               <Label className="grid gap-2">Receipt total (optional, SEK)
                 <Input inputMode="decimal" value={total} onChange={(event) => setTotal(event.target.value)} />
               </Label>
             </div>
-            {difference !== null && Number.isFinite(difference) && <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 border-y py-2 text-sm tabular-nums sm:max-w-sm" aria-live="polite">
-              <dt>Recorded amount</dt><dd>{formatPrice(recorded)}</dd>
-              <dt className="font-semibold">Difference from receipt total</dt><dd className="font-semibold">{formatPrice(difference)}</dd>
+            {Number.isFinite(recorded) && <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 border-y py-2 text-sm tabular-nums sm:max-w-sm" aria-live="polite">
+              <dt>Pant on cans</dt><dd className="text-right">{formatPrice(totalPant)}</dd>
+              <dt>Recorded amount</dt><dd className="text-right">{formatPrice(recorded)}</dd>
+              {difference !== null && Number.isFinite(difference) && <>
+                <dt className="font-semibold">Difference from receipt total</dt>
+                <dd className="text-right font-semibold">{formatPrice(difference)}</dd>
+              </>}
             </dl>}
             <Label className="grid gap-2">Receipt note (optional)
               <Textarea maxLength={1000} value={receiptNote} onChange={(event) => setReceiptNote(event.target.value)} />
@@ -242,7 +237,7 @@ export function ShipmentForm({ catalogue, original, onCancel, onSave }: {
           <h3 className="mb-3 font-semibold">Create product</h3>
           <ProductForm today={catalogue.today} refresh={() => refreshStock(queryClient)}
             onCancel={() => setCreatingFor(null)} onSave={(id) => {
-              updateLine(creatingFor, { productId: id });
+              updateLine(creatingFor, { productId: id, pantPerCan: "" });
               setCreatingFor(null);
             }} />
         </div>

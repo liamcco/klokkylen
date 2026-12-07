@@ -42,25 +42,10 @@ export async function valuationAt(db: PostgresJsDatabase, at: Date): Promise<Inv
   const time = sql`valuation.at`;
   // Read all totals in one statement so they share a snapshot while records are being corrected.
   const [totals] = await db.execute<Omit<InventoryValuation, "at">>(sql`
-    with valuation as (
-      select ${at.toISOString()}::timestamptz as at
-    ), recorded_shipments as (
-      select shipment.id, shipment.pant_minor, shipment.returned_pant_minor
-      from klokkylen.shipments shipment cross join valuation
-      where shipment.arrived_at <= valuation.at
-    ), pant_totals as (
-      select coalesce(sum(pant_minor), 0) + (
-        select coalesce(sum(line.pant_minor), 0)
-        from recorded_shipments shipment join klokkylen.shipment_lines line on line.shipment_id = shipment.id
-      ) as paid, coalesce(sum(returned_pant_minor), 0) as credited
-      from recorded_shipments
-    )
-    select
-      inventory."knownPurchaseValueMinor", inventory."liquorPurchaseValueMinor",
-      inventory."unknownCostUnits", inventory."unknownCostBottles", inventory."sellingValueMinor",
-      pant_totals.paid::double precision as "pantPaidMinor",
-      pant_totals.credited::double precision as "pantCreditedMinor"
-    from valuation cross join lateral (${stockAndValueAt(time)}) inventory cross join pant_totals
+    select inventory."knownPurchaseValueMinor", inventory."liquorPurchaseValueMinor",
+      inventory."unknownCostUnits", inventory."unknownCostBottles", inventory."sellingValueMinor"
+    from (select ${at.toISOString()}::timestamptz as at) valuation
+    cross join lateral (${stockAndValueAt(time)}) inventory
   `);
   if (!totals) throw new Error("Valuation totals query returned no record.");
   return { at: at.toISOString(), ...totals };

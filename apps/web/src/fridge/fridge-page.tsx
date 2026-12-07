@@ -7,7 +7,7 @@ import { Button } from "~/shared/ui/button";
 import { cn } from "~/shared/utils";
 import { catalogueRequest } from "../catalogue/api";
 import { drinkMeasurements, formatPrice, shelfLabels } from "../catalogue/format";
-import { DrinkArt } from "./drink-art";
+import { ProductArt } from "./drink-art";
 import { FridgeShelf } from "./fridge-shelf";
 import { LiquorDrawer } from "./liquor-drawer";
 
@@ -79,7 +79,7 @@ function DrinkSlot({ drink }: { drink: FridgeDrink }) {
   return (
     <>
       <div className={cn("fridge-art", soldOut && "opacity-35 grayscale")}>
-        <DrinkArt container={drink.container} className="h-full w-auto max-w-full" />
+        <ProductArt container={drink.container} imageUrl={drink.imageUrl} className="h-full w-auto max-w-full" />
       </div>
       <div className={cn("fridge-tag", soldOut && "border-t-border text-muted-foreground")}>
         <p className="break-words font-semibold">{drink.name}</p>
@@ -99,7 +99,7 @@ function DrinkList({ shelf, drinks }: { shelf: FridgeDrink["shelf"]; drinks: Fri
       <ul className="divide-y">
         {drinks.map((drink) => (
           <li key={drink.id} className="flex items-center gap-3 py-2 text-sm">
-            <DrinkArt container={drink.container} className={cn(
+            <ProductArt container={drink.container} imageUrl={drink.imageUrl} className={cn(
               "h-9 w-6 shrink-0 text-primary/75",
               drink.availability === "Sold out" && "opacity-35 grayscale",
             )} />

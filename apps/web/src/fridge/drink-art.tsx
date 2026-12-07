@@ -1,4 +1,43 @@
+import { useState } from "react";
+import { TriangleAlert } from "lucide-react";
 import type { ProductDetails } from "../../../../shared/catalogue";
+import { cn } from "~/shared/utils";
+
+type ProductArtProps = Pick<ProductDetails, "container" | "imageUrl"> & {
+  className?: string;
+  warnOnError?: boolean;
+};
+
+export function ProductArt({ imageUrl, container, className, warnOnError }: ProductArtProps) {
+  return imageUrl
+    ? <LinkedProductArt key={imageUrl} imageUrl={imageUrl} className={className} warnOnError={warnOnError} />
+    : <DrinkArt container={container} className={className} />;
+}
+
+function LinkedProductArt({ imageUrl, className, warnOnError }: {
+  imageUrl: string;
+  className?: string;
+  warnOnError?: boolean;
+}) {
+  const [failed, setFailed] = useState(false);
+
+  if (!failed) {
+    return <img src={imageUrl} alt="" loading="lazy" referrerPolicy="no-referrer"
+      className={cn("object-contain object-bottom", className)} onError={() => setFailed(true)} />;
+  }
+
+  return (
+    <>
+      <DrinkArt container="bottle" className={className} />
+      {warnOnError && (
+        <span title="Product image could not load" className="absolute -top-1 -right-1 rounded-full bg-card p-0.5 text-amber-700">
+          <TriangleAlert className="size-3.5" aria-hidden="true" />
+          <span className="sr-only">Product image could not load</span>
+        </span>
+      )}
+    </>
+  );
+}
 
 export function DrinkArt({ container, className }: { container: ProductDetails["container"]; className?: string }) {
   return container === "can" ? (

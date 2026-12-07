@@ -111,12 +111,40 @@ integrationTest("projects active shelf drinks and current prices for the fridge"
 
   const fridge = await (await request("/fridge")).json();
   expect(fridge.find((drink: { id: string }) => drink.id === id)).toEqual({
-    id, name, shelf: "cider-seltzer", container: "can", volumeMl: 330, alcoholByVolume: null, currentPriceMinor: 4500, availability: "Sold out",
+    id, name, shelf: "cider-seltzer", container: "can", volumeMl: 330, alcoholByVolume: null, imageUrl: null,
+    currentPriceMinor: 4500, availability: "Sold out",
   });
   expect(fridge.some((drink: { id: string }) => drink.id === liquorId)).toBe(false);
   expect((await request("/" + id + "/status", "PATCH", { active: false })).status).toBe(200);
   const updated = await (await request("/fridge")).json();
   expect(updated.some((drink: { id: string }) => drink.id === id)).toBe(false);
+});
+
+integrationTest("sets, replaces and clears the image URL shown in the catalogue and fridge", async () => {
+  const name = "Linked image " + crypto.randomUUID();
+  const product = { ...sample, name, barcodes: [] };
+  const imageUrl = "https://example.com/drink.webp";
+  const replacement = "https://example.com/image?url=%2Fother.webp&w=400";
+  const created = await request("", "POST", { ...product, imageUrl });
+  expect(created.status).toBe(201);
+  const { id } = await created.json();
+  const path = "/" + id;
+
+  async function expectImage(expected: string | null) {
+    const catalogue = await request("?q=" + encodeURIComponent(name));
+    expect(await catalogue.json()).toMatchObject({ products: [{ id, imageUrl: expected }] });
+    const fridge = await (await request("/fridge")).json();
+    expect(fridge.find((drink: { id: string }) => drink.id === id)).toMatchObject({ imageUrl: expected });
+  }
+
+  await expectImage(imageUrl);
+  expect((await request(path, "PUT", { ...product, imageUrl: "data:image/webp;base64,AAAA" })).status).toBe(400);
+  expect((await request(path, "PUT", product)).status).toBe(200);
+  await expectImage(imageUrl);
+  expect((await request(path, "PUT", { ...product, imageUrl: replacement })).status).toBe(200);
+  await expectImage(replacement);
+  expect((await request(path, "PUT", { ...product, imageUrl: null })).status).toBe(200);
+  await expectImage(null);
 });
 
 integrationTest("schedules future prices and corrects an earlier price with an audit history", async () => {

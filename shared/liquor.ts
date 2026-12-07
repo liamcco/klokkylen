@@ -1,8 +1,8 @@
+import type { Product } from "./catalogue";
+
 export const maxLiquorBottlesPerEntry = 1000;
 
-export type LiquorProduct = {
-  id: string;
-  name: string;
+export type LiquorProduct = Pick<Product, "id" | "name" | "imageUrl"> & {
   opened: number;
   unopened: number;
   hasOpeningStock: boolean;

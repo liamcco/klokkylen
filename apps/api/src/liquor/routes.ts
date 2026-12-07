@@ -50,6 +50,7 @@ export function liquorRoutes(db: PostgresJsDatabase | undefined) {
   routes.get("/", async (c) => c.json(await db.select({
     id: products.id,
     name: products.name,
+    imageUrl: products.imageUrl,
     hasOpeningStock: sql<boolean>`${liquorOpeningStock.productId} is not null`,
     opened: sql<number>`count(${liquorBottles.openedAt})`.mapWith(Number),
     unopened: sql<number>`count(${liquorBottles.id}) - count(${liquorBottles.openedAt})`.mapWith(Number),

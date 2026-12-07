@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { containers, shelves } from "../../../../shared/catalogue";
+import { containers, maxProductImageUrlLength, shelves } from "../../../../shared/catalogue";
 import type { Product, ProductDetails } from "../../../../shared/catalogue";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
@@ -40,6 +40,7 @@ export function ProductForm({ product, today, refresh, onSave, onCancel }: {
         container: isUnit ? data.get("container") as ProductDetails["container"] : null,
         volumeMl: volumeCl === null ? null : Math.round(volumeCl * 10),
         alcoholByVolume: readOptionalDecimal(abv, "ABV", 2),
+        imageUrl: String(data.get("imageUrl")).trim() || null,
         barcodes,
       };
       return product
@@ -135,6 +136,12 @@ export function ProductForm({ product, today, refresh, onSave, onCancel }: {
               )}
             </Field>
           )}
+          <Field>
+            <FieldLabel htmlFor="product-image-url">Image URL (optional)</FieldLabel>
+            <Input id="product-image-url" name="imageUrl" type="url" maxLength={maxProductImageUrlLength}
+              defaultValue={product?.imageUrl ?? ""} aria-describedby="product-image-hint" />
+            <FieldDescription id="product-image-hint">Paste a direct HTTPS image link. A transparent WebP works well on the shelf.</FieldDescription>
+          </Field>
         </div>
         <Separator />
         <BarcodeField

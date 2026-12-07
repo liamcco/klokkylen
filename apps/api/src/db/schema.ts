@@ -19,6 +19,7 @@ export const products = klokkylen.table("products", {
   container: container(),
   volumeMl: integer("volume_ml"),
   alcoholByVolume: numeric("alcohol_by_volume", { precision: 5, scale: 2, mode: "number" }),
+  imageUrl: text("image_url"),
   active: boolean().notNull().default(true),
 }, (table) => [
   check("products_shelf_matches_kind", sql`(${table.kind} = 'unit') = (${table.shelf} is not null)`),

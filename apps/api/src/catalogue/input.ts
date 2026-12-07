@@ -1,4 +1,4 @@
-import { containers, productKinds, shelves } from "../../../../shared/catalogue";
+import { containers, maxProductImageUrlLength, productKinds, shelves } from "../../../../shared/catalogue";
 import type { Price, ProductDetails } from "../../../../shared/catalogue";
 
 import { RequestError, readText } from "../http-input";
@@ -7,7 +7,17 @@ function isOneOf<T>(values: readonly T[], value: unknown): value is T {
   return values.some((option) => option === value);
 }
 
-export function readProduct(input: Record<string, unknown>): ProductDetails {
+function readImageUrl(value: unknown) {
+  if (value === undefined || value === null) return value;
+  const text = readText(value, "Image URL", maxProductImageUrlLength);
+  const url = URL.parse(text);
+  if (!url || url.protocol !== "https:" || url.username || url.password) {
+    throw new RequestError("Enter a direct HTTPS image URL.");
+  }
+  return url.href;
+}
+
+export function readProduct(input: Record<string, unknown>): Omit<ProductDetails, "imageUrl"> & { imageUrl?: string | null } {
   const name = readText(input.name, "Name", 160);
   const { kind, container, shelf } = input;
   if (!isOneOf(productKinds, kind)) throw new RequestError("Choose a product kind.");
@@ -46,6 +56,7 @@ export function readProduct(input: Record<string, unknown>): ProductDetails {
     shelf: isOneOf(shelves, shelf) ? shelf : null,
     volumeMl,
     alcoholByVolume,
+    imageUrl: readImageUrl(input.imageUrl),
     barcodes,
   };
 }

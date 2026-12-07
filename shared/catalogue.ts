@@ -1,6 +1,7 @@
 export const productKinds = ["unit", "liquor"] as const;
 export const shelves = ["beer", "cider-seltzer", "alcohol-free", "other"] as const;
 export const containers = ["can", "bottle"] as const;
+export const maxProductImageUrlLength = 4096;
 
 export type ProductDetails = {
   name: string;
@@ -9,6 +10,7 @@ export type ProductDetails = {
   container: (typeof containers)[number] | null;
   volumeMl: number | null;
   alcoholByVolume: number | null;
+  imageUrl: string | null;
   barcodes: string[];
 };
 
@@ -47,7 +49,7 @@ export function stockAvailability(quantity: number) {
   return quantity > 0 ? "Low stock" : "Sold out";
 }
 
-export type FridgeDrink = Pick<Product, "id" | "name" | "currentPriceMinor" | "volumeMl" | "alcoholByVolume"> & {
+export type FridgeDrink = Pick<Product, "id" | "name" | "currentPriceMinor" | "volumeMl" | "alcoholByVolume" | "imageUrl"> & {
   availability: ReturnType<typeof stockAvailability>;
   shelf: NonNullable<Product["shelf"]>;
   container: NonNullable<Product["container"]>;

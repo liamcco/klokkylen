@@ -8,7 +8,7 @@ import { Card, CardAction, CardContent, CardHeader } from "~/shared/ui/card";
 import { Input } from "~/shared/ui/input";
 import { Button } from "~/shared/ui/button";
 import { catalogueRequest, jsonRequest, productsQuery } from "./api";
-import { DrinkArt } from "../fridge/drink-art";
+import { ProductArt } from "../fridge/drink-art";
 import { drinkMeasurements, formatPrice, shelfLabels } from "./format";
 import { PriceHistory } from "./price-history";
 import { ProductForm } from "./product-form";
@@ -165,8 +165,8 @@ function ProductGroup({ name, products, selectedId, select }: {
               className="h-auto w-full justify-start gap-3 rounded-md px-3 py-2.5 text-left whitespace-normal aria-pressed:bg-muted"
               onClick={() => select(item)}
             >
-              <span className="flex h-10 w-8 shrink-0 items-end justify-center rounded bg-muted/70 p-1 text-primary/75">
-                <DrinkArt container={item.container} className="size-full" />
+              <span className="relative flex h-10 w-8 shrink-0 items-end justify-center rounded bg-muted/70 p-1 text-primary/75">
+                <ProductArt container={item.container} imageUrl={item.imageUrl} className="size-full" warnOnError />
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block break-words font-semibold">{item.name}</span>

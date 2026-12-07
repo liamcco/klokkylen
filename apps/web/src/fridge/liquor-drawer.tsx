@@ -4,7 +4,7 @@ import type { LiquorProduct } from "../../../../shared/liquor";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
 import { liquorProductsQuery } from "../liquor/api";
-import { DrinkArt } from "./drink-art";
+import { ProductArt } from "./drink-art";
 import { FridgeShelf } from "./fridge-shelf";
 
 export function LiquorDrawer({ view, perPage }: { view: "fridge" | "list"; perPage: number }) {
@@ -34,7 +34,7 @@ export function LiquorDrawer({ view, perPage }: { view: "fridge" | "list"; perPa
           <ul className="divide-y">
             {bottles.map((product) => (
               <li key={product.id} className="flex items-center gap-3 py-2 text-sm">
-                <DrinkArt container="bottle" className="h-9 w-6 shrink-0 text-[#865432]" />
+                <ProductArt container="bottle" imageUrl={product.imageUrl} className="h-9 w-6 shrink-0 text-[#865432]" />
                 <div className="min-w-0"><BottleLabel product={product} /></div>
               </li>
             ))}
@@ -57,7 +57,7 @@ export function LiquorDrawer({ view, perPage }: { view: "fridge" | "list"; perPa
           <FridgeShelf key={perPage} name="Liquor" items={bottles} perPage={perPage} emptyMessage={emptyMessage}
             renderItem={(product) => (
               <>
-                <div className="fridge-art"><DrinkArt container="bottle" className="h-full w-auto max-w-full" /></div>
+                <div className="fridge-art"><ProductArt container="bottle" imageUrl={product.imageUrl} className="h-full w-auto max-w-full" /></div>
                 <div className="fridge-tag"><BottleLabel product={product} /></div>
               </>
             )} />

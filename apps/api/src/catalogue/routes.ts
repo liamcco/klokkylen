@@ -55,6 +55,7 @@ export function catalogueRoutes(db: PostgresJsDatabase | undefined) {
       container: products.container,
       volumeMl: products.volumeMl,
       alcoholByVolume: products.alcoholByVolume,
+      imageUrl: products.imageUrl,
       currentPriceMinor: currentPrice(osloDate.format(new Date())),
       expectedStock,
     }).from(products)

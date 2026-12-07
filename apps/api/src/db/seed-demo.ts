@@ -72,7 +72,6 @@ function generateHistory(firstDay: number) {
         countCorrections.push({
           countId: id, productId: can.id, revision: 1, previousQuantity: can.onHand + randomInt(1, 3),
           previousOpeningUnitCostMinor: null, previousNote: note,
-          reason: "Recounted after reading the wrong tally on the count sheet.",
           correctedAt: new Date(countedAt.getTime() + hourMs / 2),
         });
       }

@@ -7,12 +7,15 @@ import { AppDialog } from "~/shared/ui/dialog";
 import { Button } from "~/shared/ui/button";
 import { Input } from "~/shared/ui/input";
 import { Label } from "~/shared/ui/label";
-import { Textarea } from "~/shared/ui/textarea";
 import { jsonRequest } from "~/shared/api";
 import { formatPrice, readOptionalDecimal } from "../catalogue/format";
 import { refreshStock, stockCountRequest } from "./api";
 
 const dateTime = new Intl.DateTimeFormat("sv-SE", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Oslo" });
+
+const previousCountDate = new Intl.DateTimeFormat("en-AU", {
+  day: "numeric", month: "numeric", year: "2-digit", timeZone: "Europe/Oslo",
+});
 
 function CountTime({ value }: { value: string }) {
   return <time dateTime={value}>{dateTime.format(new Date(value))}</time>;
@@ -34,7 +37,6 @@ export function CountDetails({ id }: { id: string }) {
         <Button variant="link" className="w-fit px-0" onClick={() => void count.refetch()}>Försök igen</Button>
       </Alert>}
       {count.data && <>
-        <p className="mb-2 text-muted-foreground">Sparad <CountTime value={count.data.savedAt} /></p>
         {locked && <p className="mb-2 text-muted-foreground">Inventeringar som är äldre än 30 dagar kan bara visas.</p>}
         <ul className="divide-y rounded-lg border px-3">
           {count.data.items.map((item) => (
@@ -46,7 +48,7 @@ export function CountDetails({ id }: { id: string }) {
                 </Button>}
               </div>
               {item.previousCountedAt && <p className="text-muted-foreground">
-                Från <CountTime value={item.previousCountedAt} /> till <CountTime value={count.data.countedAt} />
+                Senast räknad <time dateTime={item.previousCountedAt}>{previousCountDate.format(new Date(item.previousCountedAt))}</time>
               </p>}
               <dl className="flex flex-wrap gap-x-6 gap-y-2">
                 <div><dt>{item.expectedQuantity === null ? "Ingångslager" : "Räknat"}</dt><dd className="font-semibold tabular-nums">{item.quantity}</dd></div>
@@ -68,19 +70,22 @@ export function CountDetails({ id }: { id: string }) {
                 <details className="text-muted-foreground">
                   <summary className="w-fit cursor-pointer">Korrigeringshistorik ({item.corrections.length})</summary>
                   <ul className="mt-2 grid gap-2 border-l pl-3">
-                    {item.corrections.map((correction, index) => (
-                      <li key={correction.revision} className="break-words">
+                    {item.corrections.map((correction, index) => {
+                      const nextQuantity = item.corrections[index - 1]?.previousQuantity ?? item.quantity;
+                      return <li key={correction.revision} className="break-words">
                         <p>Korrigerad <CountTime value={correction.correctedAt} />{correction.correctedBy && ` av ${correction.correctedBy}`}</p>
-                        <p>Tidigare antal var {correction.previousQuantity}.</p>
+                        {correction.previousQuantity !== nextQuantity && <p className="tabular-nums">
+                          <del><span className="sr-only">Tidigare antal </span>{correction.previousQuantity}</del>{" "}
+                          <span className="sr-only">Korrigerat antal </span>{nextQuantity}
+                        </p>}
                         {correction.previousOpeningUnitCostMinor !==
                           (index === 0 ? item.openingUnitCostMinor : item.corrections[index - 1]?.previousOpeningUnitCostMinor) && (
                           <p>Tidigare inköpspris per enhet var {correction.previousOpeningUnitCostMinor === null
                             ? "okänt" : formatPrice(correction.previousOpeningUnitCostMinor)}.</p>
                         )}
                         {correction.previousNote && <p>Tidigare anteckning: {correction.previousNote}</p>}
-                        <p>{correction.reason}</p>
-                      </li>
-                    ))}
+                      </li>;
+                    })}
                   </ul>
                 </details>
               )}
@@ -108,9 +113,7 @@ function CorrectionForm({ id, original, close }: { id: string; original: StockCo
       }
       return stockCountRequest(`/${id}/items/${original.productId}/corrections`, jsonRequest("POST", {
         quantity: Number(data.get("quantity")),
-        note: data.get("note"),
         revision: original.revision,
-        reason: data.get("reason"),
         openingUnitCostMinor: cost === null ? undefined : amountMinor,
       }));
     },
@@ -131,10 +134,6 @@ function CorrectionForm({ id, original, close }: { id: string; original: StockCo
           <Input name="quantity" className="w-28" type="number" min={0} max={maxStockQuantity} step={1}
             inputMode="numeric" defaultValue={original.quantity} required />
         </Label>
-        <Label className="grid gap-2">
-          Anteckning (valfri)
-          <Input name="note" defaultValue={original.note ?? ""} maxLength={1000} />
-        </Label>
         {(original.openingCostCountId === id ||
           (original.previousCountedAt === null && original.openingCostCountId === null)) && (
           <Label className="grid gap-2">
@@ -143,10 +142,6 @@ function CorrectionForm({ id, original, close }: { id: string; original: StockCo
               defaultValue={original.openingUnitCostMinor === null ? "" : String(original.openingUnitCostMinor / 100)} />
           </Label>
         )}
-        <Label className="grid gap-2">
-          Orsak till korrigering
-          <Textarea name="reason" maxLength={1000} required />
-        </Label>
         <div className="dialog-actions mt-2">
           {save.isError && <Alert variant="destructive" className="w-full"><AlertTitle>{save.error.message}</AlertTitle></Alert>}
           <Button type="button" variant="outline" className="h-11" onClick={close}>Avbryt</Button>

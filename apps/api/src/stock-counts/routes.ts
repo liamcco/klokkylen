@@ -132,7 +132,7 @@ export function stockCountRoutes(db: PostgresJsDatabase | undefined) {
     const body = await readBody(c);
     const observation = readObservation(body);
     const submittedCost = readOpeningUnitCost(body.openingUnitCostMinor);
-    const reason = readText(body.reason, "Correction reason", 1000);
+    const reason = body.reason == null ? null : readText(body.reason, "Correction reason", 1000);
     await db.transaction(async (tx) => {
       if (submittedCost !== undefined) {
         await tx.select({ id: products.id }).from(products).where(eq(products.id, productId)).for("update");
@@ -159,7 +159,8 @@ export function stockCountRoutes(db: PostgresJsDatabase | undefined) {
           .where(and(eq(stockCountItems.productId, productId), isNotNull(stockCountItems.openingUnitCostMinor)));
         if (existingCost) throw new RequestError("This drink already has an opening unit cost on another stock count.", 409);
       }
-      if (observation.quantity === previous.quantity && observation.note === previous.note &&
+      const note = body.note === undefined ? previous.note : observation.note;
+      if (observation.quantity === previous.quantity && note === previous.note &&
           openingUnitCostMinor === previous.openingUnitCostMinor) {
         throw new RequestError("Change the quantity, note, or opening unit cost.");
       }
@@ -173,7 +174,7 @@ export function stockCountRoutes(db: PostgresJsDatabase | undefined) {
         reason,
       });
       await tx.update(stockCountItems).set({
-        ...observation, openingUnitCostMinor, revision: previous.revision + 1,
+        quantity: observation.quantity, note, openingUnitCostMinor, revision: previous.revision + 1,
       }).where(target);
     });
     return c.json({ id: countId }, 201);

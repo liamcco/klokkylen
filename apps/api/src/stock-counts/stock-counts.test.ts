@@ -112,7 +112,11 @@ integrationTest("audits corrections and recalculates inferred sales and member a
   expect(await fridge()).toMatchObject({ availability: "Low stock" });
 
   const closingPath = correctionPath(closing.id, drink.id);
-  expect((await request(closingPath, "POST", { quantity: 4, revision: 1, reason: "One in reserve" })).status).toBe(201);
+  expect((await request(closingPath, "POST", { quantity: 4, revision: 1 })).status).toBe(201);
+  expect((await request(path, "POST", { quantity: 5, revision: 2 })).status).toBe(201);
+  expect((await countDetails(opening.id)).items).toMatchObject([{
+    quantity: 5, note: "Rechecked tally", corrections: [{ reason: null }, { reason: "Duplicate tray" }],
+  }]);
   expect(await fridge()).toMatchObject({ availability: "In stock" });
   expect((await request(closingPath, "POST", { quantity: 0, revision: 2, reason: "Corrected tally" })).status).toBe(201);
   expect(await fridge()).toBeUndefined();

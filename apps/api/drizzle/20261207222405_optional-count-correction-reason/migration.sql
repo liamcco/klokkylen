@@ -1,0 +1,1 @@
+ALTER TABLE "klokkylen"."stock_count_corrections" ALTER COLUMN "reason" DROP NOT NULL;

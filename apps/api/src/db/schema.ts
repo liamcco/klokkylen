@@ -101,7 +101,7 @@ export const stockCountCorrections = klokkylen.table("stock_count_corrections", 
   previousQuantity: integer("previous_quantity").notNull(),
   previousOpeningUnitCostMinor: integer("previous_opening_unit_cost_minor"),
   previousNote: text("previous_note"),
-  reason: text().notNull(),
+  reason: text(),
   correctedBy: text("corrected_by"),
   correctedAt: timestamp("corrected_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [

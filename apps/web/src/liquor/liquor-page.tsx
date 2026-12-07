@@ -1,9 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import type { LiquorProduct } from "../../../../shared/liquor";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
-import { Button, buttonVariants } from "~/shared/ui/button";
+import { Button } from "~/shared/ui/button";
 import { liquorProductsQuery, useLiquorSave } from "./api";
 import { BottleHistory } from "./bottle-history";
 import { EmptyForm, OpeningStockForm, readEmptyingTime } from "./forms";
@@ -52,14 +51,8 @@ function LiquorRow({ product }: { product: LiquorProduct }) {
 
 export function LiquorPage() {
   const liquor = useQuery(liquorProductsQuery);
-  const nav = buttonVariants({ variant: "link", className: "px-0" });
-  return <main className="page-shell max-w-[56rem]">
+  return <>
     <header className="mb-6">
-      <nav aria-label="Navigation" className="mb-2 flex flex-wrap gap-x-4">
-        <Link to="/" className={nav}>Klokkylen</Link>
-        <Link to="/admin/products" className={nav}>Product catalogue</Link>
-        <Link to="/admin/stock-records" className={nav}>Stock records</Link>
-      </nav>
       <h1>Liquor</h1>
     </header>
     {liquor.isPending && <p role="status" className="text-sm text-muted-foreground">Loading liquor…</p>}
@@ -71,5 +64,5 @@ export function LiquorPage() {
     {!!liquor.data?.length && <ul className="divide-y rounded-xl border bg-card">
       {liquor.data.map((product) => <LiquorRow key={product.id} product={product} />)}
     </ul>}
-  </main>;
+  </>;
 }

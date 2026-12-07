@@ -1,12 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
-import { ArrowLeft, ChevronDown, ClipboardList, Package, Plus } from "lucide-react";
+import { ChevronDown, ClipboardList, Package, Plus } from "lucide-react";
 import { useState } from "react";
 import type { ShipmentSummary } from "../../../../shared/shipments";
 import type { StockCountSummary } from "../../../../shared/stock-counts";
 import { Badge } from "~/shared/ui/badge";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
-import { Button, buttonVariants } from "~/shared/ui/button";
+import { Button } from "~/shared/ui/button";
 import { productsQuery } from "../catalogue/api";
 import { shipmentRequest } from "../shipments/api";
 import { ShipmentDetails } from "../shipments/shipment-details";
@@ -50,7 +49,6 @@ export function StockRecordsPage() {
     queryFn: ({ signal }) => shipmentRequest<ShipmentSummary[]>("", { signal }),
   });
   const months = recordsByMonth(counts.data ?? [], shipments.data ?? []);
-  const nav = buttonVariants({ variant: "link", className: "px-0" });
 
   function start(kind: RecordKind) {
     setSelected(null);
@@ -63,14 +61,8 @@ export function StockRecordsPage() {
   }
 
   return (
-    <main className="page-shell max-w-[56rem]">
+    <>
       <header className="mb-6">
-        <nav aria-label="Navigation" className="mb-2 flex flex-wrap gap-x-4">
-          <Link to="/" className={nav}><ArrowLeft data-icon="inline-start" /> Klokkylen</Link>
-          <Link to="/admin/products" className={nav}>Product catalogue</Link>
-          <Link to="/admin/liquor" className={nav}>Liquor</Link>
-          <Link to="/admin/inventory" search={{ range: "30" }} className={nav}>Inventory</Link>
-        </nav>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1>Stock records</h1>
           <div className="flex flex-wrap gap-2">
@@ -129,7 +121,7 @@ export function StockRecordsPage() {
           ))}
         </div>
       </div>
-    </main>
+    </>
   );
 }
 

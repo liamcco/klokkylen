@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createRootRoute, createRoute, createRouter, lazyRouteComponent, redirect, RouterProvider } from "@tanstack/react-router";
+import { createRootRoute, createRoute, createRouter, lazyRouteComponent, Link, Outlet, redirect, RouterProvider, useMatchRoute } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { CataloguePage } from "./catalogue/catalogue-page";
@@ -10,7 +10,7 @@ import { readHistoryRange, type HistoryRange } from "../../../shared/history";
 import "./styles.css";
 
 const queryClient = new QueryClient();
-const rootRoute = createRootRoute();
+const rootRoute = createRootRoute({ component: AppLayout });
 const homeRoute = createRoute({ getParentRoute: () => rootRoute, path: "/", component: FridgePage });
 const catalogueRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -81,6 +81,38 @@ declare module "@tanstack/react-router" {
   interface Register {
     router: typeof router;
   }
+}
+
+const navLinks = [
+  { to: "/", label: "Fridge" },
+  { to: "/admin/products", label: "Product catalogue" },
+  { to: "/admin/stock-records", label: "Stock records" },
+  { to: "/admin/liquor", label: "Liquor" },
+] as const;
+const navActiveOptions = { exact: true, includeSearch: false };
+
+function AppLayout() {
+  const matchRoute = useMatchRoute();
+  const inEventLog = Boolean(matchRoute({ to: "/admin/history/events" }));
+
+  return (
+    <>
+      <header className="sticky top-0 z-20 border-b bg-card">
+        <nav aria-label="Main navigation" className="layout-width flex flex-wrap gap-1 py-2">
+          {navLinks.map(({ to, label }) => (
+            <Link key={to} to={to} activeOptions={navActiveOptions} className="nav-link">{label}</Link>
+          ))}
+          <Link to="/admin/inventory" search={readInventorySearch} activeOptions={navActiveOptions}
+            inactiveProps={inEventLog ? { "aria-current": "location" } : undefined} className="nav-link">
+            Inventory
+          </Link>
+        </nav>
+      </header>
+      <main className="layout-width pt-6 pb-10 sm:pt-10">
+        <Outlet />
+      </main>
+    </>
+  );
 }
 
 createRoot(document.getElementById("root")!).render(

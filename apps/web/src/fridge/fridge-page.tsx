@@ -1,10 +1,9 @@
 import { useState, useSyncExternalStore } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import { LayoutGrid, List } from "lucide-react";
 import { shelves, type FridgeDrink } from "../../../../shared/catalogue";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
-import { Button, buttonVariants } from "~/shared/ui/button";
+import { Button } from "~/shared/ui/button";
 import { cn } from "~/shared/utils";
 import { catalogueRequest } from "../catalogue/api";
 import { drinkMeasurements, formatPrice, shelfLabels } from "../catalogue/format";
@@ -37,15 +36,9 @@ export function FridgePage() {
   });
 
   return (
-    <main className="page-shell max-w-[62rem]">
-      <header className="mb-5 flex flex-wrap items-center justify-between gap-3">
+    <>
+      <header className="mb-5">
         <h1>Klokkylen</h1>
-        <nav aria-label="Administration" className="flex flex-wrap gap-2">
-          <Link to="/admin/products" className={buttonVariants({ variant: "outline" })}>Product catalogue</Link>
-          <Link to="/admin/stock-records" className={buttonVariants({ variant: "outline" })}>Stock records</Link>
-          <Link to="/admin/liquor" className={buttonVariants({ variant: "outline" })}>Liquor</Link>
-          <Link to="/admin/inventory" search={{ range: "30" }} className={buttonVariants({ variant: "outline" })}>Inventory</Link>
-        </nav>
       </header>
       <div role="group" aria-label="Display" className="mb-3 flex w-fit gap-1 rounded-full bg-muted p-1">
         <Button size="sm" variant={view === "fridge" ? "default" : "ghost"} aria-pressed={view === "fridge"}
@@ -60,7 +53,7 @@ export function FridgePage() {
           <Button variant="link" className="w-fit px-0" onClick={() => void query.refetch()}>Retry</Button>
         </Alert>
       )}
-      <div className={view === "list" ? "grid gap-4" : undefined}>
+      <div className={cn("grid grid-cols-1", view === "list" ? "gap-4" : "gap-2")}>
         {query.data && (
           <div className={view === "fridge" ? "fridge-shell" : undefined}>
             {view === "fridge" && <div className="fridge-light" aria-hidden="true" />}
@@ -77,7 +70,7 @@ export function FridgePage() {
         )}
         <LiquorDrawer view={view} perPage={perPage} />
       </div>
-    </main>
+    </>
   );
 }
 

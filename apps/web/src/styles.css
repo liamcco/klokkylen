@@ -39,6 +39,10 @@
     @apply border-border;
   }
 
+  html {
+    scrollbar-gutter: stable;
+  }
+
   body {
     @apply min-h-dvh bg-background font-sans leading-relaxed text-foreground;
   }
@@ -53,8 +57,16 @@
 }
 
 @layer components {
-  .page-shell {
-    @apply mx-auto px-4 pt-6 pb-10 sm:px-8 sm:pt-10;
+  .layout-width {
+    @apply mx-auto max-w-6xl px-4 sm:px-8;
+  }
+
+  .nav-link {
+    @apply inline-flex min-h-9 items-center rounded-lg px-2.5 text-sm font-medium hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring sm:px-3;
+  }
+
+  .nav-link[aria-current] {
+    @apply bg-primary text-primary-foreground;
   }
 
   .catalogue-columns {
@@ -89,7 +101,7 @@
   }
 
   .liquor-drawer {
-    @apply -mt-[3px] rounded-b-[1.4rem] border-[3px] border-[#acc4d1] bg-[#d8e7ee] p-2.5 sm:p-3.5;
+    @apply rounded-[1.4rem] border-[3px] border-[#acc4d1] bg-[#d8e7ee] p-2.5 sm:p-3.5;
   }
 
   .liquor-drawer-front {

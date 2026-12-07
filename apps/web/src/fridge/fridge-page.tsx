@@ -4,6 +4,7 @@ import { LayoutGrid, List } from "lucide-react";
 import { shelves, type FridgeDrink } from "../../../../shared/catalogue";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
+import { AppDialog } from "~/shared/ui/dialog";
 import { Label } from "~/shared/ui/label";
 import { NativeSelect, NativeSelectOption } from "~/shared/ui/native-select";
 import { cn } from "~/shared/utils";
@@ -58,11 +59,13 @@ function priceLabel(drink: FridgeDrink) {
 }
 
 export function FridgePage() {
+  const [selected, setSelected] = useState<string | null>(null);
   const [view, setView] = useState<"fridge" | "list">("fridge");
   const [sort, setSort] = useState<DrinkSort | "shelf">("shelf");
   const perPage = useSyncExternalStore(subscribeToWidth, drinksPerPage);
   const query = useQuery(fridgeQuery);
   const { data: session } = useQuery(sessionQuery);
+  const drink = query.data?.find(({ id }) => id === selected);
 
   return (
     <>
@@ -100,14 +103,14 @@ export function FridgePage() {
             {view === "fridge" && <div className="fridge-light" aria-hidden="true" />}
             <div className={view === "fridge" ? "fridge-interior" : "grid gap-4"}>
               {view === "list" && sort !== "shelf" ? (
-                <DrinkList id="sorted-drinks" title="Drycker" drinks={sortDrinks(query.data, sort)} />
+                <DrinkList id="sorted-drinks" title="Drycker" drinks={sortDrinks(query.data, sort)} onSelect={setSelected} />
               ) : shelves.map((shelf) => {
                 const drinks = query.data.filter((drink) => drink.shelf === shelf);
                 if (view === "fridge" && !drinks.length) return null;
                 return view === "fridge" ? (
                   <FridgeShelf key={`${shelf}-${perPage}`} name={shelfLabels[shelf]} items={drinks} perPage={perPage}
-                    emptyMessage="Inga drycker på den här hyllan." renderItem={(drink) => <DrinkSlot drink={drink} />} />
-                ) : <DrinkList key={shelf} id={shelf} title={shelfLabels[shelf]} drinks={drinks}
+                    emptyMessage="Inga drycker på den här hyllan." renderItem={(drink) => <DrinkSlot drink={drink} onSelect={setSelected} />} />
+                ) : <DrinkList key={shelf} id={shelf} title={shelfLabels[shelf]} drinks={drinks} onSelect={setSelected}
                   emptyMessage="Inga drycker på den här hyllan." />;
               })}
             </div>
@@ -115,31 +118,63 @@ export function FridgePage() {
         )}
         {session?.admin && <LiquorDrawer view={view} perPage={perPage} />}
       </div>
+      <AppDialog open={Boolean(drink)} onClose={() => setSelected(null)} title={drink?.name ?? "Dryck"}>
+        {drink && <DrinkDetails drink={drink} />}
+      </AppDialog>
     </>
   );
 }
 
-function DrinkSlot({ drink }: { drink: FridgeDrink }) {
+function DrinkDetails({ drink }: { drink: FridgeDrink }) {
+  return <div className="grid gap-4 pb-5">
+    <div className="flex items-center gap-5">
+      <div className="flex h-28 w-20 shrink-0 items-center justify-center rounded-lg bg-muted p-2 text-primary">
+        <ProductArt container={drink.container} imageUrl={drink.imageUrl} className="h-full max-w-full" />
+      </div>
+      <div className="grid gap-1">
+        <p className="text-lg font-semibold tabular-nums">{priceLabel(drink)}</p>
+        <p>{availabilityLabels[drink.availability]}</p>
+        <p className="text-sm text-muted-foreground">
+          {drink.container === "can" ? "Burk" : "Flaska"}{drinkMeasurements(drink) && ` · ${drinkMeasurements(drink)}`}
+        </p>
+        <DrinkTags tags={drink.tags} />
+      </div>
+    </div>
+    {drink.description && <p className="whitespace-pre-wrap wrap-anywhere text-sm">{drink.description}</p>}
+    {drink.productUrl && <a href={drink.productUrl} target="_blank" rel="noreferrer"
+      className="w-fit text-sm font-medium text-primary underline underline-offset-4">Visa produktsidan</a>}
+  </div>;
+}
+
+function DrinkSlot({ drink, onSelect }: { drink: FridgeDrink; onSelect: (id: string) => void }) {
   const soldOut = drink.availability === "Sold out";
   return (
-    <>
-      <div className={cn("fridge-art", soldOut && "opacity-35 grayscale")}>
+    <div className="relative flex h-full min-w-0 flex-col">
+      <div className={cn("fridge-art w-full", soldOut && "opacity-35 grayscale")}>
         <ProductArt container={drink.container} imageUrl={drink.imageUrl} className="h-full w-auto max-w-full" />
       </div>
-      <div className={cn("fridge-tag", soldOut && "border-t-border text-muted-foreground")}>
+      <div className={cn("fridge-tag w-full", soldOut && "border-t-border text-muted-foreground")}>
         <p className="break-words font-semibold">{drink.name}</p>
         <p className={cn("font-medium tabular-nums", !soldOut && "text-primary")}>{priceLabel(drink)}</p>
         <p className="font-medium">{availabilityLabels[drink.availability]}</p>
         {drinkMeasurements(drink) && <p className="text-muted-foreground">{drinkMeasurements(drink)}</p>}
       </div>
-    </>
+      <DrinkDetailsTrigger drink={drink} onSelect={onSelect} />
+    </div>
   );
 }
 
-function DrinkList({ id, title, drinks, emptyMessage = "Inga drycker i kylen." }: {
+function DrinkDetailsTrigger({ drink, onSelect }: { drink: FridgeDrink; onSelect: (id: string) => void }) {
+  return <button type="button" aria-haspopup="dialog" aria-label={`Visa ${drink.name}`}
+    onClick={() => onSelect(drink.id)}
+    className="absolute inset-0 cursor-pointer rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none" />;
+}
+
+function DrinkList({ id, title, drinks, onSelect, emptyMessage = "Inga drycker i kylen." }: {
   id: string;
   title: string;
   drinks: FridgeDrink[];
+  onSelect: (id: string) => void;
   emptyMessage?: string;
 }) {
   return (
@@ -149,17 +184,20 @@ function DrinkList({ id, title, drinks, emptyMessage = "Inga drycker i kylen." }
       <ul className="divide-y">
         {drinks.map((drink) => (
           <li key={drink.id} className="flex items-center gap-3 py-2 text-sm">
-            <ProductArt container={drink.container} imageUrl={drink.imageUrl} className={cn(
-              "h-9 w-6 shrink-0 text-primary/75",
-              drink.availability === "Sold out" && "opacity-35 grayscale",
-            )} />
-            <div className="min-w-0 flex-1">
-              <p className={cn("break-words font-medium", drink.availability === "Sold out" && "text-muted-foreground")}>{drink.name}</p>
-              <p className="text-xs font-medium">{availabilityLabels[drink.availability]}</p>
-              {drinkMeasurements(drink) && <p className="text-muted-foreground">{drinkMeasurements(drink)}</p>}
-              <DrinkTags tags={drink.tags} />
+            <div className="relative flex min-w-0 flex-1 items-center gap-3">
+              <ProductArt container={drink.container} imageUrl={drink.imageUrl} className={cn(
+                "h-9 w-6 shrink-0 text-primary/75",
+                drink.availability === "Sold out" && "opacity-35 grayscale",
+              )} />
+              <div className="min-w-0 flex-1">
+                <p className={cn("break-words font-medium", drink.availability === "Sold out" && "text-muted-foreground")}>{drink.name}</p>
+                <p className="text-xs font-medium">{availabilityLabels[drink.availability]}</p>
+                {drinkMeasurements(drink) && <p className="text-muted-foreground">{drinkMeasurements(drink)}</p>}
+                <DrinkTags tags={drink.tags} />
+              </div>
+              <span className="shrink-0 tabular-nums">{priceLabel(drink)}</span>
+              <DrinkDetailsTrigger drink={drink} onSelect={onSelect} />
             </div>
-            <span className="tabular-nums">{priceLabel(drink)}</span>
           </li>
         ))}
       </ul>

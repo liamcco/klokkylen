@@ -60,6 +60,8 @@ export function catalogueRoutes(db: PostgresJsDatabase | undefined) {
     const drinks = await db.select({
       id: products.id,
       name: products.name,
+      description: products.description,
+      productUrl: products.productUrl,
       shelf: products.shelf,
       container: products.container,
       volumeMl: products.volumeMl,

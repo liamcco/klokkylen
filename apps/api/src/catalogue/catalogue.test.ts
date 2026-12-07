@@ -141,7 +141,7 @@ integrationTest("projects active shelf drinks and current prices for the fridge"
   const fridge = await (await request("/fridge")).json();
   expect(fridge.find((drink: { id: string }) => drink.id === id)).toEqual({
     id, name, shelf: "cider-seltzer", container: "can", volumeMl: 330, alcoholByVolume: null, imageUrl: null,
-    currentPriceMinor: 4500, availability: "Sold out", tags: ["Torr"],
+    currentPriceMinor: 4500, availability: "Sold out", tags: ["Torr"], description: null, productUrl: null,
   });
   expect(fridge.some((drink: { id: string }) => drink.id === liquorId)).toBe(false);
   const liquorProducts = await (await app.request("/api/liquor")).json();
@@ -240,6 +240,12 @@ integrationTest("saves optional catalogue descriptions and product links and pre
   expect((await request(path, "PUT", { ...product, productUrl: "javascript:alert(1)" })).status).toBe(400);
   expect((await request(path, "PUT", { ...product, description: "a".repeat(501) })).status).toBe(400);
   expect(await (await request(search)).json()).toMatchObject({ products: [{ id, description, productUrl }] });
+  const fridge = await (await request("/fridge")).json();
+  const drink = fridge.find((entry: { id: string }) => entry.id === id);
+  expect(drink).toMatchObject({ description, productUrl });
+  expect(drink).not.toHaveProperty("barcodes");
+  expect(drink).not.toHaveProperty("purchasePriceMinor");
+  expect(drink).not.toHaveProperty("expectedStock");
   expect((await request(path, "PUT", { ...product, description: null, productUrl: null })).status).toBe(200);
   expect(await (await request(search)).json()).toMatchObject({ products: [{ id, description: null, productUrl: null }] });
 });

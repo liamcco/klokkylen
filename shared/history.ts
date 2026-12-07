@@ -1,3 +1,5 @@
+import type { InventoryFigures, InventoryView } from "./valuation";
+
 export const historyRanges = ["7", "30", "90", "365", "all"] as const;
 export type HistoryRange = typeof historyRanges[number];
 
@@ -30,6 +32,7 @@ export type HistoryTotals = {
   unknownCostBottles: number;
   sellableUnits: number;
   presentLiquorBottles: number;
+  inventory: Record<InventoryView, InventoryFigures>;
 };
 
 export type HistoryPoint = HistoryTotals & {
@@ -41,6 +44,12 @@ export type InventoryHistory = {
   from: string;
   through: string;
   points: HistoryPoint[];
+  estimatedProfit: Record<InventoryView, EstimatedProfit>;
+};
+
+export type EstimatedProfit = {
+  amountMinor: number | null;
+  unvalued: number;
 };
 
 export type DatedHistoryEvent = HistoryEvent & { at: string };

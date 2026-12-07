@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import type { InventoryValuation } from "../../../../shared/valuation";
+import type { InventoryValuation, InventoryView } from "../../../../shared/valuation";
 import { apiRequest } from "~/shared/api";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
@@ -8,7 +8,7 @@ import { formatPrice } from "../catalogue/format";
 const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "medium", timeZone: "Europe/Oslo" });
 const count = new Intl.NumberFormat();
 
-export function InventoryValuationSection() {
+export function InventoryValuationSection({ view }: { view: InventoryView }) {
   const valuation = useQuery({
     queryKey: ["valuation"],
     queryFn: ({ signal }) => apiRequest<InventoryValuation>("/valuation", "Could not load inventory valuation.", { signal }),
@@ -22,12 +22,14 @@ export function InventoryValuationSection() {
         <AlertTitle>{valuation.error.message}</AlertTitle>
         <Button type="button" variant="link" className="w-fit px-0" onClick={() => void valuation.refetch()}>Retry</Button>
       </Alert>}
-      {valuation.data && <ValuationTotals value={valuation.data} />}
+      {valuation.data && <ValuationTotals value={valuation.data} view={view} />}
     </section>
   );
 }
 
-function ValuationTotals({ value }: { value: InventoryValuation }) {
+function ValuationTotals({ value, view }: { value: InventoryValuation; view: InventoryView }) {
+  const figures = value.inventory[view];
+  const items = view === "cans" ? "cans" : "bottles";
   return (
     <div className="rounded-xl border bg-card p-4 sm:p-5">
       <p className="text-sm text-muted-foreground">
@@ -36,18 +38,25 @@ function ValuationTotals({ value }: { value: InventoryValuation }) {
       <div className="mt-3 grid gap-4 sm:grid-cols-2">
         <section>
           <h3 className="font-semibold">Purchase-cost value</h3>
-          <p className="text-2xl font-semibold tabular-nums">{formatPrice(value.drinkPurchaseValueMinor)}</p>
-          <p className="text-sm text-muted-foreground">Known costs for drinks sold by the can or bottle</p>
-          {value.unknownCostUnits > 0 && (
+          <p className="text-2xl font-semibold tabular-nums">{formatPrice(figures.purchaseValueMinor)}</p>
+          {figures.unknownCost > 0 && (
             <p className="mt-2 rounded-md bg-muted px-3 py-2 text-sm">
-              Unknown purchase cost for {count.format(value.unknownCostUnits)} drink units.
+              Missing purchase cost ({items}) {count.format(figures.unknownCost)}
             </p>
           )}
         </section>
         <section>
           <h3 className="font-semibold">Selling value</h3>
-          <p className="text-2xl font-semibold tabular-nums">{formatPrice(value.sellingValueMinor)}</p>
-          <p className="text-sm text-muted-foreground">Drinks sold by the can or bottle</p>
+          <p className="text-2xl font-semibold tabular-nums">{formatPrice(figures.sellingValueMinor)}</p>
+          {(figures.missingSellingPrice > 0 || figures.unknownMeasurements > 0) && (
+            <p className="text-sm text-muted-foreground">Known subtotal</p>
+          )}
+          {figures.missingSellingPrice > 0 && <p className="mt-2 rounded-md bg-muted px-3 py-2 text-sm">
+            Missing selling price ({items}) {count.format(figures.missingSellingPrice)}
+          </p>}
+          {figures.unknownMeasurements > 0 && <p className="mt-2 rounded-md bg-muted px-3 py-2 text-sm">
+            Missing volume or ABV (bottles) {count.format(figures.unknownMeasurements)}
+          </p>}
         </section>
       </div>
     </div>

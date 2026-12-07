@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import type { ProductList } from "../../../../shared/catalogue";
+import { isOutsideCorrectionWindow } from "../../../../shared/corrections";
 import { recordedReceiptAmount, shipmentUnits, type Shipment, type ShipmentReceipt } from "../../../../shared/shipments";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
@@ -65,6 +66,7 @@ export function ShipmentDetails({ id, catalogue, onSave }: {
   </Alert>;
 
   const shipment = detail.data;
+  const locked = isOutsideCorrectionWindow(shipment.arrivedAt);
   function nameFor(productId: string) {
     return catalogue.products.find(({ id }) => id === productId)?.name ?? productId;
   }
@@ -73,7 +75,9 @@ export function ShipmentDetails({ id, catalogue, onSave }: {
     <div className="grid gap-3 px-3 pb-3 text-sm sm:px-4 sm:pb-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-muted-foreground">Saved <ShipmentTime value={shipment.savedAt} /></p>
-        {onSave && <Button variant="outline" size="sm" onClick={() => setOriginal(shipment)}>Correct shipment</Button>}
+        {onSave && (locked
+          ? <p className="text-muted-foreground">Shipments older than 30 days are read-only.</p>
+          : <Button variant="outline" size="sm" onClick={() => setOriginal(shipment)}>Correct shipment</Button>)}
       </div>
       <Receipt receipt={shipment} nameFor={nameFor} />
       <details>

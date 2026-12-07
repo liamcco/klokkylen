@@ -2,6 +2,7 @@ import { and, asc, desc, eq, getColumns, inArray, isNotNull, sql } from "drizzle
 import { alias } from "drizzle-orm/pg-core";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { Hono } from "hono";
+import { isOutsideCorrectionWindow } from "../../../../shared/corrections";
 import { products, stockCountCorrections, stockCountItems, stockCounts } from "../db/schema";
 import { RequestError, readBody, readText, recordId } from "../http-input";
 import { readCountItems, readCountedAt, readObservation, readOpeningUnitCost } from "./input";
@@ -139,6 +140,11 @@ export function stockCountRoutes(db: PostgresJsDatabase | undefined) {
       const target = and(eq(stockCountItems.countId, countId), eq(stockCountItems.productId, productId));
       const [previous] = await tx.select().from(stockCountItems).where(target).for("update");
       if (!previous) throw new RequestError("Counted drink not found.", 404);
+      const [count] = await tx.select({ countedAt: stockCounts.countedAt }).from(stockCounts).where(eq(stockCounts.id, countId));
+      if (!count) throw new RequestError("Stock count not found.", 404);
+      if (isOutsideCorrectionWindow(count.countedAt)) {
+        throw new RequestError("Stock counts older than 30 days are read-only.", 409);
+      }
       if (previous.revision !== body.revision) {
         throw new RequestError("This count changed. Reload it and try again.", 409);
       }

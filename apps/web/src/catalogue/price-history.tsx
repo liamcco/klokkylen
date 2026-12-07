@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import type { PriceEntry } from "../../../../shared/catalogue";
+import type { PriceEntry, Product } from "../../../../shared/catalogue";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Field, FieldLabel } from "~/shared/ui/field";
 import { Textarea } from "~/shared/ui/textarea";
@@ -16,9 +16,10 @@ const auditTime = new Intl.DateTimeFormat("en", {
   timeZone: "Europe/Oslo",
 });
 
-export function PriceHistory({ id, today, onSave }: {
+export function PriceHistory({ id, today, kind, onSave }: {
   id: string;
   today: string;
+  kind: Product["kind"];
   onSave: () => Promise<void>;
 }) {
   const path = "/" + id + "/prices";
@@ -31,11 +32,13 @@ export function PriceHistory({ id, today, onSave }: {
         <h3 className="text-lg font-semibold">Selling prices</h3>
         {!editing && <Button variant="outline" size="sm" onClick={() => setEditing("new")}>Add price change</Button>}
       </div>
+      {kind === "liquor" && <p className="mt-1 text-sm text-muted-foreground">Price per equivalent 4 cL shot at 40% ABV.</p>}
       {editing && (
         <PriceForm
           key={editing === "new" ? "new" : editing.id}
           path={path}
           today={today}
+          label={kind === "liquor" ? "Selling price per equivalent shot (SEK)" : undefined}
           entry={editing === "new" ? undefined : editing}
           onCancel={() => setEditing(null)}
           onSave={async () => {
@@ -98,9 +101,10 @@ export function PriceEntryAudit({ entry }: { entry: PriceEntry }) {
   );
 }
 
-function PriceForm({ path, today, entry, onSave, onCancel }: {
+function PriceForm({ path, today, label, entry, onSave, onCancel }: {
   path: string;
   today: string;
+  label?: string;
   entry?: PriceEntry;
   onSave: () => Promise<void>;
   onCancel: () => void;
@@ -126,7 +130,7 @@ function PriceForm({ path, today, entry, onSave, onCancel }: {
   return (
     <form className="mt-3 grid gap-3 rounded-md border border-border/60 bg-background p-3" onSubmit={submit}>
       <h4 className="font-semibold">{entry ? `Correct price effective ${entry.effectiveDate}` : "Add price change"}</h4>
-      <PriceFields today={today} price={entry} />
+      <PriceFields today={today} price={entry} label={label} />
       {entry && (
         <Field>
           <FieldLabel htmlFor="correction-reason">Correction reason</FieldLabel>

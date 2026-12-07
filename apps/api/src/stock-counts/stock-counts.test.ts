@@ -84,8 +84,9 @@ integrationTest("reconciles partial and backdated counts using each drink's own 
 
 integrationTest("audits corrections and recalculates inferred sales and member availability", async () => {
   const drink = await register();
-  const opening = await saveCount([{ productId: drink.id, quantity: 10, note: "First tally" }], "2026-01-01T09:00:00Z");
-  const closing = await saveCount([{ productId: drink.id, quantity: 3 }], "2026-01-02T09:00:00Z");
+  const now = Date.now();
+  const opening = await saveCount([{ productId: drink.id, quantity: 10, note: "First tally" }], new Date(now - 2 * 86_400_000).toISOString());
+  const closing = await saveCount([{ productId: drink.id, quantity: 3 }], new Date(now - 86_400_000).toISOString());
   const path = correctionPath(opening.id, drink.id);
   const correction = { quantity: 6, note: "Rechecked tally", revision: 1, reason: "Duplicate tray" };
   expect((await request(path, "POST", { ...correction, reason: " " })).status).toBe(400);
@@ -116,6 +117,17 @@ integrationTest("audits corrections and recalculates inferred sales and member a
   expect(await fridge()).toBeUndefined();
   expect((await request(`/products/${drink.id}/status`, "PATCH", { active: true })).status).toBe(200);
   expect(await fridge()).toMatchObject({ availability: "Sold out" });
+});
+
+integrationTest("keeps stock counts older than 30 days readable and rejects corrections", async () => {
+  const drink = await register();
+  const countedAt = new Date(Date.now() - 31 * 86_400_000).toISOString();
+  const count = await saveCount([{ productId: drink.id, quantity: 3 }], countedAt);
+  const response = await request(correctionPath(count.id, drink.id), "POST", {
+    quantity: 4, revision: 1, reason: "Updated count",
+  });
+  expect(response.status).toBe(409);
+  expect((await countDetails(count.id)).items).toMatchObject([{ quantity: 3, revision: 1, corrections: [] }]);
 });
 
 integrationTest("validates counts atomically and defaults counted-at time to the save time", async () => {

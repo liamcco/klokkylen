@@ -2,6 +2,12 @@ export const productKinds = ["unit", "liquor"] as const;
 export const shelves = ["beer", "cider-seltzer", "alcohol-free", "other"] as const;
 export const containers = ["can", "bottle"] as const;
 export const maxProductImageUrlLength = 4096;
+export const maxProductTagLength = 80;
+export const maxProductTags = 100;
+
+export function productTagKey(name: string) {
+  return name.trim().normalize().toLowerCase();
+}
 
 export type ProductDetails = {
   name: string;
@@ -12,6 +18,7 @@ export type ProductDetails = {
   alcoholByVolume: number | null;
   imageUrl: string | null;
   barcodes: string[];
+  tags: string[];
 };
 
 export type Product = ProductDetails & {

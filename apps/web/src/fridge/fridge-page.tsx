@@ -4,6 +4,8 @@ import { LayoutGrid, List } from "lucide-react";
 import { shelves, type FridgeDrink } from "../../../../shared/catalogue";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
+import { Label } from "~/shared/ui/label";
+import { NativeSelect, NativeSelectOption } from "~/shared/ui/native-select";
 import { cn } from "~/shared/utils";
 import { catalogueRequest } from "../catalogue/api";
 import { drinkMeasurements, formatPrice, shelfLabels } from "../catalogue/format";
@@ -12,6 +14,26 @@ import { FridgeShelf } from "./fridge-shelf";
 import { LiquorDrawer } from "./liquor-drawer";
 
 const wideFridge = "(min-width: 640px)";
+const drinkSorts = {
+  "price-asc": { field: "currentPriceMinor", direction: 1, label: "Price, low to high" },
+  "price-desc": { field: "currentPriceMinor", direction: -1, label: "Price, high to low" },
+  "abv-asc": { field: "alcoholByVolume", direction: 1, label: "ABV, low to high" },
+  "abv-desc": { field: "alcoholByVolume", direction: -1, label: "ABV, high to low" },
+} as const;
+
+type DrinkSort = keyof typeof drinkSorts;
+
+function sortDrinks(drinks: FridgeDrink[], sort: DrinkSort) {
+  const { field, direction } = drinkSorts[sort];
+  return [...drinks].sort((left, right) => {
+    const a = left[field];
+    const b = right[field];
+    if (a === b) return 0;
+    if (a === null) return 1;
+    if (b === null) return -1;
+    return (a - b) * direction;
+  });
+}
 
 function subscribeToWidth(update: () => void) {
   const media = window.matchMedia(wideFridge);
@@ -29,6 +51,7 @@ function priceLabel(drink: FridgeDrink) {
 
 export function FridgePage() {
   const [view, setView] = useState<"fridge" | "list">("fridge");
+  const [sort, setSort] = useState<DrinkSort | "shelf">("shelf");
   const perPage = useSyncExternalStore(subscribeToWidth, drinksPerPage);
   const query = useQuery({
     queryKey: ["fridge"],
@@ -40,11 +63,23 @@ export function FridgePage() {
       <header className="mb-5">
         <h1>Klokkylen</h1>
       </header>
-      <div role="group" aria-label="Display" className="mb-3 flex w-fit gap-1 rounded-full bg-muted p-1">
-        <Button size="sm" variant={view === "fridge" ? "default" : "ghost"} aria-pressed={view === "fridge"}
-          onClick={() => setView("fridge")}><LayoutGrid />Fridge</Button>
-        <Button size="sm" variant={view === "list" ? "default" : "ghost"} aria-pressed={view === "list"}
-          onClick={() => setView("list")}><List />List</Button>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <div role="group" aria-label="Display" className="flex w-fit gap-1 rounded-full bg-muted p-1">
+          <Button size="sm" variant={view === "fridge" ? "default" : "ghost"} aria-pressed={view === "fridge"}
+            onClick={() => setView("fridge")}><LayoutGrid />Fridge</Button>
+          <Button size="sm" variant={view === "list" ? "default" : "ghost"} aria-pressed={view === "list"}
+            onClick={() => setView("list")}><List />List</Button>
+        </div>
+        {view === "list" && (
+          <Label className="flex flex-wrap items-center gap-2">Sort by
+            <NativeSelect value={sort} onChange={(event) => setSort(event.target.value as DrinkSort | "shelf")}>
+              <NativeSelectOption value="shelf">Shelf</NativeSelectOption>
+              {Object.entries(drinkSorts).map(([value, { label }]) => (
+                <NativeSelectOption key={value} value={value}>{label}</NativeSelectOption>
+              ))}
+            </NativeSelect>
+          </Label>
+        )}
       </div>
       {query.isPending && <p role="status" className="py-4 text-muted-foreground">Loading drinks…</p>}
       {query.isError && (
@@ -58,12 +93,16 @@ export function FridgePage() {
           <div className={view === "fridge" ? "fridge-shell" : undefined}>
             {view === "fridge" && <div className="fridge-light" aria-hidden="true" />}
             <div className={view === "fridge" ? "fridge-interior" : "grid gap-4"}>
-              {shelves.map((shelf) => {
+              {view === "list" && sort !== "shelf" ? (
+                <DrinkList id="sorted-drinks" title="Drinks" drinks={sortDrinks(query.data, sort)} />
+              ) : shelves.map((shelf) => {
                 const drinks = query.data.filter((drink) => drink.shelf === shelf);
+                if (view === "fridge" && !drinks.length) return null;
                 return view === "fridge" ? (
                   <FridgeShelf key={`${shelf}-${perPage}`} name={shelfLabels[shelf]} items={drinks} perPage={perPage}
                     emptyMessage="No drinks on this shelf." renderItem={(drink) => <DrinkSlot drink={drink} />} />
-                ) : <DrinkList key={shelf} shelf={shelf} drinks={drinks} />;
+                ) : <DrinkList key={shelf} id={shelf} title={shelfLabels[shelf]} drinks={drinks}
+                  emptyMessage="No drinks on this shelf." />;
               })}
             </div>
           </div>
@@ -91,11 +130,16 @@ function DrinkSlot({ drink }: { drink: FridgeDrink }) {
   );
 }
 
-function DrinkList({ shelf, drinks }: { shelf: FridgeDrink["shelf"]; drinks: FridgeDrink[] }) {
+function DrinkList({ id, title, drinks, emptyMessage = "No drinks in the fridge." }: {
+  id: string;
+  title: string;
+  drinks: FridgeDrink[];
+  emptyMessage?: string;
+}) {
   return (
-    <section aria-labelledby={shelf} className="rounded-xl border bg-card px-4 py-3">
-      <h2 id={shelf} className="text-sm font-semibold">{shelfLabels[shelf]}</h2>
-      {drinks.length === 0 && <p className="py-2 text-sm text-muted-foreground">No drinks on this shelf.</p>}
+    <section aria-labelledby={id} className="rounded-xl border bg-card px-4 py-3">
+      <h2 id={id} className="text-sm font-semibold">{title}</h2>
+      {drinks.length === 0 && <p className="py-2 text-sm text-muted-foreground">{emptyMessage}</p>}
       <ul className="divide-y">
         {drinks.map((drink) => (
           <li key={drink.id} className="flex items-center gap-3 py-2 text-sm">

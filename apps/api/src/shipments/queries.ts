@@ -44,10 +44,10 @@ export function purchaseCostAt(productId: SQLWrapper, through: SQLWrapper) {
   ))`;
 }
 
-export function sellingPriceAt(productId: SQLWrapper, through: SQLWrapper) {
+export function sellingPriceAt(productId: SQLWrapper, through: SQLWrapper, basis: "unit" | "liquor" = "unit") {
   return sql`(
     select price.amount_minor from klokkylen.selling_prices price
-    where price.product_id = ${productId}
+    where price.product_id = ${productId} and price.basis = ${basis}
       and price.effective_date <= (${through} at time zone 'Europe/Oslo')::date
     order by price.effective_date desc limit 1
   )`;
@@ -119,7 +119,7 @@ export async function snapshotInventory(db: PostgresJsDatabase, productIds: stri
       union
       select price.product_id, price.effective_date::timestamp at time zone 'Europe/Oslo'
       from affected join klokkylen.selling_prices price using (product_id)
-      where price.effective_date::timestamp at time zone 'Europe/Oslo' >= ${start}
+      where price.basis = 'unit' and price.effective_date::timestamp at time zone 'Europe/Oslo' >= ${start}
     ), inventory as (
       ${valuesAtEvents()}
     )

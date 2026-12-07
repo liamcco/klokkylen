@@ -1,0 +1,246 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "6e8ce7fe-14fa-4400-a84c-d6b5b82559d3",
+  "prevIds": [
+    "8e0b5e87-d4e7-45e2-879b-4018cb033556"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "product_tags"
+      ],
+      "writes": [
+        "s|tbl|klokkylen.product_tags",
+        "n|tbl|klokkylen.product_tags",
+        "e|tbl|klokkylen.product_tags",
+        "n|rel|klokkylen.product_tags",
+        "n|type|klokkylen.product_tags",
+        "n|rel|klokkylen.product_tags_pkey"
+      ],
+      "reads": [
+        "n|sch|klokkylen"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "tags"
+      ],
+      "writes": [
+        "s|tbl|klokkylen.tags",
+        "n|tbl|klokkylen.tags",
+        "e|tbl|klokkylen.tags",
+        "n|rel|klokkylen.tags",
+        "n|type|klokkylen.tags",
+        "n|rel|klokkylen.tags_pkey"
+      ],
+      "reads": [
+        "n|sch|klokkylen"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "product_tags"
+      ],
+      "writes": [
+        "s|fk|klokkylen.product_tags.product_tags_product_id_products_id_fkey",
+        "n|fk|klokkylen.product_tags.product_tags_product_id_products_id_fkey",
+        "e|fk|klokkylen.product_tags.product_tags_product_id_products_id_fkey",
+        "n|con|klokkylen.product_tags.product_tags_product_id_products_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.product_tags",
+        "n|sch|klokkylen",
+        "n|tbl|klokkylen.products",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.product_tags.product_id",
+        "n|col|klokkylen.products.id",
+        "e|uniqueness|klokkylen.products.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "product_tags"
+      ],
+      "writes": [
+        "s|fk|klokkylen.product_tags.product_tags_tag_key_tags_key_fkey",
+        "n|fk|klokkylen.product_tags.product_tags_tag_key_tags_key_fkey",
+        "e|fk|klokkylen.product_tags.product_tags_tag_key_tags_key_fkey",
+        "n|con|klokkylen.product_tags.product_tags_tag_key_tags_key_fkey"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.product_tags",
+        "n|sch|klokkylen",
+        "n|tbl|klokkylen.tags",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.product_tags.tag_key",
+        "n|col|klokkylen.tags.key",
+        "e|uniqueness|klokkylen.tags.key"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "name": "product_tags",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "name": "tags",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "product_tags",
+        "name": "product_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "product_tags",
+        "name": "tag_key",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "tags",
+        "name": "key",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "tags",
+        "name": "name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "product_tags",
+        "name": "product_tags_product_id_products_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "product_id"
+        ],
+        "schemaTo": "klokkylen",
+        "tableTo": "products",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "product_tags",
+        "name": "product_tags_tag_key_tags_key_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "tag_key"
+        ],
+        "schemaTo": "klokkylen",
+        "tableTo": "tags",
+        "columnsTo": [
+          "key"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "product_tags",
+        "name": "product_tags_pkey",
+        "columns": [
+          "product_id",
+          "tag_key"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "tags",
+        "name": "tags_pkey",
+        "columns": [
+          "key"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

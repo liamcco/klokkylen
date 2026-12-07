@@ -51,10 +51,18 @@ export type PriceCorrection = {
   correctedAt: string;
 };
 
+export type CatalogueChange = {
+  id: string;
+  action: "register" | "edit" | "activate" | "deactivate" | "purchase-price";
+  recordedAt: string;
+  recordedBy: string | null;
+};
+
 export type PriceEntry = Price & {
   id: string;
   revision: number;
   createdAt: string;
+  createdBy: string | null;
   corrections: PriceCorrection[];
 };
 
@@ -65,7 +73,10 @@ export function stockAvailability(quantity: number) {
   return quantity > 0 ? "Low stock" : "Sold out";
 }
 
-export type FridgeDrink = Pick<Product, "id" | "name" | "currentPriceMinor" | "volumeMl" | "alcoholByVolume" | "imageUrl" | "tags"> & {
+export type FridgeDrink = Pick<Product, "id" | "name" | "description" | "productUrl" | "currentPriceMinor" | "volumeMl" | "alcoholByVolume" | "imageUrl" | "tags"> & {
+  reportedEmpty: boolean;
+  heartCount: number;
+  hearted: boolean;
   availability: ReturnType<typeof stockAvailability>;
   shelf: NonNullable<Product["shelf"]>;
   container: NonNullable<Product["container"]>;

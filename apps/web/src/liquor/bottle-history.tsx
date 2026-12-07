@@ -76,7 +76,7 @@ function BottleRow({ bottle }: { bottle: LiquorBottle }) {
     <div className="flex flex-wrap items-start justify-between gap-2">
       <div className="grid gap-1">
         <strong>{removedAt ? "Borttagen" : emptiedAt ? "Tömd" : openedAt ? "Öppnad" : "Oöppnad"}</strong>
-        <p className="text-muted-foreground">{shipmentId ? "Inköp registrerat" : "Ingångslager"} <BottleTime value={arrivedAt} /></p>
+        <p className="text-muted-foreground">{shipmentId ? "Inköp registrerat" : "Ingångslager"} <BottleTime value={arrivedAt} />{bottle.recordedBy && ` av ${bottle.recordedBy}`}</p>
         {openedAt && <p className="text-muted-foreground">Öppnad <BottleTime value={openedAt} /></p>}
         {emptiedAt && <p className="text-muted-foreground">Tömd <BottleTime value={emptiedAt} /></p>}
       </div>
@@ -92,11 +92,11 @@ function BottleRow({ bottle }: { bottle: LiquorBottle }) {
       <summary className="w-fit cursor-pointer">Flaskhistorik</summary>
       <ul className="mt-2 grid gap-2 border-l pl-3">
         {bottle.history.map(({ revision, action, previous, reason, recordedAt, recordedBy }) => <li key={revision} className="grid gap-1">
-          <p><strong>{historyLabels[action]}</strong> · <BottleTime value={recordedAt} />{recordedBy && ` by ${recordedBy}`}</p>
+          <p><strong>{historyLabels[action]}</strong> · <BottleTime value={recordedAt} />{recordedBy && ` av ${recordedBy}`}</p>
           {reason && <p className="break-words">{reason}</p>}
           {action === "reverse-opening" && previous.openedAt && <p className="text-muted-foreground">Tidigare öppnad <BottleTime value={previous.openedAt} /></p>}
           {(action === "correct-emptying" || action === "restore") && previous.emptiedAt && <p className="text-muted-foreground">
-            Previously emptied <BottleTime value={previous.emptiedAt} />
+            Tidigare tömd <BottleTime value={previous.emptiedAt} />
           </p>}
           {action === "set-cost" && <p className="text-muted-foreground">Tidigare inköpspris · {costLabel(previous.costMinor)}</p>}
         </li>)}
@@ -108,7 +108,7 @@ function BottleRow({ bottle }: { bottle: LiquorBottle }) {
 export function BottleHistory({ productId, bottleId }: { productId: string; bottleId?: string }) {
   const history = useQuery({
     queryKey: ["liquor", productId],
-    queryFn: ({ signal }) => liquorRequest<{ bottles: LiquorBottle[] }>(`/${productId}`, { signal }),
+    queryFn: ({ signal }) => liquorRequest<{ bottles: LiquorBottle[]; opening: { recordedAt: string; recordedBy: string | null } | null }>(`/${productId}`, { signal }),
   });
   if (history.isPending) return <p role="status" className="text-sm text-muted-foreground">Läser in flaskor…</p>;
   if (history.isError) return <Alert variant="destructive">
@@ -117,8 +117,13 @@ export function BottleHistory({ productId, bottleId }: { productId: string; bott
   </Alert>;
   const bottles = bottleId ? history.data.bottles.filter((bottle) => bottle.id === bottleId) : history.data.bottles;
   if (bottleId && !bottles.length) return <p role="status">Flaskan kunde inte hittas.</p>;
-  if (!bottles.length) return <p className="text-sm text-muted-foreground">Inga flaskor registrerade.</p>;
-  return <ul aria-label="Flaskor" className="divide-y border-t text-sm">
-    {bottles.map((bottle) => <BottleRow key={bottle.id} bottle={bottle} />)}
-  </ul>;
+  const opening = history.data.opening;
+  return <>
+    {!bottleId && opening?.recordedBy && <p className="mb-2 text-sm text-muted-foreground">
+      Ingångslager registrerat <BottleTime value={opening.recordedAt} /> av {opening.recordedBy}
+    </p>}
+    {bottles.length ? <ul aria-label="Flaskor" className="divide-y border-t text-sm">
+      {bottles.map((bottle) => <BottleRow key={bottle.id} bottle={bottle} />)}
+    </ul> : <p className="text-sm text-muted-foreground">Inga flaskor registrerade.</p>}
+  </>;
 }

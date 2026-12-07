@@ -103,14 +103,14 @@ export function PriceEntryAudit({ entry }: { entry: PriceEntry }) {
       <summary className="cursor-pointer text-muted-foreground">
         {entry.corrections.length ? `Korrigeringar (${entry.corrections.length})` : "Postuppgifter"}
       </summary>
-      <p className="mt-2">Registrerad {auditTime.format(new Date(entry.createdAt))}</p>
+      <p className="mt-2">Registrerad {auditTime.format(new Date(entry.createdAt))}{entry.createdBy && ` av ${entry.createdBy}`}</p>
       {entry.corrections.map((correction) => (
         <div key={correction.revision} className="mt-2 border-l-2 border-border pl-3">
           <p>Tidigare {formatPrice(correction.previousAmountMinor)}, gällde från {formatDate(correction.previousEffectiveDate)}</p>
           <p className="break-words">{correction.reason}</p>
           <p className="text-muted-foreground">
             {auditTime.format(new Date(correction.correctedAt))}
-            {correction.correctedBy ? ` · ${correction.correctedBy}` : " · Öppen åtkomst"}
+            {correction.correctedBy && ` av ${correction.correctedBy}`}
           </p>
         </div>
       ))}

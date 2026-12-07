@@ -1,13 +1,16 @@
 import { and, asc, desc, eq, getColumns, lte, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { Hono } from "hono";
-import { liquorBottles, liquorOpeningStock, products, productBarcodes, productTags, tags, sellingPrices, priceCorrections, shipmentLines, stockCountItems } from "../db/schema";
+import { signInRequired, type ViewerEnv } from "../auth/viewer";
+import { accountName } from "../auth/account-name";
+import { catalogueChanges, drinkHearts, liquorBottles, liquorOpeningStock, products, productBarcodes, productTags, tags, sellingPrices, priceCorrections, shipmentLines, stockCountItems } from "../db/schema";
 import { RequestError, readBody, readObject, readText, recordId } from "../http-input";
 import { stockAvailability } from "../../../../shared/catalogue";
 import { lockInventory } from "../liquor/bottles";
+import { addEmptyReport, hasPendingReport } from "../reports/reports";
 import { expectedStock } from "../stock-counts/queries";
 import { readPrice, readProduct } from "./input";
-import { catalogueTags } from "./queries";
+import { catalogueTags, visibleFridgeDrink } from "./queries";
 
 const osloDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Oslo", dateStyle: "short" });
 
@@ -18,7 +21,7 @@ async function assignTags(db: PostgresJsDatabase, productId: string, entries: (t
 }
 
 export function catalogueRoutes(db: PostgresJsDatabase | undefined) {
-  const routes = new Hono();
+  const routes = new Hono<ViewerEnv>();
   if (!db) {
     return routes.all("*", (c) => c.json({ error: "Catalogue database is unavailable." }, 503));
   }
@@ -55,9 +58,12 @@ export function catalogueRoutes(db: PostgresJsDatabase | undefined) {
   };
 
   routes.get("/fridge", async (c) => {
+    const accountId = c.get("viewer").accountId;
     const drinks = await db.select({
       id: products.id,
       name: products.name,
+      description: products.description,
+      productUrl: products.productUrl,
       shelf: products.shelf,
       container: products.container,
       volumeMl: products.volumeMl,
@@ -66,13 +72,48 @@ export function catalogueRoutes(db: PostgresJsDatabase | undefined) {
       tags: catalogueTags,
       currentPriceMinor: currentPrice(osloDate.format(new Date())),
       expectedStock,
+      reportedEmpty: hasPendingReport,
+      heartCount: sql<number>`(select count(*)::int from ${drinkHearts} where ${drinkHearts.productId} = ${products.id})`,
+      hearted: sql<boolean>`exists (select 1 from ${drinkHearts}
+        where ${drinkHearts.productId} = ${products.id} and ${drinkHearts.accountId} = ${accountId})`,
     }).from(products)
-      .where(and(eq(products.kind, "unit"), sql`(${products.active} or ${expectedStock} > 0)`))
-      .orderBy(asc(sql`${expectedStock} = 0`), asc(sql`lower(${products.name})`), asc(products.id));
+      .where(visibleFridgeDrink)
+      .orderBy(asc(sql`${hasPendingReport} or ${expectedStock} = 0`), asc(sql`lower(${products.name})`), asc(products.id));
     return c.json(drinks.map(({ expectedStock, ...drink }) => ({
       ...drink,
-      availability: stockAvailability(expectedStock),
+      availability: stockAvailability(drink.reportedEmpty ? 0 : expectedStock),
     })));
+  });
+
+  routes.post("/fridge/:id/empty-report", async (c) => {
+    const accountId = c.get("viewer").accountId;
+    if (!accountId) return c.json(signInRequired, 401);
+    const productId = recordId(c.req.param("id"));
+    const report = await db.transaction(async (tx) => {
+      await lockInventory(tx);
+      return addEmptyReport(tx, productId, accountId);
+    });
+    return c.json({ id: report.id }, 201);
+  });
+
+  routes.put("/fridge/:id/heart", async (c) => {
+    const accountId = c.get("viewer").accountId;
+    if (!accountId) return c.json(signInRequired, 401);
+    const productId = recordId(c.req.param("id"));
+    const { hearted } = await readBody(c);
+    if (typeof hearted !== "boolean") throw new RequestError("Välj om du vill gilla drycken.");
+
+    await db.transaction(async (tx) => {
+      const [drink] = await tx.select({ id: products.id }).from(products)
+        .where(and(eq(products.id, productId), visibleFridgeDrink)).for("share");
+      if (!drink) throw new RequestError("Drycken finns inte i kylen.", 404);
+      if (hearted) {
+        await tx.insert(drinkHearts).values({ productId, accountId }).onConflictDoNothing();
+      } else {
+        await tx.delete(drinkHearts).where(and(eq(drinkHearts.productId, productId), eq(drinkHearts.accountId, accountId)));
+      }
+    });
+    return c.json({ hearted });
   });
 
   routes.get("/tags", async (c) => {
@@ -104,6 +145,7 @@ export function catalogueRoutes(db: PostgresJsDatabase | undefined) {
   routes.post("/", async (c) => {
     const body = await readBody(c);
     const { barcodes, tagEntries = [], ...details } = readProduct(body);
+    const accountId = c.get("viewer").accountId;
     const initialPrice = details.kind === "unit" ? readPrice(readObject(body.initialPrice)) : null;
     const product = await db.transaction(async (tx) => {
       const [product] = await tx.insert(products).values(details).returning();
@@ -111,7 +153,8 @@ export function catalogueRoutes(db: PostgresJsDatabase | undefined) {
       if (barcodes.length) {
         await tx.insert(productBarcodes).values(barcodes.map((barcode) => ({ barcode, productId: product.id })));
       }
-      if (initialPrice) await tx.insert(sellingPrices).values({ ...initialPrice, productId: product.id });
+      if (initialPrice) await tx.insert(sellingPrices).values({ ...initialPrice, productId: product.id, accountId });
+      await tx.insert(catalogueChanges).values({ productId: product.id, action: "register", accountId });
       await assignTags(tx, product.id, tagEntries);
       return product;
     });
@@ -148,6 +191,7 @@ export function catalogueRoutes(db: PostgresJsDatabase | undefined) {
         await tx.delete(productTags).where(eq(productTags.productId, id));
         await assignTags(tx, id, tagEntries);
       }
+      await tx.insert(catalogueChanges).values({ productId: id, action: "edit", accountId: c.get("viewer").accountId });
     });
     return c.json({ id });
   });
@@ -156,9 +200,25 @@ export function catalogueRoutes(db: PostgresJsDatabase | undefined) {
     const id = recordId(c.req.param("id"));
     const { active } = await readBody(c);
     if (typeof active !== "boolean") throw new RequestError("Choose an active status.");
-    const [product] = await db.update(products).set({ active }).where(eq(products.id, id)).returning();
-    if (!product) throw new RequestError("Product not found.", 404);
+    await db.transaction(async (tx) => {
+      const [product] = await tx.update(products).set({ active }).where(eq(products.id, id)).returning();
+      if (!product) throw new RequestError("Product not found.", 404);
+      await tx.insert(catalogueChanges).values({
+        productId: id, action: active ? "activate" : "deactivate", accountId: c.get("viewer").accountId,
+      });
+    });
     return c.json({ id, active });
+  });
+
+  routes.get("/:id/changes", async (c) => {
+    const id = recordId(c.req.param("id"));
+    return c.json(await db.select({
+      id: catalogueChanges.id,
+      action: catalogueChanges.action,
+      recordedAt: catalogueChanges.recordedAt,
+      recordedBy: accountName(catalogueChanges.accountId),
+    }).from(catalogueChanges).where(eq(catalogueChanges.productId, id))
+      .orderBy(desc(catalogueChanges.recordedAt), desc(catalogueChanges.id)));
   });
 
   routes.get("/:id/prices", async (c) => {
@@ -170,8 +230,9 @@ export function catalogueRoutes(db: PostgresJsDatabase | undefined) {
         effectiveDate: sellingPrices.effectiveDate,
         revision: sellingPrices.revision,
         createdAt: sellingPrices.createdAt,
+        createdBy: accountName(sellingPrices.accountId),
       },
-      correction: getColumns(priceCorrections),
+      correction: { ...getColumns(priceCorrections), correctedBy: accountName(priceCorrections.accountId, priceCorrections.correctedBy) },
     }).from(products)
       .leftJoin(sellingPrices, and(eq(sellingPrices.productId, products.id), eq(sellingPrices.basis, products.kind)))
       .leftJoin(priceCorrections, eq(priceCorrections.priceId, sellingPrices.id))
@@ -197,7 +258,7 @@ export function catalogueRoutes(db: PostgresJsDatabase | undefined) {
       await lockInventory(tx);
       const [product] = await tx.select({ kind: products.kind }).from(products).where(eq(products.id, productId));
       if (!product) throw new RequestError("Product not found.", 404);
-      await tx.insert(sellingPrices).values({ ...price, productId, basis: product.kind });
+      await tx.insert(sellingPrices).values({ ...price, productId, basis: product.kind, accountId: c.get("viewer").accountId });
     });
     return c.json({ id: productId }, 201);
   });
@@ -227,7 +288,7 @@ export function catalogueRoutes(db: PostgresJsDatabase | undefined) {
         previousAmountMinor: previous.amountMinor,
         previousEffectiveDate: previous.effectiveDate,
         reason,
-        correctedBy: null,
+        accountId: c.get("viewer").accountId,
       });
       await tx.update(sellingPrices).set({ ...price, revision: previous.revision + 1 }).where(target);
     });

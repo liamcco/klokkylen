@@ -52,7 +52,7 @@ export type EstimatedProfit = {
   unvalued: number;
 };
 
-export type DatedHistoryEvent = HistoryEvent & { at: string };
+export type DatedHistoryEvent = HistoryEvent & { at: string; actorName: string | null };
 
 export type HistoryEventPage = {
   events: DatedHistoryEvent[];

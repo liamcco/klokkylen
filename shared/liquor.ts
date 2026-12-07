@@ -20,6 +20,7 @@ export type BottleCorrection = "reverse-opening" | "correct-emptying" | "restore
 export type LiquorBottle = BottleState & {
   id: string;
   arrivedAt: string;
+  recordedBy: string | null;
   shipmentId: string | null;
   shipmentLineId: string | null;
   removedAt: string | null;

@@ -12,6 +12,10 @@ The drinks currently held at Klok, counted together across the fridge and any re
 
 A physical count of the cans and bottles of a drink at Klok.
 
+**Empty report**
+
+A member’s report that a drink is gone from both the fridge and the reserve. A pending report shows the drink as sold out until an admin resolves it or newer inventory supersedes it.
+
 **Inferred sale**
 
 A decrease from the expected stock to the stock count for a drink sold by the can or bottle.
@@ -52,6 +56,10 @@ A visual grouping of drinks in the illustrated fridge by drink category. A shelf
 
 A free-text label that can be shared by products across the catalogue. Tag names are unique regardless of letter case.
 
+**Heart**
+
+A member’s reversible preference for a drink. Each member has one heart per drink, and it persists across restocks.
+
 **Inactive product**
 
 A product the admins don't expect to restock soon. It is hidden from members once its stock reaches zero.
@@ -71,3 +79,7 @@ A member whose CSK Hub `klokkylen-roles` claim contains `klokkyl_admin`: an acti
 **Hub renewal**
 
 Signing in to CSK Hub again after the Hub token behind a session expires. Admin work waits for it; availability doesn't.
+
+**Wish**
+
+A member’s suggestion to buy a drink, submitted as a Systembolaget product link. Admins see wishes for the same product grouped by the number of distinct members.

@@ -69,6 +69,7 @@ export function createSessions(
     if (!token) return null;
     const tokenDigest = digest(token);
     const [session] = await db.select({
+      accountId: accounts.id,
       name: accounts.displayName,
       issuer: accounts.issuer,
       subject: accounts.subject,
@@ -102,7 +103,7 @@ export function createSessions(
       return admin ? "granted" : "denied";
     }
 
-    return { name: session.name, adminAccess };
+    return { accountId: session.accountId, name: session.name, adminAccess };
   }
 
   /** Signs in as a seeded local identity. Only offered in local development. */

@@ -5,6 +5,7 @@ export type AdminAccess = "granted" | "denied" | "renewal-required";
 
 /** The signed-in CSK Hub member behind a request. */
 export type Viewer = {
+  accountId: string | null;
   name: string | null;
   /** Rechecks the Hub claim when the last check is too old. */
   adminAccess(): Promise<AdminAccess>;

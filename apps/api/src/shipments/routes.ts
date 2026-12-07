@@ -1,12 +1,15 @@
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, getColumns, inArray, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { Hono } from "hono";
-import { products, shipmentAudit, shipmentLines, shipments } from "../db/schema";
+import { accountName } from "../auth/account-name";
+import type { ViewerEnv } from "../auth/viewer";
+import { catalogueChanges, products, shipmentAudit, shipmentLines, shipments } from "../db/schema";
 import { RequestError, readBody, readText, recordId } from "../http-input";
 import { canPant, defaultCanPantMinor, type ShipmentReceipt } from "../../../../shared/shipments";
 import { maxStockQuantity } from "../../../../shared/stock-counts";
 import { isOutsideCorrectionWindow } from "../../../../shared/corrections";
 import { lockInventory } from "../liquor/bottles";
+import { clearPendingReports, pendingReportStock } from "../reports/reports";
 import { lineDetails, saveLines } from "./lines";
 import { readShipment } from "./input";
 import { inventoryAt, snapshotInventory } from "./queries";
@@ -21,7 +24,7 @@ function receiptOf(shipment: Pick<typeof shipments.$inferSelect, "arrivedAt" | "
 }
 
 export function shipmentRoutes(db: PostgresJsDatabase | undefined) {
-  const routes = new Hono();
+  const routes = new Hono<ViewerEnv>();
   if (!db) return routes.all("*", (c) => c.json({ error: "Shipment database is unavailable." }, 503));
 
   routes.use("*", async (c, next) => {
@@ -41,20 +44,20 @@ export function shipmentRoutes(db: PostgresJsDatabase | undefined) {
   routes.get("/:id", async (c) => {
     const id = recordId(c.req.param("id"));
     const detail = await db.transaction(async (tx) => {
-      const [shipment] = await tx.select().from(shipments).where(eq(shipments.id, id));
+      const [shipment] = await tx.select({ ...getColumns(shipments), savedBy: accountName(shipments.accountId) }).from(shipments).where(eq(shipments.id, id));
       if (!shipment) throw new RequestError("Shipment not found.", 404);
       const lines = (await readLines(tx, id)).map((line) => ({ id: line.id, ...lineDetails(line) }));
-      const audit = await tx.select().from(shipmentAudit).where(eq(shipmentAudit.shipmentId, id))
+      const audit = await tx.select({ ...getColumns(shipmentAudit), recordedBy: accountName(shipmentAudit.accountId, shipmentAudit.recordedBy) }).from(shipmentAudit).where(eq(shipmentAudit.shipmentId, id))
         .orderBy(desc(shipmentAudit.revision));
       const inventoryAtArrival = await inventoryAt(tx, [...new Set(lines.map((line) => line.productId))], shipment.arrivedAt);
-      return { id, savedAt: shipment.savedAt, revision: shipment.revision, ...receiptOf(shipment, lines), audit, inventoryAtArrival };
+      return { id, savedAt: shipment.savedAt, savedBy: shipment.savedBy, revision: shipment.revision, ...receiptOf(shipment, lines), audit, inventoryAtArrival };
     }, { isolationLevel: "repeatable read", accessMode: "read only" });
     return c.json(detail);
   });
 
   const database = db;
 
-  async function saveShipment(body: Record<string, unknown>, id?: string) {
+  async function saveShipment(body: Record<string, unknown>, accountId: string | null, id?: string) {
     const { lines: submitted, ...header } = readShipment(body);
     const reason = id ? readText(body.reason, "Correction reason", 1000) : "Shipment entered";
 
@@ -101,30 +104,37 @@ export function shipmentRoutes(db: PostgresJsDatabase | undefined) {
       const from = previousReceipt && new Date(previousReceipt.arrivedAt) < header.arrivedAt
         ? new Date(previousReceipt.arrivedAt) : header.arrivedAt;
       const previousInventory = await snapshotInventory(tx, productIds, from);
+      const reportsBefore = await pendingReportStock(tx, productIds);
       const [shipment] = id
         ? await tx.update(shipments).set({ ...header, revision }).where(eq(shipments.id, id)).returning()
-        : await tx.insert(shipments).values({ ...header, returnedPantMinor: 0 }).returning();
+        : await tx.insert(shipments).values({ ...header, returnedPantMinor: 0, accountId }).returning();
       if (!shipment) throw new Error("Shipment save returned no record.");
 
-      await saveLines(tx, shipment, previousLines, lines, byId, reason);
+      await saveLines(tx, shipment, previousLines, lines, byId, reason, accountId);
+      if (reportsBefore.length) {
+        const before = new Map(reportsBefore.map(({ id, quantity }) => [id, quantity]));
+        const after = await pendingReportStock(tx, [...before.keys()]);
+        await clearPendingReports(tx, after.filter(({ id, quantity }) => quantity > before.get(id)!).map(({ id }) => id));
+      }
       const prices = new Map<string, number>();
       for (const { productId, purchasePriceMinor } of submitted) {
         if (purchasePriceMinor !== undefined) prices.set(productId, purchasePriceMinor);
       }
       for (const [productId, purchasePriceMinor] of prices) {
-        await tx.update(products).set({ purchasePriceMinor }).where(and(
+        const [changed] = await tx.update(products).set({ purchasePriceMinor }).where(and(
           eq(products.id, productId),
           sql`${products.purchasePriceMinor} is distinct from ${purchasePriceMinor}`,
-        ));
+        )).returning({ id: products.id });
+        if (changed) await tx.insert(catalogueChanges).values({ productId, action: "purchase-price", accountId });
       }
-      await tx.insert(shipmentAudit).values({ shipmentId: shipment.id, revision, previousReceipt, previousInventory, reason });
+      await tx.insert(shipmentAudit).values({ shipmentId: shipment.id, revision, previousReceipt, previousInventory, reason, accountId });
       return { id: shipment.id };
     });
   }
 
-  routes.post("/", async (c) => c.json(await saveShipment(await readBody(c)), 201));
+  routes.post("/", async (c) => c.json(await saveShipment(await readBody(c), c.get("viewer").accountId), 201));
   routes.post("/:id/corrections", async (c) => c.json(
-    await saveShipment(await readBody(c), recordId(c.req.param("id"))), 201,
+    await saveShipment(await readBody(c), c.get("viewer").accountId, recordId(c.req.param("id"))), 201,
   ));
 
   return routes;

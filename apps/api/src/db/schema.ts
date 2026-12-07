@@ -48,6 +48,14 @@ export const productTags = klokkylen.table("product_tags", {
   tagKey: text("tag_key").notNull().references(() => tags.key),
 }, (table) => [primaryKey({ columns: [table.productId, table.tagKey] })]);
 
+export const catalogueChanges = klokkylen.table("catalogue_changes", {
+  id: uuid().defaultRandom().primaryKey(),
+  productId: uuid("product_id").notNull().references(() => products.id),
+  action: text().$type<"register" | "edit" | "activate" | "deactivate" | "purchase-price">().notNull(),
+  recordedAt: timestamp("recorded_at", { withTimezone: true, mode: "string" }).notNull().defaultNow(),
+  accountId: uuid("account_id").references(() => accounts.id),
+}, (table) => [index("catalogue_changes_product_idx").on(table.productId, table.recordedAt)]);
+
 export const sellingPrices = klokkylen.table("selling_prices", {
   id: uuid().defaultRandom().primaryKey(),
   productId: uuid("product_id").notNull().references(() => products.id),
@@ -55,6 +63,7 @@ export const sellingPrices = klokkylen.table("selling_prices", {
   effectiveDate: date("effective_date").notNull(),
   amountMinor: integer("amount_minor").notNull(),
   revision: integer().notNull().default(1),
+  accountId: uuid("account_id").references(() => accounts.id),
   createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).notNull().defaultNow(),
 }, (table) => [
   unique("selling_prices_product_basis_date").on(table.productId, table.basis, table.effectiveDate),
@@ -68,6 +77,7 @@ export const priceCorrections = klokkylen.table("price_corrections", {
   previousEffectiveDate: date("previous_effective_date").notNull(),
   reason: text().notNull(),
   correctedBy: text("corrected_by"),
+  accountId: uuid("account_id").references(() => accounts.id),
   correctedAt: timestamp("corrected_at", { withTimezone: true, mode: "string" }).notNull().defaultNow(),
 }, (table) => [
   primaryKey({ columns: [table.priceId, table.revision] }),
@@ -76,6 +86,7 @@ export const priceCorrections = klokkylen.table("price_corrections", {
 export const stockCounts = klokkylen.table("stock_counts", {
   id: uuid().defaultRandom().primaryKey(),
   countedAt: timestamp("counted_at", { withTimezone: true }).notNull().defaultNow(),
+  accountId: uuid("account_id").references(() => accounts.id),
   savedAt: timestamp("saved_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -104,6 +115,7 @@ export const stockCountCorrections = klokkylen.table("stock_count_corrections", 
   previousNote: text("previous_note"),
   reason: text(),
   correctedBy: text("corrected_by"),
+  accountId: uuid("account_id").references(() => accounts.id),
   correctedAt: timestamp("corrected_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [
   primaryKey({ columns: [table.countId, table.productId, table.revision] }),
@@ -116,6 +128,7 @@ export const stockCountCorrections = klokkylen.table("stock_count_corrections", 
 export const shipments = klokkylen.table("shipments", {
   id: uuid().defaultRandom().primaryKey(),
   arrivedAt: timestamp("arrived_at", { withTimezone: true }).notNull(),
+  accountId: uuid("account_id").references(() => accounts.id),
   savedAt: timestamp("saved_at", { withTimezone: true }).notNull().defaultNow(),
   pantMinor: integer("pant_minor"),
   returnedPantMinor: integer("returned_pant_minor").notNull(),
@@ -150,6 +163,7 @@ export const shipmentAudit = klokkylen.table("shipment_audit", {
   reason: text().notNull(),
   recordedAt: timestamp("recorded_at", { withTimezone: true }).notNull().defaultNow(),
   recordedBy: text("recorded_by"),
+  accountId: uuid("account_id").references(() => accounts.id),
   previousReceipt: jsonb("previous_receipt").$type<ShipmentReceipt>(),
   previousInventory: jsonb("previous_inventory").$type<Shipment["audit"][number]["previousInventory"]>().notNull(),
 }, (table) => [
@@ -158,6 +172,7 @@ export const shipmentAudit = klokkylen.table("shipment_audit", {
 
 export const liquorOpeningStock = klokkylen.table("liquor_opening_stock", {
   productId: uuid("product_id").primaryKey().references(() => products.id),
+  accountId: uuid("account_id").references(() => accounts.id),
   recordedAt: timestamp("recorded_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -165,6 +180,7 @@ export const liquorBottles = klokkylen.table("liquor_bottles", {
   id: uuid().defaultRandom().primaryKey(),
   productId: uuid("product_id").notNull().references(() => products.id),
   shipmentId: uuid("shipment_id").references(() => shipments.id),
+  accountId: uuid("account_id").references(() => accounts.id),
   shipmentLineId: uuid("shipment_line_id").references(() => shipmentLines.id, { onDelete: "set null" }),
   arrivedAt: timestamp("arrived_at", { withTimezone: true }).notNull(),
   openedAt: timestamp("opened_at", { withTimezone: true }),
@@ -187,6 +203,7 @@ export const liquorBottleHistory = klokkylen.table("liquor_bottle_history", {
   reason: text(),
   recordedAt: timestamp("recorded_at", { withTimezone: true }).notNull().defaultNow(),
   recordedBy: text("recorded_by"),
+  accountId: uuid("account_id").references(() => accounts.id),
 }, (table) => [primaryKey({ columns: [table.bottleId, table.revision] })]);
 
 /** A CSK Hub member, identified by the verified issuer and subject from sign-in. */
@@ -196,6 +213,24 @@ export const accounts = klokkylen.table("accounts", {
   subject: text().notNull(),
   displayName: text("display_name"),
 }, (table) => [unique("accounts_issuer_subject").on(table.issuer, table.subject)]);
+
+export const emptyReports = klokkylen.table("empty_reports", {
+  id: uuid().defaultRandom().primaryKey(),
+  productId: uuid("product_id").notNull().references(() => products.id),
+  reporterId: uuid("reporter_id").notNull().references(() => accounts.id),
+  reportedAt: timestamp("reported_at", { withTimezone: true }).notNull().defaultNow(),
+  countId: uuid("count_id").unique().references(() => stockCounts.id),
+  decision: text().$type<"confirmed" | "denied">(),
+}, (table) => [
+  uniqueIndex("empty_reports_pending_product_idx").on(table.productId).where(sql`${table.countId} is null`),
+  check("empty_reports_resolution", sql`(${table.countId} is null) = (${table.decision} is null)
+    and ${table.decision} in ('confirmed', 'denied')`),
+]);
+
+export const drinkHearts = klokkylen.table("drink_hearts", {
+  productId: uuid("product_id").notNull().references(() => products.id),
+  accountId: uuid("account_id").notNull().references(() => accounts.id),
+}, (table) => [primaryKey({ columns: [table.productId, table.accountId] })]);
 
 /**
  * A four-hour Klokkylen session. Only the digest of its token is stored. The Hub access token lets
@@ -210,3 +245,20 @@ export const sessions = klokkylen.table("sessions", {
   admin: boolean().notNull(),
   adminCheckedAt: timestamp("admin_checked_at", { withTimezone: true }).notNull(),
 }, (table) => [index("sessions_expires_idx").on(table.expiresAt)]);
+
+export const wishGroups = klokkylen.table("wish_groups", {
+  id: uuid().defaultRandom().primaryKey(),
+  productNumber: text("product_number").notNull(),
+  productUrl: text("product_url").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  archivedAt: timestamp("archived_at", { withTimezone: true }),
+  archivedBy: uuid("archived_by").references(() => accounts.id),
+}, (table) => [
+  uniqueIndex("wish_groups_active_product_idx").on(table.productNumber).where(sql`${table.archivedAt} is null`),
+  check("wish_groups_archive", sql`(${table.archivedAt} is null) = (${table.archivedBy} is null)`),
+]);
+
+export const drinkWishes = klokkylen.table("drink_wishes", {
+  groupId: uuid("group_id").notNull().references(() => wishGroups.id),
+  accountId: uuid("account_id").notNull().references(() => accounts.id),
+}, (table) => [primaryKey({ columns: [table.groupId, table.accountId] })]);

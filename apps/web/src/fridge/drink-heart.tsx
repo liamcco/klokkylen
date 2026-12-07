@@ -1,0 +1,26 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Heart } from "lucide-react";
+import type { FridgeDrink } from "../../../../shared/catalogue";
+import { Button } from "~/shared/ui/button";
+import { cn } from "~/shared/utils";
+import { catalogueRequest, fridgeQuery, jsonRequest } from "../catalogue/api";
+
+export function DrinkHeart({ drink }: { drink: FridgeDrink }) {
+  const queryClient = useQueryClient();
+  const heart = useMutation({
+    mutationFn: (hearted: boolean) => catalogueRequest<{ hearted: boolean }>(
+      `/fridge/${drink.id}/heart`, jsonRequest("PUT", { hearted }),
+    ),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: fridgeQuery.queryKey }),
+  });
+
+  return <div className="shrink-0">
+    <Button type="button" size="sm" variant="outline" className="min-h-10 gap-1.5"
+      aria-pressed={drink.hearted} aria-label={`Gilla ${drink.name}, ${drink.heartCount} gillamarkeringar`}
+      disabled={heart.isPending} onClick={() => heart.mutate(!drink.hearted)}>
+      <Heart aria-hidden="true" className={cn(drink.hearted && "fill-destructive text-destructive")} />
+      <span className="tabular-nums">{drink.heartCount}</span>
+    </Button>
+    {heart.isError && <p role="alert" className="mt-1 max-w-24 text-xs text-destructive">Försök igen.</p>}
+  </div>;
+}

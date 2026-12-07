@@ -4,7 +4,7 @@ import type { AdminAccess, ResolveViewer } from "./viewer";
 
 function appFor(admin: AdminAccess | null) {
   const resolveViewer: ResolveViewer = async () =>
-    admin === null ? null : { name: "Test", adminAccess: async () => admin };
+    admin === null ? null : { accountId: null, name: "Test", adminAccess: async () => admin };
   return createApp(undefined, { resolveViewer });
 }
 

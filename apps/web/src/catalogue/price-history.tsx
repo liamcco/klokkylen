@@ -2,6 +2,9 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import type { PriceEntry } from "../../../../shared/catalogue";
+import { Alert, AlertTitle } from "~/shared/ui/alert";
+import { Field, FieldLabel } from "~/shared/ui/field";
+import { Textarea } from "~/shared/ui/textarea";
 import { Button } from "~/shared/ui/button";
 import { catalogueRequest, jsonRequest } from "./api";
 import { PriceFields } from "./price-fields";
@@ -46,9 +49,10 @@ export function PriceHistory({ id, today, onSave }: {
       )}
       {history.isPending && <p role="status" className="mt-3">Loading selling prices…</p>}
       {history.isError && (
-        <p role="alert" className="mt-3 text-destructive">{history.error.message}{" "}
-          <button className="underline" onClick={() => void history.refetch()}>Retry</button>
-        </p>
+        <Alert variant="destructive" className="mt-3">
+          <AlertTitle>{history.error.message}</AlertTitle>
+          <Button variant="link" className="w-fit px-0" onClick={() => void history.refetch()}>Retry</Button>
+        </Alert>
       )}
       <ul className="mt-3 divide-y divide-border/50">
         {history.data?.map((entry) => (
@@ -120,8 +124,13 @@ function PriceForm({ path, today, entry, onSave, onCancel }: {
     <form className="mt-3 grid gap-3 rounded-md border border-border/60 bg-background p-3" onSubmit={submit}>
       <h4 className="font-semibold">{entry ? `Correct price effective ${entry.effectiveDate}` : "Add price change"}</h4>
       <PriceFields today={today} price={entry} />
-      {entry && <label>Correction reason<textarea name="reason" required maxLength={1000} rows={2} /></label>}
-      {save.error && <p role="alert" className="text-destructive">{save.error.message}</p>}
+      {entry && (
+        <Field>
+          <FieldLabel htmlFor="correction-reason">Correction reason</FieldLabel>
+          <Textarea id="correction-reason" name="reason" required maxLength={1000} rows={2} />
+        </Field>
+      )}
+      {save.error && <Alert variant="destructive"><AlertTitle>{save.error.message}</AlertTitle></Alert>}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" size="sm" disabled={save.isPending}>{entry ? "Save correction" : "Save price"}</Button>
         <Button type="button" size="sm" variant="outline" onClick={onCancel} disabled={save.isPending}>Cancel</Button>

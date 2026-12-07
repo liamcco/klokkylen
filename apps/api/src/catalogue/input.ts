@@ -29,9 +29,23 @@ export function readProduct(input: Record<string, unknown>): ProductDetails {
   const name = readText(input.name, "Name", 160);
   const { kind, container, shelf } = input;
   if (!isOneOf(productKinds, kind)) throw new CatalogueError("Choose a product kind.");
-  if (!isOneOf(containers, container)) throw new CatalogueError("Choose a container.");
+  if (kind === "unit" && !isOneOf(containers, container)) throw new CatalogueError("Choose a container.");
   if (kind === "unit" && !isOneOf(shelves, shelf)) throw new CatalogueError("Choose a shelf.");
   if (kind === "liquor" && shelf != null) throw new CatalogueError("Liquor has no shelf.");
+  const { volumeMl = null, alcoholByVolume = null } = input;
+  if (volumeMl !== null && (
+    typeof volumeMl !== "number" || !Number.isInteger(volumeMl) || volumeMl < 1 || volumeMl > 2147483647
+  )) {
+    throw new CatalogueError("Enter a positive drink volume in whole millilitres.");
+  }
+  if (alcoholByVolume !== null && (
+    typeof alcoholByVolume !== "number" || !/^\d+(\.\d{1,2})?$/.test(String(alcoholByVolume)) || alcoholByVolume > 100
+  )) {
+    throw new CatalogueError("Enter ABV from 0 to 100% with up to two decimal places.");
+  }
+  if (shelf === "alcohol-free" && alcoholByVolume !== 0) {
+    throw new CatalogueError("The Alcohol-free shelf requires 0% ABV.");
+  }
   if (!Array.isArray(input.barcodes) || input.barcodes.length > 100) {
     throw new CatalogueError("Enter up to 100 barcodes.");
   }
@@ -43,7 +57,15 @@ export function readProduct(input: Record<string, unknown>): ProductDetails {
   if (new Set(barcodes).size !== barcodes.length) {
     throw new CatalogueError("Enter each barcode once.");
   }
-  return { name, kind, container, shelf: isOneOf(shelves, shelf) ? shelf : null, barcodes };
+  return {
+    name,
+    kind,
+    container: kind === "unit" && isOneOf(containers, container) ? container : null,
+    shelf: isOneOf(shelves, shelf) ? shelf : null,
+    volumeMl,
+    alcoholByVolume,
+    barcodes,
+  };
 }
 
 export function readPrice(input: Record<string, unknown>): Price {

@@ -64,15 +64,55 @@ integrationTest("rolls back registration and updates when a barcode belongs to a
 
 integrationTest("validates product kind, shelf and barcode type", async () => {
   const name = "Test liquor " + crypto.randomUUID();
-  const liquor = { ...sample, name, kind: "liquor", container: "bottle", barcodes: [] };
+  const liquor = { ...sample, name, kind: "liquor", container: null, volumeMl: 700, alcoholByVolume: 40, barcodes: [] };
   expect((await request("", "POST", liquor)).status).toBe(400);
   expect((await request("", "POST", { ...liquor, shelf: null, barcodes: [123] })).status).toBe(400);
   expect((await request("", "POST", { ...liquor, shelf: null, barcodes: ["0001\n0002"] })).status).toBe(400);
   expect((await request("", "POST", { ...liquor, shelf: null })).status).toBe(201);
   expect(await (await request("?q=" + encodeURIComponent(name))).json()).toMatchObject({
-    products: [{ name, kind: "liquor", shelf: null, container: "bottle" }],
+    products: [{ name, kind: "liquor", shelf: null, container: null, volumeMl: 700, alcoholByVolume: 40 }],
   });
   expect((await request("/invalid/prices")).status).toBe(404);
+});
+
+integrationTest("protects the Alcohol-free shelf and updates drink measurements", async () => {
+  const name = "Sparkling water " + crypto.randomUUID();
+  const product = { ...sample, name, shelf: "alcohol-free", volumeMl: 330, barcodes: [] };
+  expect((await request("", "POST", { ...product, alcoholByVolume: 4.5 })).status).toBe(400);
+  expect((await request("", "POST", product)).status).toBe(400);
+  expect((await request("", "POST", { ...product, alcoholByVolume: 0, volumeMl: -1 })).status).toBe(400);
+  const created = await request("", "POST", { ...product, alcoholByVolume: 0 });
+  expect(created.status).toBe(201);
+  const { id } = await created.json();
+  expect((await request("/" + id, "PUT", { ...product, alcoholByVolume: 0.5 })).status).toBe(400);
+  expect((await request("/" + id, "PUT", {
+    ...product, shelf: "other", alcoholByVolume: 1.25, volumeMl: 335,
+  })).status).toBe(200);
+  expect(await (await request("?q=" + encodeURIComponent(name))).json()).toMatchObject({
+    products: [{ id, shelf: "other", volumeMl: 335, alcoholByVolume: 1.25 }],
+  });
+});
+
+integrationTest("projects active shelf drinks and current prices for the fridge", async () => {
+  const suffix = crypto.randomUUID();
+  const name = "Fridge cider " + suffix;
+  const cider = await request("", "POST", { ...sample, name, volumeMl: 330, barcodes: [suffix] });
+  expect(cider.status).toBe(201);
+  const { id } = await cider.json();
+  const liquor = await request("", "POST", {
+    ...sample, name: "Liquor " + suffix, kind: "liquor", shelf: null, barcodes: [],
+  });
+  expect(liquor.status).toBe(201);
+  const liquorId = (await liquor.json()).id;
+
+  const fridge = await (await request("/fridge")).json();
+  expect(fridge.find((drink: { id: string }) => drink.id === id)).toEqual({
+    id, name, shelf: "cider-seltzer", container: "can", volumeMl: 330, alcoholByVolume: null, currentPriceMinor: 4500,
+  });
+  expect(fridge.some((drink: { id: string }) => drink.id === liquorId)).toBe(false);
+  expect((await request("/" + id + "/status", "PATCH", { active: false })).status).toBe(200);
+  const updated = await (await request("/fridge")).json();
+  expect(updated.some((drink: { id: string }) => drink.id === id)).toBe(false);
 });
 
 integrationTest("schedules future prices and corrects an earlier price with an audit history", async () => {

@@ -1,0 +1,224 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "0cc15f95-975b-487a-bcc7-5271d6a455dd",
+  "prevIds": [
+    "8ed8ebcd-554c-47fd-91ca-8cdd6a6f8763"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "klokkylen",
+        "products",
+        "volume_ml"
+      ],
+      "writes": [
+        "s|col|klokkylen.products.volume_ml",
+        "n|col|klokkylen.products.volume_ml",
+        "e|col|klokkylen.products.volume_ml"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.products",
+        "n|sch|klokkylen"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "klokkylen",
+        "products",
+        "alcohol_by_volume"
+      ],
+      "writes": [
+        "s|col|klokkylen.products.alcohol_by_volume",
+        "n|col|klokkylen.products.alcohol_by_volume",
+        "e|col|klokkylen.products.alcohol_by_volume"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.products",
+        "n|sch|klokkylen"
+      ]
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "klokkylen",
+        "products",
+        "container"
+      ],
+      "writes": [
+        "s|colprop|klokkylen.products.container.notNull"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.products",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.products.container"
+      ],
+      "sqlHash": "f0548dfe15c1aa5c"
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "products"
+      ],
+      "writes": [
+        "s|ck|klokkylen.products.products_container_matches_kind",
+        "n|ck|klokkylen.products.products_container_matches_kind",
+        "e|ck|klokkylen.products.products_container_matches_kind",
+        "n|con|klokkylen.products.products_container_matches_kind"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.products",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.products.kind",
+        "n|col|klokkylen.products.container"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "products"
+      ],
+      "writes": [
+        "s|ck|klokkylen.products.products_positive_volume",
+        "n|ck|klokkylen.products.products_positive_volume",
+        "e|ck|klokkylen.products.products_positive_volume",
+        "n|con|klokkylen.products.products_positive_volume"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.products",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.products.volume_ml"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "products"
+      ],
+      "writes": [
+        "s|ck|klokkylen.products.products_abv_range",
+        "n|ck|klokkylen.products.products_abv_range",
+        "e|ck|klokkylen.products.products_abv_range",
+        "n|con|klokkylen.products.products_abv_range"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.products",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.products.alcohol_by_volume"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "products"
+      ],
+      "writes": [
+        "s|ck|klokkylen.products.products_alcohol_free_shelf",
+        "n|ck|klokkylen.products.products_alcohol_free_shelf",
+        "e|ck|klokkylen.products.products_alcohol_free_shelf",
+        "n|con|klokkylen.products.products_alcohol_free_shelf"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.products",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.products.shelf",
+        "n|col|klokkylen.products.alcohol_by_volume"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "products",
+        "name": "volume_ml",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "products",
+        "name": "alcohol_by_volume",
+        "type": "numeric(5,2)",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "products",
+        "name": "products_container_matches_kind",
+        "value": "(\"kind\" = 'unit') = (\"container\" is not null)",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "products",
+        "name": "products_positive_volume",
+        "value": "\"volume_ml\" > 0",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "products",
+        "name": "products_abv_range",
+        "value": "\"alcohol_by_volume\" between 0 and 100",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "products",
+        "name": "products_alcohol_free_shelf",
+        "value": "\"shelf\" <> 'alcohol-free' or \"alcohol_by_volume\" = 0",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"klokkylen\",\"products\",\"container\"]",
+      "set": {
+        "notNull": false
+      }
+    }
+  ]
+}

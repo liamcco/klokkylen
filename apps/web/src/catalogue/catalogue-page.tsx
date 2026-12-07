@@ -1,13 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
-import { ArrowLeft, Plus, Search, X } from "lucide-react";
+import { Plus, Search, X } from "lucide-react";
 import type { Product, ProductList } from "../../../../shared/catalogue";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Badge } from "~/shared/ui/badge";
 import { Card, CardAction, CardContent, CardHeader } from "~/shared/ui/card";
 import { Input } from "~/shared/ui/input";
-import { Button, buttonVariants } from "~/shared/ui/button";
+import { Button } from "~/shared/ui/button";
 import { catalogueRequest, jsonRequest, productsQuery } from "./api";
 import { DrinkArt } from "../fridge/drink-art";
 import { drinkMeasurements, formatPrice, shelfLabels } from "./format";
@@ -59,16 +58,8 @@ export function CataloguePage() {
   }
 
   return (
-    <main className="page-shell max-w-[72rem]">
+    <>
       <header className="mb-6">
-        <nav aria-label="Navigation" className="mb-2 flex flex-wrap gap-x-4">
-          <Link to="/" className={buttonVariants({ variant: "link", className: "px-0" })}>
-            <ArrowLeft data-icon="inline-start" /> Klokkylen
-          </Link>
-          <Link to="/admin/stock-records" className={buttonVariants({ variant: "link", className: "px-0" })}>
-            Stock records
-          </Link>
-        </nav>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1>Product catalogue</h1>
           <Button type="button" disabled={!catalogue.data || creating} onClick={() => {
@@ -149,7 +140,7 @@ export function CataloguePage() {
           )}
         </section>
       </div>
-    </main>
+    </>
   );
 }
 

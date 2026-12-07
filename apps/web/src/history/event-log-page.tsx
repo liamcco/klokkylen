@@ -1,6 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
-import { ArrowLeft } from "lucide-react";
 import { useState } from "react";
 import { historyRangeLabels, type HistoryEvent, type HistoryEventPage } from "../../../../shared/history";
 import { apiRequest } from "~/shared/api";
@@ -34,18 +33,15 @@ export function EventLogPage() {
     queryFn: ({ signal }) => apiRequest<HistoryEventPage>(`/history/events?${params}`, "Could not load inventory events.", { signal }),
   });
   const page = events.data;
-  const nav = buttonVariants({ variant: "link", className: "px-0" });
+  const rangeLink = buttonVariants({ variant: "link", className: "px-0" });
   const pager = buttonVariants({ variant: "outline", size: "sm" });
 
-  return <main className="page-shell max-w-[56rem]">
+  return <>
     <header className="mb-5">
-      <nav aria-label="Navigation" className="mb-2">
-        <Link to="/admin/inventory" search={{ range }} className={nav}><ArrowLeft data-icon="inline-start" /> Inventory</Link>
-      </nav>
       <h1>Event log</h1>
       <div className="mt-1 flex flex-wrap items-center gap-x-4 text-sm text-muted-foreground">
         <p>{at ? <time dateTime={at}>{dateTime.format(new Date(at))}</time> : historyRangeLabels[range]} <span>(Oslo time)</span></p>
-        {at && <Link to="/admin/history/events" search={{ range }} className={nav}>Show full range</Link>}
+        {at && <Link to="/admin/history/events" search={{ range }} className={rangeLink}>Show full range</Link>}
       </div>
     </header>
     {events.isPending && <p role="status" className="text-sm text-muted-foreground">Loading events…</p>}
@@ -66,7 +62,7 @@ export function EventLogPage() {
       {page.older && <Link to="/admin/history/events" search={{ range, at, older: page.older }} className={pager}>Older events</Link>}
       {page.events.length === 0 && <Link to="/admin/history/events" search={{ range, at }} className={pager}>Back to latest events</Link>}
     </nav>}
-  </main>;
+  </>;
 }
 
 function EventRow({ event }: { event: HistoryEvent & { at: string } }) {

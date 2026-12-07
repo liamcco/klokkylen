@@ -35,8 +35,7 @@ const charts = {
     title: "Stock size",
     unit: "Units",
     series: [
-      { key: "sellableUnits", label: "Sellable cans and bottles", color: primary },
-      { key: "presentLiquorBottles", label: "Present liquor bottles", color: secondary, dashed: true },
+      { key: "sellableUnits", label: "Sellable cans and bottles", color: primary, dashed: false },
     ],
     format: count.format,
   },

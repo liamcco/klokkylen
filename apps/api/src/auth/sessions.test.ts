@@ -75,12 +75,12 @@ integrationTest("denies admin work when a due check fails, and retries on the ne
   expect(await (await t.sessions.resolveViewer(headers(token)))!.adminAccess()).toBe("granted");
 });
 
-integrationTest("asks for Hub renewal once the Hub token expires and a check is due", async () => {
+integrationTest("asks for Hub renewal as soon as the Hub token expires", async () => {
   const t = setup(async () => adminClaims);
   const { token } = await t.signIn(true, 3 * minute);
-  t.advance(4 * minute);
+  t.advance(3 * minute - 1);
   expect(await (await t.sessions.resolveViewer(headers(token)))!.adminAccess()).toBe("granted");
-  t.advance(2 * minute);
+  t.advance(1);
   expect(await (await t.sessions.resolveViewer(headers(token)))!.adminAccess()).toBe("renewal-required");
   expect(t.calls).toHaveLength(0);
 });

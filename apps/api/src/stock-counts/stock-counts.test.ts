@@ -1,13 +1,13 @@
 import { afterAll, expect, test } from "bun:test";
 import postgres from "postgres";
 import { createApp } from "../app";
-import { adminAccess } from "../auth/test-access";
+import { signedInAsAdmin } from "../auth/test-access";
 import type { FridgeDrink, ProductList } from "../../../../shared/catalogue";
 import type { StockCount, StockCountSummary } from "../../../../shared/stock-counts";
 
 const databaseUrl = process.env.CATALOGUE_TEST_DATABASE_URL;
 const client = databaseUrl ? postgres(databaseUrl) : undefined;
-const app = createApp(client, adminAccess);
+const app = createApp(client, signedInAsAdmin);
 const integrationTest = test.skipIf(!client);
 afterAll(async () => client?.end());
 

@@ -57,3 +57,8 @@ test("lets an admin through to every admin area", async () => {
 test("keeps the health check public", async () => {
   expect((await appFor(null).request("/api/health")).status).toBe(503);
 });
+
+test("fails closed for API paths added later", async () => {
+  expect((await appFor(null).request("/api/new-inventory-area")).status).toBe(401);
+  expect((await appFor("denied").request("/api/new-inventory-area")).status).toBe(403);
+});

@@ -2,6 +2,7 @@ import { afterAll, expect, test } from "bun:test";
 import postgres from "postgres";
 import { createApp } from "../app";
 import { accessWith, createAccess, localSignInEnabled } from ".";
+import { localPath } from "./routes";
 
 const url = process.env.CATALOGUE_TEST_DATABASE_URL;
 const client = url ? postgres(url) : undefined;
@@ -64,4 +65,12 @@ test("without a database nobody can sign in", async () => {
   const app = createApp(undefined, createAccess(undefined, {}));
   expect((await app.request("/api/auth/session")).status).toBe(401);
   expect((await app.request("/api/products/fridge")).status).toBe(401);
+});
+
+test("returns only to a same-origin path after sign-in", () => {
+  expect(localPath("/admin/history/events?range=all")).toBe("/admin/history/events?range=all");
+  expect(localPath("/admin/products.v2")).toBe("/admin/products.v2");
+  for (const unsafe of [undefined, "", "admin", "//evil.test", "/\\evil.test", "/\t/evil.test", "/\n/evil.test", "https://evil.test"]) {
+    expect(localPath(unsafe)).toBe("/");
+  }
 });

@@ -18,16 +18,16 @@ export type AppOptions = {
   authRoutes?: Hono;
 };
 
-const adminAreas = ["/products", "/stock-counts", "/shipments", "/liquor", "/valuation", "/history"];
-
 export function createApp(client: ReturnType<typeof postgres> | undefined, { resolveViewer, authRoutes }: AppOptions) {
   const db = client ? drizzle({ client }) : undefined;
   const app = new Hono<ViewerEnv>().basePath("/api");
   if (authRoutes) app.route("/auth", authRoutes);
 
   // Every member may see drink availability; everything else in the inventory is admin work.
-  const access = requireAccess(resolveViewer, ["/api/products/fridge"]);
-  for (const area of adminAreas) app.use(`${area}/*`, access);
+  app.use("*", requireAccess(resolveViewer, {
+    publicPaths: ["/api/auth/*", "/api/health"],
+    memberPaths: ["/api/products/fridge"],
+  }));
 
   app.route("/products", catalogueRoutes(db));
   app.route("/stock-counts", stockCountRoutes(db));

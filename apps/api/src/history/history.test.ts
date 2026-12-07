@@ -2,11 +2,11 @@ import { afterAll, expect, test } from "bun:test";
 import postgres from "postgres";
 import type { HistoryEventPage, InventoryHistory } from "../../../../shared/history";
 import { createApp } from "../app";
-import { adminAccess } from "../auth/test-access";
+import { signedInAsAdmin } from "../auth/test-access";
 
 const url = process.env.CATALOGUE_TEST_DATABASE_URL;
 const client = url ? postgres(url) : undefined;
-const app = createApp(client, adminAccess);
+const app = createApp(client, signedInAsAdmin);
 afterAll(async () => client?.end());
 
 test.skipIf(!client)("paginates simultaneous events in both directions and matches chart timestamps", async () => {

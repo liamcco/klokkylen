@@ -4,11 +4,11 @@ import { recordedReceiptAmount, type Shipment } from "../../../../shared/shipmen
 import type { StockCount } from "../../../../shared/stock-counts";
 import type { ProductList } from "../../../../shared/catalogue";
 import { createApp } from "../app";
-import { adminAccess } from "../auth/test-access";
+import { signedInAsAdmin } from "../auth/test-access";
 
 const url = process.env.CATALOGUE_TEST_DATABASE_URL;
 const client = url ? postgres(url) : undefined;
-const app = createApp(client, adminAccess);
+const app = createApp(client, signedInAsAdmin);
 const integrationTest = test.skipIf(!client);
 afterAll(async () => client?.end());
 

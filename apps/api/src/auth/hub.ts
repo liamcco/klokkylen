@@ -9,12 +9,14 @@ export function readHubConfig(env: NodeJS.ProcessEnv) {
   const { KLOKKYLEN_HUB_ISSUER, KLOKKYLEN_HUB_CLIENT_ID, KLOKKYLEN_HUB_CLIENT_SECRET, KLOKKYLEN_ORIGIN } = env;
   if (![KLOKKYLEN_HUB_ISSUER, KLOKKYLEN_HUB_CLIENT_ID, KLOKKYLEN_HUB_CLIENT_SECRET].some(Boolean)) return undefined;
   if (!KLOKKYLEN_HUB_ISSUER || !KLOKKYLEN_HUB_CLIENT_ID || !KLOKKYLEN_HUB_CLIENT_SECRET || !KLOKKYLEN_ORIGIN) {
+    // A Vercel Preview with partial settings runs without Hub sign-in, as in CSK Bookie.
+    if (env.VERCEL_ENV === "preview") return undefined;
     throw new Error("Set KLOKKYLEN_HUB_ISSUER, KLOKKYLEN_HUB_CLIENT_ID, KLOKKYLEN_HUB_CLIENT_SECRET and KLOKKYLEN_ORIGIN together");
   }
 
   const issuer = new URL(KLOKKYLEN_HUB_ISSUER);
   const origin = new URL(KLOKKYLEN_ORIGIN);
-  const localOrigin = env.NODE_ENV !== "production" && origin.protocol === "http:"
+  const localOrigin = env.NODE_ENV === "development" && origin.protocol === "http:"
     && ["localhost", "127.0.0.1", "[::1]"].includes(origin.hostname);
   if (
     issuer.protocol !== "https:" || issuer.username || issuer.password || issuer.search || issuer.hash

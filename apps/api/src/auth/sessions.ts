@@ -83,11 +83,12 @@ export function createSessions(
 
     async function adminAccess(): Promise<AdminAccess> {
       const checkedAt = now();
-      if (session!.issuer === localIssuer
-        || checkedAt.getTime() - session!.adminCheckedAt.getTime() <= adminCheckIntervalMs) {
+      if (session!.issuer === localIssuer) return session!.admin ? "granted" : "denied";
+      // Admin work stops when the Hub token expires, even inside the five-minute window.
+      if (session!.hubTokenExpiresAt <= checkedAt) return session!.admin ? "renewal-required" : "denied";
+      if (checkedAt.getTime() - session!.adminCheckedAt.getTime() <= adminCheckIntervalMs) {
         return session!.admin ? "granted" : "denied";
       }
-      if (session!.hubTokenExpiresAt <= checkedAt) return session!.admin ? "renewal-required" : "denied";
 
       let admin: boolean;
       try {

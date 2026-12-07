@@ -2,13 +2,17 @@ import { Hono, type Context } from "hono";
 import { deleteCookie, getSignedCookie, setCookie, setSignedCookie } from "hono/cookie";
 import type { HubSignIn } from "./hub";
 import type { Sessions } from "./sessions";
+import { signInRequired } from "./viewer";
 
 const transactionAgeSeconds = 600;
 
 /** A same-origin path to return to after sign-in. Anything else returns to the fridge. */
 export function localPath(value: string | undefined) {
-  return value && /^\/(?![/\\])/.test(value) ? value : "/";
+  // Browsers drop tabs and newlines from a Location header, so `/\t/evil.test` would become `//evil.test`.
+  return value && /^\/(?![/\\])[^\0-\x1f\x7f\\]*$/.test(value) ? value : "/";
 }
+
+const hubFailed = (c: Context) => c.redirect("/?hub=failed", 303);
 
 function preventCaching(c: Context) {
   c.header("Cache-Control", "no-store");
@@ -21,8 +25,6 @@ export type AuthRouteOptions = {
   /** Offers `POST /dev/sign-in` for the seeded local identities. */
   localSignIn: boolean;
 };
-
-const signInRequired = { code: "SIGN_IN_REQUIRED", error: "Sign in with CSK Hub." } as const;
 
 export function authRoutes({ sessions, hub, localSignIn }: AuthRouteOptions) {
   const secure = hub?.secure ?? false;
@@ -91,28 +93,30 @@ export function authRoutes({ sessions, hub, localSignIn }: AuthRouteOptions) {
       return c.redirect(authorization.href, 303);
     } catch (error) {
       console.error("Could not start CSK Hub sign-in", error);
-      return c.redirect("/?hub=failed", 303);
+      return hubFailed(c);
     }
   });
 
   routes.get("/callback", async (c) => {
     const signed = await getSignedCookie(c, hub.cookieSecret, transactionCookie);
     deleteCookie(c, transactionCookie, cookie);
-    const [verifier, state, nonce, expires, returnTo] = signed ? signed.split(".") : [];
-    if (!verifier || !state || !nonce || !(Number(expires) > Date.now())) return c.redirect("/?hub=failed", 303);
+    // The PKCE values are base64url, so only the trailing return path can contain dots.
+    const [verifier, state, nonce, expires, ...returnPath] = signed ? signed.split(".") : [];
+    const returnTo = returnPath.join(".");
+    if (!verifier || !state || !nonce || !(Number(expires) > Date.now())) return hubFailed(c);
 
     const { search, searchParams } = new URL(c.req.url);
-    if (searchParams.get("state") !== state || searchParams.has("error")) return c.redirect("/?hub=failed", 303);
+    if (searchParams.get("state") !== state || searchParams.has("error")) return hubFailed(c);
 
     try {
       const member = await hub.finish(search, { verifier, state, nonce });
       // Renewal replaces the session it renews.
       await sessions.end(c.req.raw.headers);
       startSession(c, await sessions.issue(member));
-      return c.redirect(localPath(decodeURIComponent(returnTo ?? "")), 303);
+      return c.redirect(localPath(decodeURIComponent(returnTo)), 303);
     } catch (error) {
       console.error("Could not complete CSK Hub sign-in", error);
-      return c.redirect("/?hub=failed", 303);
+      return hubFailed(c);
     }
   });
 

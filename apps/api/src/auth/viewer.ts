@@ -12,18 +12,29 @@ export type Viewer = {
 
 export type ResolveViewer = (headers: Headers) => Promise<Viewer | null>;
 
+export const signInRequired = { code: "SIGN_IN_REQUIRED", error: "Sign in with CSK Hub." } as const;
+
 export type ViewerEnv = { Variables: { viewer: Viewer } };
 
-/** Requires a signed-in member, and admin access for everything but `memberPaths`. */
-export function requireAccess(resolveViewer: ResolveViewer, memberPaths: readonly string[]): MiddlewareHandler<ViewerEnv> {
+/**
+ * Requires a signed-in member for every path but `publicPaths`, and admin access for everything
+ * but those and `memberPaths`. Paths are full request paths; a trailing `*` matches a prefix.
+ */
+export function requireAccess(
+  resolveViewer: ResolveViewer,
+  { publicPaths, memberPaths }: { publicPaths: readonly string[]; memberPaths: readonly string[] },
+): MiddlewareHandler<ViewerEnv> {
+  const matches = (paths: readonly string[], path: string) =>
+    paths.some((entry) => (entry.endsWith("*") ? path.startsWith(entry.slice(0, -1)) : path === entry));
   return async (c, next) => {
+    if (matches(publicPaths, c.req.path)) return next();
     const viewer = await resolveViewer(c.req.raw.headers);
     if (!viewer) {
       c.header("Cache-Control", "no-store");
-      return c.json({ code: "SIGN_IN_REQUIRED", error: "Sign in with CSK Hub." }, 401);
+      return c.json(signInRequired, 401);
     }
     c.set("viewer", viewer);
-    if (memberPaths.includes(c.req.path)) return next();
+    if (matches(memberPaths, c.req.path)) return next();
 
     const access = await viewer.adminAccess();
     if (access === "granted") return next();

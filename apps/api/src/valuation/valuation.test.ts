@@ -92,6 +92,7 @@ integrationTest("values past stock using net costs, and effective selling prices
   expect(await valuation(openingAt)).toEqual(opening);
   expect(await valuation(arrivedAt)).toMatchObject({
     knownPurchaseValueMinor: arrivalBaseline.knownPurchaseValueMinor + 16707,
+    drinkPurchaseValueMinor: arrivalBaseline.drinkPurchaseValueMinor + 1206,
     liquorPurchaseValueMinor: arrivalBaseline.liquorPurchaseValueMinor + 15501,
     unknownCostUnits: arrivalBaseline.unknownCostUnits + 2,
     sellingValueMinor: arrivalBaseline.sellingValueMinor + 4000,
@@ -151,6 +152,7 @@ integrationTest("values full liquor bottles whether opened or unopened and flags
   await post(`/liquor/${liquor}/opening-stock`, { opened: 1, unopened: 2, costsMinor: [10000, null, 20000] });
   expect(await valuation()).toMatchObject({
     knownPurchaseValueMinor: before.knownPurchaseValueMinor + 30000,
+    drinkPurchaseValueMinor: before.drinkPurchaseValueMinor,
     liquorPurchaseValueMinor: before.liquorPurchaseValueMinor + 30000,
     unknownCostBottles: before.unknownCostBottles + 1,
     sellingValueMinor: before.sellingValueMinor,

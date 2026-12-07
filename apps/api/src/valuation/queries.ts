@@ -28,6 +28,7 @@ export function stockAndValueAt(time: SQLWrapper) {
     )
     select
       (drink_totals.known_purchase + liquor_totals.known_purchase)::double precision as "knownPurchaseValueMinor",
+      drink_totals.known_purchase::double precision as "drinkPurchaseValueMinor",
       liquor_totals.known_purchase::double precision as "liquorPurchaseValueMinor",
       drink_totals.unknown_units::double precision as "unknownCostUnits",
       liquor_totals.unknown_bottles::double precision as "unknownCostBottles",
@@ -42,7 +43,7 @@ export async function valuationAt(db: PostgresJsDatabase, at: Date): Promise<Inv
   const time = sql`valuation.at`;
   // Read all totals in one statement so they share a snapshot while records are being corrected.
   const [totals] = await db.execute<Omit<InventoryValuation, "at">>(sql`
-    select inventory."knownPurchaseValueMinor", inventory."liquorPurchaseValueMinor",
+    select inventory."knownPurchaseValueMinor", inventory."drinkPurchaseValueMinor", inventory."liquorPurchaseValueMinor",
       inventory."unknownCostUnits", inventory."unknownCostBottles", inventory."sellingValueMinor"
     from (select ${at.toISOString()}::timestamptz as at) valuation
     cross join lateral (${stockAndValueAt(time)}) inventory

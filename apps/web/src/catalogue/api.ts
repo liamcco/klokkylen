@@ -19,6 +19,13 @@ export const fridgeQuery = queryOptions({
   queryFn: ({ signal }) => catalogueRequest<FridgeDrink[]>("/fridge", { signal }),
 });
 
+export async function findFridgeDrink(barcode: string, signal: AbortSignal) {
+  if (barcode.length > 128 || /[\r\n\0]/.test(barcode)) return undefined;
+  const query = new URLSearchParams({ barcode });
+  const [drink] = await catalogueRequest<FridgeDrink[]>(`/fridge?${query}`, { signal });
+  return drink;
+}
+
 export const productTagsQuery = queryOptions({
   queryKey: ["product-tags"],
   queryFn: ({ signal }) => catalogueRequest<string[]>("/tags", { signal }),

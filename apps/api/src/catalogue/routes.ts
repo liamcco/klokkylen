@@ -59,6 +59,12 @@ export function catalogueRoutes(db: PostgresJsDatabase | undefined) {
 
   routes.get("/fridge", async (c) => {
     const accountId = c.get("viewer").accountId;
+    const code = c.req.query("barcode");
+    const barcode = code === undefined ? undefined : readText(code, "Barcode", 128);
+    const barcodeMatch = barcode === undefined ? undefined : eq(products.id, db
+      .select({ productId: productBarcodes.productId })
+      .from(productBarcodes)
+      .where(eq(productBarcodes.barcode, barcode)));
     const drinks = await db.select({
       id: products.id,
       name: products.name,
@@ -77,7 +83,7 @@ export function catalogueRoutes(db: PostgresJsDatabase | undefined) {
       hearted: sql<boolean>`exists (select 1 from ${drinkHearts}
         where ${drinkHearts.productId} = ${products.id} and ${drinkHearts.accountId} = ${accountId})`,
     }).from(products)
-      .where(visibleFridgeDrink)
+      .where(and(visibleFridgeDrink, barcodeMatch))
       .orderBy(asc(sql`${hasPendingReport} or ${expectedStock} = 0`), asc(sql`lower(${products.name})`), asc(products.id));
     return c.json(drinks.map(({ expectedStock, ...drink }) => ({
       ...drink,

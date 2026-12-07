@@ -92,6 +92,25 @@ integrationTest("rolls back registration and updates when a barcode belongs to a
   expect(await (await request("?q=" + otherBarcode)).json()).toMatchObject({ products: [{ id, name }] });
 });
 
+integrationTest("finds visible fridge drinks by exact barcode without exposing catalogue data", async () => {
+  const barcode = "000" + crypto.randomUUID();
+  const created = await request("", "POST", { ...sample, name: "Test scanner " + barcode, barcodes: [barcode] });
+  expect(created.status).toBe(201);
+  const { id } = await created.json();
+  const path = "/fridge?barcode=";
+
+  const response = await request(path + barcode);
+  expect(response.status).toBe(200);
+  const matches = await response.json();
+  expect(matches).toMatchObject([{ id, availability: "Sold out" }]);
+  expect(matches[0]).not.toHaveProperty("barcodes");
+  expect(await (await request(path + barcode.slice(1))).json()).toEqual([]);
+  expect((await request(path)).status).toBe(400);
+
+  expect((await request("/" + id + "/status", "PATCH", { active: false })).status).toBe(200);
+  expect(await (await request(path + barcode)).json()).toEqual([]);
+});
+
 integrationTest("validates product kind, shelf and barcode type", async () => {
   const name = "Test liquor " + crypto.randomUUID();
   const liquor = { ...sample, name, kind: "liquor", container: null, volumeMl: 700, alcoholByVolume: 40, barcodes: [] };

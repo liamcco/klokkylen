@@ -1,6 +1,6 @@
 import { useState, useSyncExternalStore } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { LayoutGrid, List } from "lucide-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { LayoutGrid, List, ScanBarcode } from "lucide-react";
 import { shelves, type FridgeDrink } from "../../../../shared/catalogue";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
@@ -12,6 +12,7 @@ import { sessionQuery } from "../auth/api";
 import { fridgeQuery } from "../catalogue/api";
 import { drinkMeasurements, formatPrice, shelfLabels } from "../catalogue/format";
 import { WishDialog } from "../wishes/wish-dialog";
+import { FridgeScanner } from "./fridge-scanner";
 import { ProductArt } from "./drink-art";
 import { DrinkHeart } from "./drink-heart";
 import { DrinkTags } from "./drink-tags";
@@ -63,18 +64,36 @@ function priceLabel(drink: FridgeDrink) {
 
 export function FridgePage() {
   const [selected, setSelected] = useState<string | null>(null);
+  const [scanning, setScanning] = useState(false);
   const [view, setView] = useState<"fridge" | "list">("fridge");
   const [sort, setSort] = useState<DrinkSort | "shelf">("shelf");
   const perPage = useSyncExternalStore(subscribeToWidth, drinksPerPage);
+  const queryClient = useQueryClient();
   const query = useQuery(fridgeQuery);
   const { data: session } = useQuery(sessionQuery);
   const drink = query.data?.find(({ id }) => id === selected);
+
+  function openScannedDrink(match: FridgeDrink) {
+    const inFridge = queryClient.getQueryData(fridgeQuery.queryKey)?.some(({ id }) => id === match.id);
+    queryClient.setQueryData(fridgeQuery.queryKey, (drinks = []) => inFridge
+      ? drinks.map((drink) => drink.id === match.id ? match : drink)
+      : [...drinks, match]);
+    if (!inFridge) void queryClient.invalidateQueries({ queryKey: fridgeQuery.queryKey });
+    setScanning(false);
+    setSelected(match.id);
+  }
 
   return (
     <>
       <header className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <h1>Klokkylen</h1>
-        <WishDialog />
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" aria-haspopup="dialog" onClick={() => setScanning(true)}>
+            <ScanBarcode aria-hidden="true" />
+            Skanna kod
+          </Button>
+          <WishDialog />
+        </div>
       </header>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <div role="group" aria-label="Visning" className="flex w-fit gap-1 rounded-full bg-muted p-1">
@@ -122,8 +141,10 @@ export function FridgePage() {
         )}
         {session?.admin && <LiquorDrawer view={view} perPage={perPage} />}
       </div>
-      <AppDialog open={Boolean(drink)} onClose={() => setSelected(null)} title={drink?.name ?? "Dryck"}>
-        {drink && <DrinkDetails key={drink.id} drink={drink} />}
+      <AppDialog open={scanning || Boolean(drink)} onClose={() => { setScanning(false); setSelected(null); }}
+        title={scanning ? "Skanna kod" : drink?.name ?? "Dryck"}
+        description={scanning ? "Rikta kameran mot streckkoden på burken eller flaskan." : undefined}>
+        {scanning ? <FridgeScanner onMatch={openScannedDrink} /> : drink && <DrinkDetails key={drink.id} drink={drink} />}
       </AppDialog>
     </>
   );

@@ -21,7 +21,7 @@ const adminPaths = [
 
 test("requires sign-in for availability and every admin area", async () => {
   const app = appFor(null);
-  for (const [method, path] of [["GET", "/api/products/fridge"], ...adminPaths] as const) {
+  for (const [method, path] of [["GET", "/api/products/fridge"], ["GET", "/api/products/fridge?barcode=0012"], ...adminPaths] as const) {
     const response = await app.request(path, { method });
     expect({ path, status: response.status }).toEqual({ path, status: 401 });
     expect(await response.json()).toMatchObject({ code: "SIGN_IN_REQUIRED" });
@@ -32,6 +32,7 @@ test("lets a signed-in member see availability but nothing else", async () => {
   const app = appFor("denied");
   // Past the access check, the fridge reaches the missing test database.
   expect((await app.request("/api/products/fridge")).status).toBe(503);
+  expect((await app.request("/api/products/fridge?barcode=0012")).status).toBe(503);
   for (const [method, path] of adminPaths) {
     const response = await app.request(path, { method });
     expect({ path, status: response.status }).toEqual({ path, status: 403 });

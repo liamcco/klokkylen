@@ -14,24 +14,24 @@ function BottleTime({ value }: { value: string }) {
 }
 
 function costLabel(cost: number | null) {
-  return cost === null ? "Unknown" : formatPrice(cost);
+  return cost === null ? "Okänt" : formatPrice(cost);
 }
 
 const correctionLabels: Record<BottleCorrection, string> = {
-  "reverse-opening": "Reverse opening",
-  "correct-emptying": "Correct emptying time",
-  restore: "Restore bottle",
-  "set-cost": "Update purchase cost",
+  "reverse-opening": "Återställ öppning",
+  "correct-emptying": "Korrigera tömningstid",
+  restore: "Återställ flaska",
+  "set-cost": "Uppdatera inköpspris",
 };
 
 const historyLabels: Record<LiquorBottle["history"][number]["action"], string> = {
-  open: "Opened",
-  empty: "Emptied",
-  "reverse-opening": "Opening reversed",
-  "correct-emptying": "Emptying time corrected",
-  restore: "Restored",
-  "set-cost": "Purchase cost updated",
-  remove: "Removed by shipment correction",
+  open: "Öppnad",
+  empty: "Tömd",
+  "reverse-opening": "Öppning återställd",
+  "correct-emptying": "Tömningstid korrigerad",
+  restore: "Återställd",
+  "set-cost": "Inköpspris uppdaterat",
+  remove: "Borttagen genom korrigering av leverans",
 };
 
 function BottleCorrectionForm({ action, bottle, onClose }: {
@@ -57,7 +57,7 @@ function BottleCorrectionForm({ action, bottle, onClose }: {
       {action === "correct-emptying" && previousEmptying && <EmptyingTimeField initial={previousEmptying} />}
       {action === "set-cost" && <BottleCostField costMinor={bottle.costMinor} />}
       <CorrectionReason />
-      <FormActions label="Save correction" save={save} onClose={onClose} />
+      <FormActions label="Spara korrigering" save={save} onClose={onClose} />
     </fieldset>
   </form>;
 }
@@ -75,12 +75,12 @@ function BottleRow({ bottle }: { bottle: LiquorBottle }) {
   return <li className="grid gap-3 py-3">
     <div className="flex flex-wrap items-start justify-between gap-2">
       <div className="grid gap-1">
-        <strong>{removedAt ? "Removed" : emptiedAt ? "Emptied" : openedAt ? "Opened" : "Unopened"}</strong>
-        <p className="text-muted-foreground">{shipmentId ? "Shipment arrival" : "Opening stock"} <BottleTime value={arrivedAt} /></p>
-        {openedAt && <p className="text-muted-foreground">Opened <BottleTime value={openedAt} /></p>}
-        {emptiedAt && <p className="text-muted-foreground">Emptied <BottleTime value={emptiedAt} /></p>}
+        <strong>{removedAt ? "Borttagen" : emptiedAt ? "Tömd" : openedAt ? "Öppnad" : "Oöppnad"}</strong>
+        <p className="text-muted-foreground">{shipmentId ? "Leverans mottagen" : "Ingångslager"} <BottleTime value={arrivedAt} /></p>
+        {openedAt && <p className="text-muted-foreground">Öppnad <BottleTime value={openedAt} /></p>}
+        {emptiedAt && <p className="text-muted-foreground">Tömd <BottleTime value={emptiedAt} /></p>}
       </div>
-      <p className="text-muted-foreground">Purchase cost · <span className="font-medium text-foreground">{costLabel(costMinor)}</span></p>
+      <p className="text-muted-foreground">Inköpspris · <span className="font-medium text-foreground">{costLabel(costMinor)}</span></p>
     </div>
     {correction ? <BottleCorrectionForm key={`${correction}-${bottle.revision}`} action={correction} bottle={bottle} onClose={() => setCorrection(null)} />
       : availableCorrections.length > 0 && <div className="flex flex-wrap gap-2">
@@ -89,16 +89,16 @@ function BottleRow({ bottle }: { bottle: LiquorBottle }) {
         </Button>)}
       </div>}
     {bottle.history.length > 0 && <details>
-      <summary className="w-fit cursor-pointer">Bottle history</summary>
+      <summary className="w-fit cursor-pointer">Flaskhistorik</summary>
       <ul className="mt-2 grid gap-2 border-l pl-3">
         {bottle.history.map(({ revision, action, previous, reason, recordedAt, recordedBy }) => <li key={revision} className="grid gap-1">
           <p><strong>{historyLabels[action]}</strong> · <BottleTime value={recordedAt} />{recordedBy && ` by ${recordedBy}`}</p>
           {reason && <p className="break-words">{reason}</p>}
-          {action === "reverse-opening" && previous.openedAt && <p className="text-muted-foreground">Previously opened <BottleTime value={previous.openedAt} /></p>}
+          {action === "reverse-opening" && previous.openedAt && <p className="text-muted-foreground">Tidigare öppnad <BottleTime value={previous.openedAt} /></p>}
           {(action === "correct-emptying" || action === "restore") && previous.emptiedAt && <p className="text-muted-foreground">
             Previously emptied <BottleTime value={previous.emptiedAt} />
           </p>}
-          {action === "set-cost" && <p className="text-muted-foreground">Previous purchase cost · {costLabel(previous.costMinor)}</p>}
+          {action === "set-cost" && <p className="text-muted-foreground">Tidigare inköpspris · {costLabel(previous.costMinor)}</p>}
         </li>)}
       </ul>
     </details>}
@@ -110,15 +110,15 @@ export function BottleHistory({ productId, bottleId }: { productId: string; bott
     queryKey: ["liquor", productId],
     queryFn: ({ signal }) => liquorRequest<{ bottles: LiquorBottle[] }>(`/${productId}`, { signal }),
   });
-  if (history.isPending) return <p role="status" className="text-sm text-muted-foreground">Loading bottles…</p>;
+  if (history.isPending) return <p role="status" className="text-sm text-muted-foreground">Läser in flaskor…</p>;
   if (history.isError) return <Alert variant="destructive">
     <AlertTitle>{history.error.message}</AlertTitle>
-    <Button variant="link" onClick={() => void history.refetch()}>Retry</Button>
+    <Button variant="link" onClick={() => void history.refetch()}>Försök igen</Button>
   </Alert>;
   const bottles = bottleId ? history.data.bottles.filter((bottle) => bottle.id === bottleId) : history.data.bottles;
-  if (bottleId && !bottles.length) return <p role="status">Bottle could not be found.</p>;
-  if (!bottles.length) return <p className="text-sm text-muted-foreground">No bottles recorded.</p>;
-  return <ul aria-label="Bottles" className="divide-y border-t text-sm">
+  if (bottleId && !bottles.length) return <p role="status">Flaskan kunde inte hittas.</p>;
+  if (!bottles.length) return <p className="text-sm text-muted-foreground">Inga flaskor registrerade.</p>;
+  return <ul aria-label="Flaskor" className="divide-y border-t text-sm">
     {bottles.map((bottle) => <BottleRow key={bottle.id} bottle={bottle} />)}
   </ul>;
 }

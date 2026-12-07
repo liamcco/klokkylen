@@ -36,10 +36,10 @@ function Receipt({ receipt, nameFor }: { receipt: ShipmentReceipt; nameFor: (id:
         })}
       </ul>
       <dl className="grid w-fit grid-cols-[1fr_auto] gap-x-5 gap-y-1 tabular-nums">
-        <dt>Recorded amount</dt><dd>{formatPrice(recorded)}</dd>
+        <dt>Registrerat belopp</dt><dd>{formatPrice(recorded)}</dd>
         {receipt.receiptTotalMinor !== null && <>
-          <dt>Receipt total</dt><dd>{formatPrice(receipt.receiptTotalMinor)}</dd>
-          <dt>Difference from receipt total</dt><dd>{formatPrice(receipt.receiptTotalMinor - recorded)}</dd>
+          <dt>Kvittosumma</dt><dd>{formatPrice(receipt.receiptTotalMinor)}</dd>
+          <dt>Skillnad mot kvittosumman</dt><dd>{formatPrice(receipt.receiptTotalMinor - recorded)}</dd>
         </>}
       </dl>
       {receipt.receiptNote && <p className="break-words">{receipt.receiptNote}</p>}
@@ -59,10 +59,10 @@ export function ShipmentDetails({ id, catalogue, onSave }: {
   });
   if (original && onSave) return <ShipmentForm catalogue={catalogue} original={original}
     onCancel={() => setOriginal(null)} onSave={(saved) => { setOriginal(null); onSave(saved); }} />;
-  if (detail.isPending) return <p role="status" className="text-muted-foreground">Loading shipment…</p>;
+  if (detail.isPending) return <p role="status" className="text-muted-foreground">Läser in leverans…</p>;
   if (detail.isError) return <Alert variant="destructive">
     <AlertTitle>{detail.error.message}</AlertTitle>
-    <Button variant="link" onClick={() => void detail.refetch()}>Retry</Button>
+    <Button variant="link" onClick={() => void detail.refetch()}>Försök igen</Button>
   </Alert>;
 
   const shipment = detail.data;
@@ -74,14 +74,14 @@ export function ShipmentDetails({ id, catalogue, onSave }: {
   return (
     <div className="grid gap-3 px-3 pb-3 text-sm sm:px-4 sm:pb-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-muted-foreground">Saved <ShipmentTime value={shipment.savedAt} /></p>
+        <p className="text-muted-foreground">Sparad <ShipmentTime value={shipment.savedAt} /></p>
         {onSave && (locked
-          ? <p className="text-muted-foreground">Shipments older than 30 days are read-only.</p>
-          : <Button variant="outline" size="sm" onClick={() => setOriginal(shipment)}>Correct shipment</Button>)}
+          ? <p className="text-muted-foreground">Leveranser som är äldre än 30 dagar kan bara visas.</p>
+          : <Button variant="outline" size="sm" onClick={() => setOriginal(shipment)}>Korrigera leverans</Button>)}
       </div>
       <Receipt receipt={shipment} nameFor={nameFor} />
       <details>
-        <summary className="w-fit cursor-pointer font-medium">Shipment audit</summary>
+        <summary className="w-fit cursor-pointer font-medium">Leveranshistorik</summary>
         <ul className="mt-2 grid gap-3 border-l pl-3">
           {shipment.audit.map((entry) => (
             <li key={entry.revision} className="grid gap-2">
@@ -89,32 +89,32 @@ export function ShipmentDetails({ id, catalogue, onSave }: {
                 {entry.recordedBy && ` by ${entry.recordedBy}`}
               </p>
               {entry.previousReceipt && <details>
-                <summary className="w-fit cursor-pointer">Previous receipt</summary>
-                <p className="my-2">Arrived <ShipmentTime value={entry.previousReceipt.arrivedAt} /></p>
+                <summary className="w-fit cursor-pointer">Föregående kvitto</summary>
+                <p className="my-2">Ankommen <ShipmentTime value={entry.previousReceipt.arrivedAt} /></p>
                 <Receipt receipt={entry.previousReceipt} nameFor={nameFor} />
               </details>}
               {entry.previousInventory.counts.length > 0 && <details>
-                <summary className="w-fit cursor-pointer">Previous count reconciliation</summary>
+                <summary className="w-fit cursor-pointer">Föregående inventeringsavstämning</summary>
                 <ul className="mt-2 divide-y">
                   {entry.previousInventory.counts.map((count) => (
                     <li key={count.countId + count.productId} className="py-2">
                       <p>{nameFor(count.productId)} · <ShipmentTime value={count.countedAt} /></p>
                       <p className="text-muted-foreground">
-                        {count.expectedQuantity === null ? "Opening stock" : `Expected ${count.expectedQuantity} · Inferred sales ${count.inferredSales} · Adjustment ${count.stockAdjustment}`}
+                        {count.expectedQuantity === null ? "Ingångslager" : `Expected ${count.expectedQuantity} · Inferred sales ${count.inferredSales} · Adjustment ${count.stockAdjustment}`}
                       </p>
                     </li>
                   ))}
                 </ul>
               </details>}
               {entry.previousInventory.values.length > 0 && <details>
-                <summary className="w-fit cursor-pointer">Previous inventory values</summary>
+                <summary className="w-fit cursor-pointer">Föregående lagervärden</summary>
                 <ul className="mt-2 divide-y">
                   {entry.previousInventory.values.map((value) => (
                     <li key={value.at + value.productId} className="py-2">
                       <p>{nameFor(value.productId)} · <ShipmentTime value={value.at} /></p>
                       <p className="text-muted-foreground">
-                        {value.quantity} units · Purchase value {value.purchaseValueMinor === null ? "unknown" : formatPrice(value.purchaseValueMinor)}
-                        {" · "}Selling value {value.sellingValueMinor === null ? "unknown" : formatPrice(value.sellingValueMinor)}
+                        {value.quantity} units · Purchase value {value.purchaseValueMinor === null ? "okänt" : formatPrice(value.purchaseValueMinor)}
+                        {" · "}Selling value {value.sellingValueMinor === null ? "okänt" : formatPrice(value.sellingValueMinor)}
                       </p>
                     </li>
                   ))}

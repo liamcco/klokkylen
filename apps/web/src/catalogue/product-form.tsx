@@ -73,23 +73,23 @@ export function ProductForm({ product, today, refresh, onSave, onCancel }: {
       <fieldset disabled={save.isPending} className="grid min-w-0 gap-5">
         <div className="grid gap-4">
           <Field>
-            <FieldLabel htmlFor="product-name">Name</FieldLabel>
+            <FieldLabel htmlFor="product-name">Namn</FieldLabel>
             <Input id="product-name" name="name" required maxLength={160} defaultValue={product?.name} />
           </Field>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field>
-              <FieldLabel htmlFor="kind">Kind</FieldLabel>
+              <FieldLabel htmlFor="kind">Typ</FieldLabel>
               <NativeSelect id="kind" className="w-full" value={kind} onChange={(event) => setKind(event.target.value as ProductDetails["kind"])}>
-                <NativeSelectOption value="unit">Sold by the can or bottle</NativeSelectOption>
-                <NativeSelectOption value="liquor">Liquor</NativeSelectOption>
+                <NativeSelectOption value="unit">Säljs per burk eller flaska</NativeSelectOption>
+                <NativeSelectOption value="liquor">Sprit</NativeSelectOption>
               </NativeSelect>
             </Field>
             {isUnit && (
               <Field>
-                <FieldLabel htmlFor="container">Container</FieldLabel>
+                <FieldLabel htmlFor="container">Förpackning</FieldLabel>
                 <NativeSelect id="container" name="container" className="w-full" defaultValue={product?.container ?? "can"}>
                   {containers.map((item) => (
-                    <NativeSelectOption key={item} value={item}>{item === "can" ? "Can" : "Bottle"}</NativeSelectOption>
+                    <NativeSelectOption key={item} value={item}>{item === "can" ? "Burk" : "Flaska"}</NativeSelectOption>
                   ))}
                 </NativeSelect>
               </Field>
@@ -97,12 +97,12 @@ export function ProductForm({ product, today, refresh, onSave, onCancel }: {
           </div>
           <div className="grid grid-cols-2 gap-4">
             <Field>
-              <FieldLabel htmlFor="volume">Volume (cL)</FieldLabel>
+              <FieldLabel htmlFor="volume">Volym (cl)</FieldLabel>
               <Input id="volume" name="volume" inputMode="decimal" placeholder="33"
                 defaultValue={product?.volumeMl == null ? "" : product.volumeMl / 10} />
             </Field>
             <Field>
-              <FieldLabel htmlFor="abv">Alcohol (% ABV)</FieldLabel>
+              <FieldLabel htmlFor="abv">Alkoholhalt (%)</FieldLabel>
               <Input id="abv" inputMode="decimal" placeholder="4.5" value={abv}
                 required={isUnit && shelf === "alcohol-free"}
                 aria-describedby={isUnit && shelf === "alcohol-free" ? "shelf-hint" : undefined}
@@ -118,7 +118,7 @@ export function ProductForm({ product, today, refresh, onSave, onCancel }: {
           </div>
           {isUnit && (
             <Field>
-              <FieldLabel htmlFor="shelf">Shelf</FieldLabel>
+              <FieldLabel htmlFor="shelf">Hyllplan</FieldLabel>
               <NativeSelect
                 id="shelf"
                 className="w-full"
@@ -127,7 +127,7 @@ export function ProductForm({ product, today, refresh, onSave, onCancel }: {
                 aria-describedby={hasAlcohol || shelf === "alcohol-free" ? "shelf-hint" : undefined}
                 onChange={(event) => setShelf(event.target.value as ProductDetails["shelf"])}
               >
-                <NativeSelectOption value="" disabled>Choose a shelf</NativeSelectOption>
+                <NativeSelectOption value="" disabled>Välj hyllplan</NativeSelectOption>
                 {shelves.map((item) => (
                   <NativeSelectOption key={item} value={item} disabled={item === "alcohol-free" && hasAlcohol}>
                     {shelfLabels[item]}
@@ -135,15 +135,15 @@ export function ProductForm({ product, today, refresh, onSave, onCancel }: {
                 ))}
               </NativeSelect>
               {(hasAlcohol || shelf === "alcohol-free") && (
-                <FieldDescription id="shelf-hint">The Alcohol-free shelf requires 0% ABV.</FieldDescription>
+                <FieldDescription id="shelf-hint">Hyllplanet Alkoholfritt kräver 0 % alkohol.</FieldDescription>
               )}
             </Field>
           )}
           <Field>
-            <FieldLabel htmlFor="product-image-url">Image URL (optional)</FieldLabel>
+            <FieldLabel htmlFor="product-image-url">Bildlänk (valfri)</FieldLabel>
             <Input id="product-image-url" name="imageUrl" type="url" maxLength={maxProductImageUrlLength}
               defaultValue={product?.imageUrl ?? ""} aria-describedby="product-image-hint" />
-            <FieldDescription id="product-image-hint">Paste a direct HTTPS image link. A transparent WebP works well on the shelf.</FieldDescription>
+            <FieldDescription id="product-image-hint">Klistra in en direkt HTTPS-länk till en bild. En WebP-bild med transparent bakgrund passar bra på hyllan.</FieldDescription>
           </Field>
           <TagField tags={tags} onChange={setTags} disabled={save.isPending} />
         </div>
@@ -160,15 +160,15 @@ export function ProductForm({ product, today, refresh, onSave, onCancel }: {
           <>
             <Separator />
             <FieldSet>
-              <FieldLegend>Initial selling price</FieldLegend>
+              <FieldLegend>Första försäljningspriset</FieldLegend>
               <PriceFields today={today} />
             </FieldSet>
           </>
         )}
         {save.error && <Alert variant="destructive"><AlertTitle>{save.error.message}</AlertTitle></Alert>}
         <div className="flex flex-wrap justify-end gap-2">
-          <Button type="button" variant="outline" onClick={onCancel}>Cancel</Button>
-          <Button type="submit">{product ? "Save details" : "Create product"}</Button>
+          <Button type="button" variant="outline" onClick={onCancel}>Avbryt</Button>
+          <Button type="submit">{product ? "Spara uppgifter" : "Skapa produkt"}</Button>
         </div>
       </fieldset>
     </form>

@@ -12,8 +12,8 @@ export function InventoryPage() {
   return (
     <>
       <header className="mb-6 flex flex-wrap items-center justify-between gap-4">
-        <h1>Inventory</h1>
-        <nav aria-label="Inventory type" className="flex gap-1 rounded-full bg-muted p-1">
+        <h1>Lager</h1>
+        <nav aria-label="Lagertyp" className="flex gap-1 rounded-full bg-muted p-1">
           {inventoryViews.map((option) => (
             <Link key={option} to="/admin/inventory" search={{ range, view: option }}
               aria-current={view === option ? "true" : undefined}

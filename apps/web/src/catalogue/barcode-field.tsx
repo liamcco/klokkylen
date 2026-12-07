@@ -5,9 +5,9 @@ import { Field, FieldDescription, FieldError, FieldLabel } from "~/shared/ui/fie
 import { Input } from "~/shared/ui/input";
 
 export function barcodeProblem(barcode: string, barcodes: string[]) {
-  if (barcode.length > 128 || /[\r\n\0]/.test(barcode)) return "Enter one barcode of up to 128 characters.";
-  if (barcodes.includes(barcode)) return "This barcode is already on the list.";
-  if (barcodes.length >= 100) return "You can add up to 100 barcodes.";
+  if (barcode.length > 128 || /[\r\n\0]/.test(barcode)) return "Ange en streckkod på högst 128 tecken.";
+  if (barcodes.includes(barcode)) return "Streckkoden finns redan i listan.";
+  if (barcodes.length >= 100) return "Du kan lägga till högst 100 streckkoder.";
   return "";
 }
 
@@ -35,12 +35,12 @@ export function BarcodeField({ barcodes, draft, error, onDraft, onError, onChang
 
   return (
     <Field data-invalid={Boolean(error)}>
-      <FieldLabel htmlFor="barcode">Barcodes</FieldLabel>
+      <FieldLabel htmlFor="barcode">Streckkoder</FieldLabel>
       <div className="flex gap-2">
         <Input
           ref={input}
           id="barcode"
-          placeholder="Enter a barcode"
+          placeholder="Ange en streckkod"
           inputMode="numeric"
           autoComplete="off"
           value={draft}
@@ -53,7 +53,7 @@ export function BarcodeField({ barcodes, draft, error, onDraft, onError, onChang
           onPaste={(event) => {
             if (/[\r\n]/.test(event.clipboardData.getData("text").trim())) {
               event.preventDefault();
-              onError("Paste one barcode at a time.");
+              onError("Klistra in en streckkod i taget.");
             }
           }}
           onKeyDown={(event) => {
@@ -68,10 +68,10 @@ export function BarcodeField({ barcodes, draft, error, onDraft, onError, onChang
           Add
         </Button>
       </div>
-      <FieldDescription id="barcode-hint">Optional. Add each barcode separately.</FieldDescription>
+      <FieldDescription id="barcode-hint">Valfritt. Lägg till varje streckkod separat.</FieldDescription>
       {error && <FieldError id="barcode-error">{error}</FieldError>}
       {barcodes.length > 0 && (
-        <ul aria-label="Added barcodes" className="divide-y rounded-md border">
+        <ul aria-label="Tillagda streckkoder" className="divide-y rounded-md border">
           {barcodes.map((barcode) => (
             <li key={barcode} className="flex items-center gap-2 py-1 pr-1 pl-3 text-sm">
               <Barcode aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />

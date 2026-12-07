@@ -12,23 +12,23 @@ import { CountDetails } from "../stock-counts/count-details";
 function RecordError({ message, retry }: { message: string; retry: () => void }) {
   return <Alert variant="destructive">
     <AlertTitle>{message}</AlertTitle>
-    <Button type="button" variant="link" className="w-fit px-0" onClick={retry}>Retry</Button>
+    <Button type="button" variant="link" className="w-fit px-0" onClick={retry}>Försök igen</Button>
   </Alert>;
 }
 
 function HistoryShipment({ id }: { id: string }) {
   const catalogue = useQuery(productsQuery);
-  if (catalogue.isPending) return <p role="status">Loading shipment…</p>;
+  if (catalogue.isPending) return <p role="status">Läser in leverans…</p>;
   if (catalogue.isError) return <RecordError message={catalogue.error.message} retry={() => void catalogue.refetch()} />;
   return <ShipmentDetails id={id} catalogue={catalogue.data} />;
 }
 
 function HistoryPrice({ id, productId }: { id: string; productId: string }) {
   const prices = useQuery(sellingPricesQuery(productId));
-  if (prices.isPending) return <p role="status">Loading price change…</p>;
+  if (prices.isPending) return <p role="status">Läser in prisändring…</p>;
   if (prices.isError) return <RecordError message={prices.error.message} retry={() => void prices.refetch()} />;
   const entry = prices.data.find((price) => price.id === id);
-  if (!entry) return <p role="status">Price change could not be found.</p>;
+  if (!entry) return <p role="status">Prisändringen kunde inte hittas.</p>;
   return <>
     <p><strong>{formatPrice(entry.amountMinor)}</strong> effective <time>{entry.effectiveDate}</time></p>
     <PriceEntryAudit entry={entry} />

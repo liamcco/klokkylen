@@ -11,16 +11,16 @@ const count = new Intl.NumberFormat();
 export function InventoryValuationSection({ view }: { view: InventoryView }) {
   const valuation = useQuery({
     queryKey: ["valuation"],
-    queryFn: ({ signal }) => apiRequest<InventoryValuation>("/valuation", "Could not load inventory valuation.", { signal }),
+    queryFn: ({ signal }) => apiRequest<InventoryValuation>("/valuation", "Det gick inte att läsa in lagervärdet.", { signal }),
   });
 
   return (
     <section aria-labelledby="inventory-valuation">
-      <h2 id="inventory-valuation" className="mb-3 text-xl font-semibold">Current inventory value</h2>
-      {valuation.isPending && <p role="status" className="text-sm text-muted-foreground">Calculating valuation…</p>}
+      <h2 id="inventory-valuation" className="mb-3 text-xl font-semibold">Aktuellt lagervärde</h2>
+      {valuation.isPending && <p role="status" className="text-sm text-muted-foreground">Beräknar lagervärde…</p>}
       {valuation.isError && <Alert variant="destructive">
         <AlertTitle>{valuation.error.message}</AlertTitle>
-        <Button type="button" variant="link" className="w-fit px-0" onClick={() => void valuation.refetch()}>Retry</Button>
+        <Button type="button" variant="link" className="w-fit px-0" onClick={() => void valuation.refetch()}>Försök igen</Button>
       </Alert>}
       {valuation.data && <ValuationTotals value={valuation.data} view={view} />}
     </section>
@@ -37,7 +37,7 @@ function ValuationTotals({ value, view }: { value: InventoryValuation; view: Inv
       </p>
       <div className="mt-3 grid gap-4 sm:grid-cols-2">
         <section>
-          <h3 className="font-semibold">Purchase-cost value</h3>
+          <h3 className="font-semibold">Inköpsvärde</h3>
           <p className="text-2xl font-semibold tabular-nums">{formatPrice(figures.purchaseValueMinor)}</p>
           {figures.unknownCost > 0 && (
             <p className="mt-2 rounded-md bg-muted px-3 py-2 text-sm">
@@ -46,10 +46,10 @@ function ValuationTotals({ value, view }: { value: InventoryValuation; view: Inv
           )}
         </section>
         <section>
-          <h3 className="font-semibold">Selling value</h3>
+          <h3 className="font-semibold">Försäljningsvärde</h3>
           <p className="text-2xl font-semibold tabular-nums">{formatPrice(figures.sellingValueMinor)}</p>
           {(figures.missingSellingPrice > 0 || figures.unknownMeasurements > 0) && (
-            <p className="text-sm text-muted-foreground">Known subtotal</p>
+            <p className="text-sm text-muted-foreground">Delsumma med känt värde</p>
           )}
           {figures.missingSellingPrice > 0 && <p className="mt-2 rounded-md bg-muted px-3 py-2 text-sm">
             Missing selling price ({items}) {count.format(figures.missingSellingPrice)}

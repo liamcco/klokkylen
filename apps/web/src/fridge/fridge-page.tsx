@@ -15,10 +15,10 @@ import { LiquorDrawer } from "./liquor-drawer";
 
 const wideFridge = "(min-width: 640px)";
 const drinkSorts = {
-  "price-asc": { field: "currentPriceMinor", direction: 1, label: "Price, low to high" },
-  "price-desc": { field: "currentPriceMinor", direction: -1, label: "Price, high to low" },
-  "abv-asc": { field: "alcoholByVolume", direction: 1, label: "ABV, low to high" },
-  "abv-desc": { field: "alcoholByVolume", direction: -1, label: "ABV, high to low" },
+  "price-asc": { field: "currentPriceMinor", direction: 1, label: "Pris, lägst först" },
+  "price-desc": { field: "currentPriceMinor", direction: -1, label: "Pris, högst först" },
+  "abv-asc": { field: "alcoholByVolume", direction: 1, label: "Alkoholhalt, lägst först" },
+  "abv-desc": { field: "alcoholByVolume", direction: -1, label: "Alkoholhalt, högst först" },
 } as const;
 
 type DrinkSort = keyof typeof drinkSorts;
@@ -46,7 +46,7 @@ function drinksPerPage() {
 }
 
 function priceLabel(drink: FridgeDrink) {
-  return drink.currentPriceMinor === null ? "No price set" : formatPrice(drink.currentPriceMinor);
+  return drink.currentPriceMinor === null ? "Pris saknas" : formatPrice(drink.currentPriceMinor);
 }
 
 export function FridgePage() {
@@ -64,16 +64,16 @@ export function FridgePage() {
         <h1>Klokkylen</h1>
       </header>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <div role="group" aria-label="Display" className="flex w-fit gap-1 rounded-full bg-muted p-1">
+        <div role="group" aria-label="Visning" className="flex w-fit gap-1 rounded-full bg-muted p-1">
           <Button size="sm" variant={view === "fridge" ? "default" : "ghost"} aria-pressed={view === "fridge"}
-            onClick={() => setView("fridge")}><LayoutGrid />Fridge</Button>
+            onClick={() => setView("fridge")}><LayoutGrid />Kyl</Button>
           <Button size="sm" variant={view === "list" ? "default" : "ghost"} aria-pressed={view === "list"}
-            onClick={() => setView("list")}><List />List</Button>
+            onClick={() => setView("list")}><List />Lista</Button>
         </div>
         {view === "list" && (
-          <Label className="flex flex-wrap items-center gap-2">Sort by
+          <Label className="flex flex-wrap items-center gap-2">Sortera efter
             <NativeSelect value={sort} onChange={(event) => setSort(event.target.value as DrinkSort | "shelf")}>
-              <NativeSelectOption value="shelf">Shelf</NativeSelectOption>
+              <NativeSelectOption value="shelf">Hyllplan</NativeSelectOption>
               {Object.entries(drinkSorts).map(([value, { label }]) => (
                 <NativeSelectOption key={value} value={value}>{label}</NativeSelectOption>
               ))}
@@ -81,11 +81,11 @@ export function FridgePage() {
           </Label>
         )}
       </div>
-      {query.isPending && <p role="status" className="py-4 text-muted-foreground">Loading drinks…</p>}
+      {query.isPending && <p role="status" className="py-4 text-muted-foreground">Läser in drycker…</p>}
       {query.isError && (
         <Alert variant="destructive">
           <AlertTitle>{query.error.message}</AlertTitle>
-          <Button variant="link" className="w-fit px-0" onClick={() => void query.refetch()}>Retry</Button>
+          <Button variant="link" className="w-fit px-0" onClick={() => void query.refetch()}>Försök igen</Button>
         </Alert>
       )}
       <div className={cn("grid grid-cols-1", view === "list" ? "gap-4" : "gap-2")}>
@@ -94,15 +94,15 @@ export function FridgePage() {
             {view === "fridge" && <div className="fridge-light" aria-hidden="true" />}
             <div className={view === "fridge" ? "fridge-interior" : "grid gap-4"}>
               {view === "list" && sort !== "shelf" ? (
-                <DrinkList id="sorted-drinks" title="Drinks" drinks={sortDrinks(query.data, sort)} />
+                <DrinkList id="sorted-drinks" title="Drycker" drinks={sortDrinks(query.data, sort)} />
               ) : shelves.map((shelf) => {
                 const drinks = query.data.filter((drink) => drink.shelf === shelf);
                 if (view === "fridge" && !drinks.length) return null;
                 return view === "fridge" ? (
                   <FridgeShelf key={`${shelf}-${perPage}`} name={shelfLabels[shelf]} items={drinks} perPage={perPage}
-                    emptyMessage="No drinks on this shelf." renderItem={(drink) => <DrinkSlot drink={drink} />} />
+                    emptyMessage="Inga drycker på den här hyllan." renderItem={(drink) => <DrinkSlot drink={drink} />} />
                 ) : <DrinkList key={shelf} id={shelf} title={shelfLabels[shelf]} drinks={drinks}
-                  emptyMessage="No drinks on this shelf." />;
+                  emptyMessage="Inga drycker på den här hyllan." />;
               })}
             </div>
           </div>
@@ -130,7 +130,7 @@ function DrinkSlot({ drink }: { drink: FridgeDrink }) {
   );
 }
 
-function DrinkList({ id, title, drinks, emptyMessage = "No drinks in the fridge." }: {
+function DrinkList({ id, title, drinks, emptyMessage = "Inga drycker i kylen." }: {
   id: string;
   title: string;
   drinks: FridgeDrink[];

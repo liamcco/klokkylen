@@ -10,15 +10,15 @@ import { FridgeShelf } from "./fridge-shelf";
 export function LiquorDrawer({ view, perPage }: { view: "fridge" | "list"; perPage: number }) {
   const liquor = useQuery(liquorProductsQuery);
   const bottles = liquor.data?.filter(({ opened, unopened }) => opened + unopened > 0);
-  const emptyMessage = "No liquor bottles in the drawer.";
+  const emptyMessage = "Inga spritflaskor i lådan.";
 
   const status = (
     <>
-      {liquor.isPending && <p role="status" className="text-sm text-muted-foreground">Loading liquor…</p>}
+      {liquor.isPending && <p role="status" className="text-sm text-muted-foreground">Läser in sprit…</p>}
       {liquor.isError && (
         <Alert variant="destructive">
           <AlertTitle>{liquor.error.message}</AlertTitle>
-          <Button variant="link" className="w-fit px-0" onClick={() => void liquor.refetch()}>Retry</Button>
+          <Button variant="link" className="w-fit px-0" onClick={() => void liquor.refetch()}>Försök igen</Button>
         </Alert>
       )}
     </>
@@ -27,7 +27,7 @@ export function LiquorDrawer({ view, perPage }: { view: "fridge" | "list"; perPa
   if (view === "list") {
     return (
       <section aria-labelledby="liquor-list" className="rounded-xl border bg-card px-4 py-3">
-        <h2 id="liquor-list" className="text-sm font-semibold">Liquor drawer</h2>
+        <h2 id="liquor-list" className="text-sm font-semibold">Spritlåda</h2>
         {status}
         {bottles?.length === 0 && <p className="py-2 text-sm text-muted-foreground">{emptyMessage}</p>}
         {!!bottles?.length && (
@@ -54,7 +54,7 @@ export function LiquorDrawer({ view, perPage }: { view: "fridge" | "list"; perPa
       <div className="liquor-drawer-interior">
         {status}
         {bottles && (
-          <FridgeShelf key={perPage} name="Liquor" items={bottles} perPage={perPage} emptyMessage={emptyMessage}
+          <FridgeShelf key={perPage} name="Sprit" items={bottles} perPage={perPage} emptyMessage={emptyMessage}
             renderItem={(product) => (
               <>
                 <div className="fridge-art"><ProductArt container="bottle" imageUrl={product.imageUrl} className="h-full w-auto max-w-full" /></div>

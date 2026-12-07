@@ -79,14 +79,22 @@ function cursorFor({ at, kind, id }: DatedHistoryEvent) {
 }
 
 export async function historyEvents(db: PostgresJsDatabase, range: HistoryRange, {
-  at, older, newer,
-}: { at?: string; older?: EventCursor; newer?: EventCursor }): Promise<HistoryEventPage> {
+  at, older, newer, liquorOnly,
+}: { at?: string; older?: EventCursor; newer?: EventCursor; liquorOnly?: boolean }): Promise<HistoryEventPage> {
   const through = new Date();
   const cursor = older ?? newer;
   const direction = newer ? sql`asc` : sql`desc`;
   // Include kind and ID so simultaneous events can span multiple pages.
   const edge = cursor ? sql`and (event.at, event.kind, event.id) ${newer ? sql`>` : sql`<`}
     (${cursor.at}::timestamptz, ${cursor.kind}, ${cursor.id}::uuid)` : sql``;
+  const liquorFilter = liquorOnly ? sql`and (
+    event.kind in ('bottle-open', 'bottle-empty')
+    or (event.kind = 'shipment' and exists (
+      select 1 from klokkylen.shipment_lines line
+      join klokkylen.products product on product.id = line.product_id
+      where line.shipment_id = event.id and product.kind = 'liquor'
+    ))
+  )` : sql``;
   const rows = await db.execute<DatedHistoryEvent>(sql`
     select to_jsonb(page.at) as at, page.kind, page.id,
       page.product_id as "productId", product.name as "productName"
@@ -95,6 +103,7 @@ export async function historyEvents(db: PostgresJsDatabase, range: HistoryRange,
       where event.at <= ${through.toISOString()}::timestamptz
         ${at ? sql`and event.at = ${at}::timestamptz`
           : sql`and event.at >= coalesce(${rangeStart(range, through)}::timestamptz, '-infinity')`}
+        ${liquorFilter}
         ${edge}
       order by event.at ${direction}, event.kind ${direction}, event.id ${direction}
       limit ${pageSize + 1}

@@ -9,10 +9,11 @@ export function inventoryHistoryQuery(range: HistoryRange) {
   });
 }
 
-export type EventLogSearch = { range: HistoryRange; at?: string; older?: string; newer?: string };
+export type EventLogSearch = { range: HistoryRange; at?: string; older?: string; newer?: string; scope?: "liquor" };
 
-export function historyEventsQuery({ range, at, older, newer }: EventLogSearch) {
+export function historyEventsQuery({ range, at, older, newer, scope }: EventLogSearch) {
   const params = new URLSearchParams({ range });
+  if (scope) params.set("scope", scope);
   if (at) params.set("at", at);
   if (older) params.set("older", older);
   if (newer) params.set("newer", newer);

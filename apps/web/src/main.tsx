@@ -111,6 +111,7 @@ const eventLogRoute = createRoute({
   validateSearch: (search: Record<string, unknown>): EventLogSearch => ({
     range: readHistoryRange(String(search.range)) ?? "30",
     at: typeof search.at === "string" && Number.isFinite(Date.parse(search.at)) ? search.at : undefined,
+    scope: search.scope === "liquor" ? "liquor" : undefined,
     older: typeof search.older === "string" ? search.older : undefined,
     newer: typeof search.newer === "string" ? search.newer : undefined,
   }),
@@ -145,6 +146,7 @@ function AppLayout() {
   const matchRoute = useMatchRoute();
   const location = useLocation();
   const inEventLog = Boolean(matchRoute({ to: "/admin/history/events" }));
+  const liquorEventLog = inEventLog && location.search.scope === "liquor";
   const { data: session } = useQuery(sessionQuery);
 
   if (!session) {
@@ -164,10 +166,13 @@ function AppLayout() {
             {session.admin && (
               <>
                 {adminNavLinks.map(({ to, label }) => (
-                  <Link key={to} to={to} preload="viewport" activeOptions={navActiveOptions} className="nav-link">{label}</Link>
+                  <Link key={to} to={to} preload="viewport" activeOptions={navActiveOptions} className="nav-link"
+                    inactiveProps={liquorEventLog && to === "/admin/liquor" ? { "aria-current": "location" } : undefined}>
+                    {label}
+                  </Link>
                 ))}
                 <Link to="/admin/inventory" search={readInventorySearch} preload="viewport" activeOptions={navActiveOptions}
-                  inactiveProps={inEventLog ? { "aria-current": "location" } : undefined} className="nav-link">
+                  inactiveProps={inEventLog && !liquorEventLog ? { "aria-current": "location" } : undefined} className="nav-link">
                   Lager
                 </Link>
               </>

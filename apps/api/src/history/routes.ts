@@ -44,7 +44,7 @@ export function historyRoutes(db: PostgresJsDatabase | undefined) {
     const newer = readCursor(c.req.query("newer"));
     if (older && newer) throw new RequestError("Choose one event page.");
     if (!db) return c.json({ error: "History database is unavailable." }, 503);
-    return c.json(await historyEvents(db, range, { at, older, newer }));
+    return c.json(await historyEvents(db, range, { at, older, newer, liquorOnly: c.req.query("scope") === "liquor" }));
   });
   routes.onError((error, c) => {
     if (error instanceof RequestError) return c.json({ error: error.message }, error.status);

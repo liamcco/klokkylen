@@ -48,6 +48,7 @@ function ValuationTotals({ value, view }: { value: InventoryValuation; view: Inv
         <section>
           <h3 className="font-semibold">Försäljningsvärde</h3>
           <p className="text-2xl font-semibold tabular-nums">{formatPrice(figures.sellingValueMinor)}</p>
+          {view === "liquor" && <p className="mt-1 text-sm text-muted-foreground">Uppskattat med 20 kr per motsvarande 4 cl-snaps.</p>}
           {(figures.missingSellingPrice > 0 || figures.unknownMeasurements > 0) && (
             <p className="text-sm text-muted-foreground">Delsumma med känt värde</p>
           )}

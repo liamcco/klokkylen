@@ -32,12 +32,6 @@ const charts = {
     ],
     format: formatPrice,
   },
-  purchase: {
-    title: "Historiska inköpspriser",
-    unit: "SEK",
-    series: [{ key: "averagePurchasePriceMinor", label: "Genomsnittligt inköpspris", color: primary, dashed: false }],
-    format: formatPrice,
-  },
   stock: {
     title: "Lagermängd",
     unit: "Enheter",
@@ -62,9 +56,9 @@ export function HistoryChart({ kind, view, history, selected, onSelect }: {
 }) {
   const heading = useId();
   const { title, unit, series, format } = charts[kind];
-  const displayedUnit = view === "liquor" ? {
-    value: unit, stock: "Motsvarande 4 cl-snaps med 40 % alkohol", purchase: "SEK per motsvarande snaps",
-  }[kind] : kind === "purchase" ? "SEK per burk" : unit;
+  const displayedUnit = view === "liquor" && kind === "stock"
+    ? "Motsvarande 4 cl-snaps med 40 % alkohol"
+    : unit;
   const items = view === "cans" ? "drycker" : "flaskor";
   const definition = useMemo(() => {
     const points = history.points;
@@ -169,7 +163,6 @@ export function HistoryChart({ kind, view, history, selected, onSelect }: {
         ? `Okänt inköpsvärde (${items}) ${count.format(displayed.unknownCost)}`
         : "Cirklar markerar okända inköpsvärden"}
     </p>}
-    {kind === "purchase" && <p className="mt-1 text-sm text-muted-foreground">Viktat efter lagersaldo med känt inköpspris.</p>}
     {kind === "stock" && view === "liquor" && <p className="mt-1 text-sm text-muted-foreground">
       Öppnade flaskor räknas med full volym tills de markeras som tömda.
       {displayed && displayed.unknownMeasurements > 0 && ` Volym eller alkoholhalt saknas (flaskor): ${count.format(displayed.unknownMeasurements)}.`}

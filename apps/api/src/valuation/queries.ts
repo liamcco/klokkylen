@@ -42,8 +42,7 @@ export function stockAndValueAt(time: SQLWrapper) {
         coalesce(sum(quantity), 0) as quantity, 0 as unknown_measurements
       from drinks where container = 'can'
     ), liquor as (
-      select bottle.cost_minor, ${liquorShots} as shots,
-        ${sellingPriceAt(product, time, "liquor")} as selling_price
+      select bottle.cost_minor, ${liquorShots} as shots
       from klokkylen.liquor_bottles bottle
       join klokkylen.products product on product.id = bottle.product_id
       where bottle.arrived_at <= ${time} and bottle.removed_at is null
@@ -52,8 +51,8 @@ export function stockAndValueAt(time: SQLWrapper) {
       select coalesce(sum(cost_minor), 0) as known_purchase,
         sum(cost_minor) filter (where shots > 0) / nullif(sum(shots) filter (where cost_minor is not null), 0) as average_purchase,
         count(*) filter (where cost_minor is null) as unknown_cost,
-        coalesce(sum(shots * selling_price), 0) as selling,
-        count(*) filter (where shots > 0 and selling_price is null) as missing_price,
+        coalesce(sum(shots * 2000), 0) as selling,
+        0 as missing_price,
         coalesce(sum(shots), 0) as quantity,
         count(*) filter (where shots is null) as unknown_measurements,
         count(*) as bottles

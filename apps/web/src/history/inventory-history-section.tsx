@@ -56,7 +56,6 @@ export function InventoryHistorySection({ range, view }: { range: HistoryRange; 
         </p>}
       </section>}
       <HistoryChart kind="value" view={view} history={history.data} selected={selected} onSelect={(point) => setSelectedAt(point.at)} />
-      <HistoryChart kind="purchase" view={view} history={history.data} selected={selected} onSelect={(point) => setSelectedAt(point.at)} />
       <HistoryChart kind="stock" view={view} history={history.data} selected={selected} onSelect={(point) => setSelectedAt(point.at)} />
       <div aria-live="polite">
         {selected && <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-card p-3">

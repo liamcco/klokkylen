@@ -114,7 +114,7 @@ export function ShipmentForm({ catalogue, original, onCancel, onSave }: {
 
   return (
     <section className="rounded-xl border bg-card p-4 sm:p-5" aria-labelledby="shipment-form-title">
-      <h2 id="shipment-form-title" className="text-lg font-semibold">{original ? "Korrigera leverans" : "Ny leverans"}</h2>
+      <h2 id="shipment-form-title" className="text-lg font-semibold">{original ? "Korrigera inköp" : "Nytt inköp"}</h2>
       <form className="mt-4" hidden={creatingFor !== null} onSubmit={(event) => {
         event.preventDefault();
         save.mutate();
@@ -227,7 +227,7 @@ export function ShipmentForm({ catalogue, original, onCancel, onSave }: {
           </Label>}
           {save.error && <Alert variant="destructive"><AlertTitle>{save.error.message}</AlertTitle></Alert>}
           <div className="flex flex-wrap gap-2">
-            <Button type="submit">{save.isPending ? "Sparar…" : original ? "Spara korrigering" : "Spara leverans"}</Button>
+            <Button type="submit">{save.isPending ? "Sparar…" : original ? "Spara korrigering" : "Spara inköp"}</Button>
             <Button type="button" variant="outline" onClick={onCancel}>Avbryt</Button>
           </div>
         </fieldset>

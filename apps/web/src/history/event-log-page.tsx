@@ -9,7 +9,7 @@ import { EventDetails } from "./event-details";
 
 const eventRoute = getRouteApi("/admin/history/events");
 const eventLabel: Record<HistoryEvent["kind"], string> = {
-  shipment: "Leverans",
+  shipment: "Inköp",
   "stock-count": "Inventering",
   price: "Prisändring",
   "bottle-arrival": "Spritens ingångslager",

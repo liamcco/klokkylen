@@ -70,7 +70,7 @@ export function StockRecordsPage() {
               <Plus data-icon="inline-start" /> Ny inventering
             </Button>
             <Button type="button" disabled={creating !== null || !catalogue.data} onClick={() => start("shipment")}>
-              <Plus data-icon="inline-start" /> Ny leverans
+              <Plus data-icon="inline-start" /> Nytt inköp
             </Button>
           </div>
         </div>
@@ -86,7 +86,7 @@ export function StockRecordsPage() {
           {counts.isError && <RecordsError message={counts.error.message} retry={() => void counts.refetch()} />}
           {shipments.isError && <RecordsError message={shipments.error.message} retry={() => void shipments.refetch()} />}
           {counts.isSuccess && shipments.isSuccess && months.size === 0 && (
-            <p className="text-sm text-muted-foreground">Inga inventeringar eller leveranser ännu.</p>
+            <p className="text-sm text-muted-foreground">Inga inventeringar eller inköp ännu.</p>
           )}
           {[...months].map(([month, records]) => (
             <section key={month}>
@@ -104,7 +104,7 @@ export function StockRecordsPage() {
                         {kind === "count" ? (
                           <Badge variant="outline"><ClipboardList data-icon="inline-start" />Inventering</Badge>
                         ) : (
-                          <Badge variant="secondary"><Package data-icon="inline-start" />Leverans</Badge>
+                          <Badge variant="secondary"><Package data-icon="inline-start" />Inköp</Badge>
                         )}
                         <time dateTime={at.toISOString()} className="tabular-nums">{dateTime.format(at)}</time>
                         <ChevronDown aria-hidden="true" className="ml-auto shrink-0 group-aria-expanded:rotate-180" />

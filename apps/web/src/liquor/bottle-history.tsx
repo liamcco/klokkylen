@@ -31,7 +31,7 @@ const historyLabels: Record<LiquorBottle["history"][number]["action"], string> =
   "correct-emptying": "Tömningstid korrigerad",
   restore: "Återställd",
   "set-cost": "Inköpspris uppdaterat",
-  remove: "Borttagen genom korrigering av leverans",
+  remove: "Borttagen genom korrigering av inköp",
 };
 
 function BottleCorrectionForm({ action, bottle, onClose }: {
@@ -76,7 +76,7 @@ function BottleRow({ bottle }: { bottle: LiquorBottle }) {
     <div className="flex flex-wrap items-start justify-between gap-2">
       <div className="grid gap-1">
         <strong>{removedAt ? "Borttagen" : emptiedAt ? "Tömd" : openedAt ? "Öppnad" : "Oöppnad"}</strong>
-        <p className="text-muted-foreground">{shipmentId ? "Leverans mottagen" : "Ingångslager"} <BottleTime value={arrivedAt} /></p>
+        <p className="text-muted-foreground">{shipmentId ? "Inköp registrerat" : "Ingångslager"} <BottleTime value={arrivedAt} /></p>
         {openedAt && <p className="text-muted-foreground">Öppnad <BottleTime value={openedAt} /></p>}
         {emptiedAt && <p className="text-muted-foreground">Tömd <BottleTime value={emptiedAt} /></p>}
       </div>

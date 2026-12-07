@@ -18,7 +18,7 @@ function RecordError({ message, retry }: { message: string; retry: () => void })
 
 function HistoryShipment({ id }: { id: string }) {
   const catalogue = useQuery(productsQuery);
-  if (catalogue.isPending) return <p role="status">Läser in leverans…</p>;
+  if (catalogue.isPending) return <p role="status">Läser in inköp…</p>;
   if (catalogue.isError) return <RecordError message={catalogue.error.message} retry={() => void catalogue.refetch()} />;
   return <ShipmentDetails id={id} catalogue={catalogue.data} />;
 }

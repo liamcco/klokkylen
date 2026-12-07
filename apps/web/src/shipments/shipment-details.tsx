@@ -59,7 +59,7 @@ export function ShipmentDetails({ id, catalogue, onSave }: {
   });
   if (original && onSave) return <ShipmentForm catalogue={catalogue} original={original}
     onCancel={() => setOriginal(null)} onSave={(saved) => { setOriginal(null); onSave(saved); }} />;
-  if (detail.isPending) return <p role="status" className="text-muted-foreground">Läser in leverans…</p>;
+  if (detail.isPending) return <p role="status" className="text-muted-foreground">Läser in inköp…</p>;
   if (detail.isError) return <Alert variant="destructive">
     <AlertTitle>{detail.error.message}</AlertTitle>
     <Button variant="link" onClick={() => void detail.refetch()}>Försök igen</Button>
@@ -76,12 +76,12 @@ export function ShipmentDetails({ id, catalogue, onSave }: {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-muted-foreground">Sparad <ShipmentTime value={shipment.savedAt} /></p>
         {onSave && (locked
-          ? <p className="text-muted-foreground">Leveranser som är äldre än 30 dagar kan bara visas.</p>
-          : <Button variant="outline" size="sm" onClick={() => setOriginal(shipment)}>Korrigera leverans</Button>)}
+          ? <p className="text-muted-foreground">Inköp som är äldre än 30 dagar kan bara visas.</p>
+          : <Button variant="outline" size="sm" onClick={() => setOriginal(shipment)}>Korrigera inköp</Button>)}
       </div>
       <Receipt receipt={shipment} nameFor={nameFor} />
       <details>
-        <summary className="w-fit cursor-pointer font-medium">Leveranshistorik</summary>
+        <summary className="w-fit cursor-pointer font-medium">Inköpshistorik</summary>
         <ul className="mt-2 grid gap-3 border-l pl-3">
           {shipment.audit.map((entry) => (
             <li key={entry.revision} className="grid gap-2">
@@ -90,7 +90,7 @@ export function ShipmentDetails({ id, catalogue, onSave }: {
               </p>
               {entry.previousReceipt && <details>
                 <summary className="w-fit cursor-pointer">Föregående kvitto</summary>
-                <p className="my-2">Ankommen <ShipmentTime value={entry.previousReceipt.arrivedAt} /></p>
+                <p className="my-2">Inköp registrerat <ShipmentTime value={entry.previousReceipt.arrivedAt} /></p>
                 <Receipt receipt={entry.previousReceipt} nameFor={nameFor} />
               </details>}
               {entry.previousInventory.counts.length > 0 && <details>

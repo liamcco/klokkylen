@@ -1,21 +1,16 @@
-import { asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { asc, desc, eq, inArray } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { Hono } from "hono";
 import { products, shipmentAudit, shipmentLines, shipments } from "../db/schema";
 import { RequestError, readBody, readText, recordId } from "../http-input";
 import type { ShipmentReceipt } from "../../../../shared/shipments";
+import { lockInventory } from "../liquor/bottles";
+import { lineDetails, saveLines } from "./lines";
 import { readShipment } from "./input";
 import { inventoryAt, snapshotInventory } from "./queries";
 
 function readLines(db: PostgresJsDatabase, id: string) {
-  return db.select({
-    productId: shipmentLines.productId,
-    quantity: shipmentLines.quantity,
-    unitsPerPack: shipmentLines.unitsPerPack,
-    netAmountMinor: shipmentLines.netAmountMinor,
-    pantMinor: shipmentLines.pantMinor,
-    note: shipmentLines.note,
-  }).from(shipmentLines).where(eq(shipmentLines.shipmentId, id)).orderBy(asc(shipmentLines.position));
+  return db.select().from(shipmentLines).where(eq(shipmentLines.shipmentId, id)).orderBy(asc(shipmentLines.position));
 }
 
 function receiptOf(shipment: typeof shipments.$inferSelect, lines: ShipmentReceipt["lines"]): ShipmentReceipt {
@@ -46,7 +41,7 @@ export function shipmentRoutes(db: PostgresJsDatabase | undefined) {
     const detail = await db.transaction(async (tx) => {
       const [shipment] = await tx.select().from(shipments).where(eq(shipments.id, id));
       if (!shipment) throw new RequestError("Shipment not found.", 404);
-      const lines = await readLines(tx, id);
+      const lines = (await readLines(tx, id)).map((line) => ({ id: line.id, ...lineDetails(line) }));
       const audit = await tx.select().from(shipmentAudit).where(eq(shipmentAudit.shipmentId, id))
         .orderBy(desc(shipmentAudit.revision));
       const inventoryAtArrival = await inventoryAt(tx, [...new Set(lines.map((line) => line.productId))], shipment.arrivedAt);
@@ -62,24 +57,26 @@ export function shipmentRoutes(db: PostgresJsDatabase | undefined) {
     const reason = id ? readText(body.reason, "Correction reason", 1000) : "Shipment entered";
 
     return database.transaction(async (tx) => {
-      // Serialize shipment writes so each audit snapshot sees the preceding shipment state.
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtext('klokkylen.shipments'))`);
+      await lockInventory(tx);
 
+      const previousLines = id ? await readLines(tx, id) : [];
       let previousReceipt: ShipmentReceipt | null = null;
       let revision = 1;
       if (id) {
         const [previous] = await tx.select().from(shipments).where(eq(shipments.id, id));
         if (!previous) throw new RequestError("Shipment not found.", 404);
         if (body.revision !== previous.revision) throw new RequestError("This shipment changed. Reload it and try again.", 409);
-        previousReceipt = receiptOf(previous, await readLines(tx, id));
+        previousReceipt = receiptOf(previous, previousLines.map((line) => ({ ...lineDetails(line), id: line.id })));
         revision = previous.revision + 1;
-        if (JSON.stringify(previousReceipt) === JSON.stringify(receiptOf({ ...previous, ...header }, lines))) {
+        const sameLineOrder = lines.every((line, position) => line.id === undefined || line.id === previousLines[position]?.id);
+        const previousFacts = receiptOf(previous, previousLines.map(lineDetails));
+        if (sameLineOrder && JSON.stringify(previousFacts) === JSON.stringify(receiptOf({ ...previous, ...header }, lines.map(lineDetails)))) {
           throw new RequestError("Change at least one shipment field.");
         }
       }
 
-      const productIds = [...new Set([...lines, ...(previousReceipt?.lines ?? [])].map((line) => line.productId))];
-      const registered = await tx.select({ id: products.id }).from(products).where(inArray(products.id, productIds));
+      const productIds = [...new Set([...lines, ...previousLines].map((line) => line.productId))];
+      const registered = await tx.select({ id: products.id, kind: products.kind }).from(products).where(inArray(products.id, productIds));
       if (registered.length !== productIds.length) throw new RequestError("Choose a registered product for each line.");
 
       const from = previousReceipt && new Date(previousReceipt.arrivedAt) < header.arrivedAt
@@ -90,8 +87,7 @@ export function shipmentRoutes(db: PostgresJsDatabase | undefined) {
         : await tx.insert(shipments).values(header).returning();
       if (!shipment) throw new Error("Shipment save returned no record.");
 
-      if (id) await tx.delete(shipmentLines).where(eq(shipmentLines.shipmentId, id));
-      await tx.insert(shipmentLines).values(lines.map((line, position) => ({ ...line, shipmentId: shipment.id, position })));
+      await saveLines(tx, shipment, previousLines, lines, new Map(registered.map(({ id, kind }) => [id, kind])), reason);
       await tx.insert(shipmentAudit).values({ shipmentId: shipment.id, revision, previousReceipt, previousInventory, reason });
       return { id: shipment.id };
     });

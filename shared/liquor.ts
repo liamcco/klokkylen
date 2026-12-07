@@ -1,0 +1,35 @@
+export const maxLiquorBottlesPerEntry = 1000;
+
+export type LiquorProduct = {
+  id: string;
+  name: string;
+  opened: number;
+  unopened: number;
+  hasOpeningStock: boolean;
+};
+
+export type BottleState = {
+  openedAt: string | null;
+  emptiedAt: string | null;
+  costMinor: number | null;
+};
+
+export type BottleAction = "open" | "empty";
+export type BottleCorrection = "reverse-opening" | "correct-emptying" | "restore" | "set-cost";
+
+export type LiquorBottle = BottleState & {
+  id: string;
+  arrivedAt: string;
+  shipmentId: string | null;
+  shipmentLineId: string | null;
+  removedAt: string | null;
+  revision: number;
+  history: {
+    revision: number;
+    action: BottleAction | BottleCorrection | "remove";
+    previous: BottleState;
+    reason: string | null;
+    recordedAt: string;
+    recordedBy: string | null;
+  }[];
+};

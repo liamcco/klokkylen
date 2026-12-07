@@ -1,0 +1,17 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { apiRequest, jsonRequest } from "~/shared/api";
+
+export function liquorRequest<T>(path: string, init?: RequestInit) {
+  return apiRequest<T>("/liquor" + path, "Could not reach liquor inventory. Try again.", init);
+}
+
+export function useLiquorSave(path: string, onSave: () => void) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: () => object) => liquorRequest<{ id: string }>(path, jsonRequest("POST", body())),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["liquor"] });
+      onSave();
+    },
+  });
+}

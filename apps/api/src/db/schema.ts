@@ -214,6 +214,11 @@ export const accounts = klokkylen.table("accounts", {
   displayName: text("display_name"),
 }, (table) => [unique("accounts_issuer_subject").on(table.issuer, table.subject)]);
 
+export const drinkHearts = klokkylen.table("drink_hearts", {
+  productId: uuid("product_id").notNull().references(() => products.id),
+  accountId: uuid("account_id").notNull().references(() => accounts.id),
+}, (table) => [primaryKey({ columns: [table.productId, table.accountId] })]);
+
 /**
  * A four-hour Klokkylen session. Only the digest of its token is stored. The Hub access token lets
  * the server recheck the admin claim through UserInfo until the token expires.

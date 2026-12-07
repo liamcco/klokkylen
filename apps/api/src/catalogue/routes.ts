@@ -1,15 +1,15 @@
 import { and, asc, desc, eq, getColumns, lte, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { Hono } from "hono";
-import type { ViewerEnv } from "../auth/viewer";
+import { signInRequired, type ViewerEnv } from "../auth/viewer";
 import { accountName } from "../auth/account-name";
-import { catalogueChanges, liquorBottles, liquorOpeningStock, products, productBarcodes, productTags, tags, sellingPrices, priceCorrections, shipmentLines, stockCountItems } from "../db/schema";
+import { catalogueChanges, drinkHearts, liquorBottles, liquorOpeningStock, products, productBarcodes, productTags, tags, sellingPrices, priceCorrections, shipmentLines, stockCountItems } from "../db/schema";
 import { RequestError, readBody, readObject, readText, recordId } from "../http-input";
 import { stockAvailability } from "../../../../shared/catalogue";
 import { lockInventory } from "../liquor/bottles";
 import { expectedStock } from "../stock-counts/queries";
 import { readPrice, readProduct } from "./input";
-import { catalogueTags } from "./queries";
+import { catalogueTags, visibleFridgeDrink } from "./queries";
 
 const osloDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Oslo", dateStyle: "short" });
 
@@ -57,6 +57,7 @@ export function catalogueRoutes(db: PostgresJsDatabase | undefined) {
   };
 
   routes.get("/fridge", async (c) => {
+    const accountId = c.get("viewer").accountId;
     const drinks = await db.select({
       id: products.id,
       name: products.name,
@@ -70,13 +71,36 @@ export function catalogueRoutes(db: PostgresJsDatabase | undefined) {
       tags: catalogueTags,
       currentPriceMinor: currentPrice(osloDate.format(new Date())),
       expectedStock,
+      heartCount: sql<number>`(select count(*)::int from ${drinkHearts} where ${drinkHearts.productId} = ${products.id})`,
+      hearted: sql<boolean>`exists (select 1 from ${drinkHearts}
+        where ${drinkHearts.productId} = ${products.id} and ${drinkHearts.accountId} = ${accountId})`,
     }).from(products)
-      .where(and(eq(products.kind, "unit"), sql`(${products.active} or ${expectedStock} > 0)`))
+      .where(visibleFridgeDrink)
       .orderBy(asc(sql`${expectedStock} = 0`), asc(sql`lower(${products.name})`), asc(products.id));
     return c.json(drinks.map(({ expectedStock, ...drink }) => ({
       ...drink,
       availability: stockAvailability(expectedStock),
     })));
+  });
+
+  routes.put("/fridge/:id/heart", async (c) => {
+    const accountId = c.get("viewer").accountId;
+    if (!accountId) return c.json(signInRequired, 401);
+    const productId = recordId(c.req.param("id"));
+    const { hearted } = await readBody(c);
+    if (typeof hearted !== "boolean") throw new RequestError("Välj om du vill gilla drycken.");
+
+    await db.transaction(async (tx) => {
+      const [drink] = await tx.select({ id: products.id }).from(products)
+        .where(and(eq(products.id, productId), visibleFridgeDrink)).for("share");
+      if (!drink) throw new RequestError("Drycken finns inte i kylen.", 404);
+      if (hearted) {
+        await tx.insert(drinkHearts).values({ productId, accountId }).onConflictDoNothing();
+      } else {
+        await tx.delete(drinkHearts).where(and(eq(drinkHearts.productId, productId), eq(drinkHearts.accountId, accountId)));
+      }
+    });
+    return c.json({ hearted });
   });
 
   routes.get("/tags", async (c) => {

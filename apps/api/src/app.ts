@@ -26,7 +26,7 @@ export function createApp(client: ReturnType<typeof postgres> | undefined, { res
   // Every member may see drink availability; everything else in the inventory is admin work.
   app.use("*", requireAccess(resolveViewer, {
     publicPaths: ["/api/auth/*", "/api/health"],
-    memberPaths: ["/api/products/fridge"],
+    memberPaths: ["/api/products/fridge", "/api/products/fridge/*"],
   }));
 
   app.route("/products", catalogueRoutes(db));

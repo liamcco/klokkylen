@@ -12,6 +12,7 @@ import { sessionQuery } from "../auth/api";
 import { fridgeQuery } from "../catalogue/api";
 import { drinkMeasurements, formatPrice, shelfLabels } from "../catalogue/format";
 import { ProductArt } from "./drink-art";
+import { DrinkHeart } from "./drink-heart";
 import { DrinkTags } from "./drink-tags";
 import { FridgeShelf } from "./fridge-shelf";
 import { LiquorDrawer } from "./liquor-drawer";
@@ -127,7 +128,7 @@ export function FridgePage() {
 
 function DrinkDetails({ drink }: { drink: FridgeDrink }) {
   return <div className="grid gap-4 pb-5">
-    <div className="flex items-center gap-5">
+    <div className="flex flex-wrap items-center gap-4">
       <div className="flex h-28 w-20 shrink-0 items-center justify-center rounded-lg bg-muted p-2 text-primary">
         <ProductArt container={drink.container} imageUrl={drink.imageUrl} className="h-full max-w-full" />
       </div>
@@ -139,6 +140,7 @@ function DrinkDetails({ drink }: { drink: FridgeDrink }) {
         </p>
         <DrinkTags tags={drink.tags} />
       </div>
+      <DrinkHeart drink={drink} />
     </div>
     {drink.description && <p className="whitespace-pre-wrap wrap-anywhere text-sm">{drink.description}</p>}
     {drink.productUrl && <a href={drink.productUrl} target="_blank" rel="noreferrer"
@@ -198,6 +200,7 @@ function DrinkList({ id, title, drinks, onSelect, emptyMessage = "Inga drycker i
               <span className="shrink-0 tabular-nums">{priceLabel(drink)}</span>
               <DrinkDetailsTrigger drink={drink} onSelect={onSelect} />
             </div>
+            <DrinkHeart drink={drink} />
           </li>
         ))}
       </ul>

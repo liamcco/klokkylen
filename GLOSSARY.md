@@ -52,6 +52,10 @@ A visual grouping of drinks in the illustrated fridge by drink category. A shelf
 
 A free-text label that can be shared by products across the catalogue. Tag names are unique regardless of letter case.
 
+**Heart**
+
+A member’s reversible preference for a drink. Each member has one heart per drink, and it persists across restocks.
+
 **Inactive product**
 
 A product the admins don't expect to restock soon. It is hidden from members once its stock reaches zero.

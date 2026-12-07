@@ -5,6 +5,7 @@ import { Hono } from "hono";
 import { products, stockCountCorrections, stockCountItems, stockCounts } from "../db/schema";
 import { RequestError, readBody, readText, recordId } from "../http-input";
 import { readCountItems, readCountedAt, readObservation } from "./input";
+import { unitsArrived } from "../shipments/queries";
 import { countChronology, latestCountFirst } from "./queries";
 
 export function stockCountRoutes(db: PostgresJsDatabase | undefined) {
@@ -67,6 +68,7 @@ export function stockCountRoutes(db: PostgresJsDatabase | undefined) {
         quantity: stockCountItems.quantity,
         note: stockCountItems.note,
         revision: stockCountItems.revision,
+        unitsArrived: unitsArrived(stockCountItems.productId, previous.countedAt, stockCounts.countedAt),
       },
       previous: { countedAt: previous.countedAt, quantity: previous.quantity },
       correction: {
@@ -92,7 +94,7 @@ export function stockCountRoutes(db: PostgresJsDatabase | undefined) {
     if (!first) throw new RequestError("Stock count not found.", 404);
 
     type Row = (typeof rows)[number];
-    const items = new Map<string, Row["item"] & {
+    const items = new Map<string, Omit<Row["item"], "unitsArrived"> & {
       previousCountedAt: Date | null;
       expectedQuantity: number | null;
       inferredSales: number;
@@ -100,11 +102,13 @@ export function stockCountRoutes(db: PostgresJsDatabase | undefined) {
       corrections: NonNullable<Row["correction"]>[];
     }>();
     for (const { item, previous, correction } of rows) {
-      const difference = previous ? item.quantity - previous.quantity : 0;
+      const { unitsArrived: units, ...observation } = item;
+      const expectedQuantity = previous || units > 0 ? (previous?.quantity ?? 0) + units : null;
+      const difference = expectedQuantity === null ? 0 : item.quantity - expectedQuantity;
       const detail = items.get(item.productId) ?? {
-        ...item,
+        ...observation,
         previousCountedAt: previous?.countedAt ?? null,
-        expectedQuantity: previous?.quantity ?? null,
+        expectedQuantity,
         inferredSales: Math.max(0, -difference),
         stockAdjustment: Math.max(0, difference),
         corrections: [],

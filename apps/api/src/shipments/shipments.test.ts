@@ -1,0 +1,126 @@
+import { afterAll, expect, test } from "bun:test";
+import postgres from "postgres";
+import { recordedReceiptAmount, type Shipment } from "../../../../shared/shipments";
+import type { StockCount } from "../../../../shared/stock-counts";
+import type { ProductList } from "../../../../shared/catalogue";
+import { createApp } from "../app";
+
+const url = process.env.CATALOGUE_TEST_DATABASE_URL;
+const client = url ? postgres(url) : undefined;
+const app = createApp(client);
+const integrationTest = test.skipIf(!client);
+afterAll(async () => client?.end());
+
+function request(path: string, method = "GET", body?: unknown) {
+  return app.request("/api" + path, {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+
+async function register() {
+  const name = "Shipment beer " + crypto.randomUUID();
+  const response = await request("/products", "POST", {
+    name, kind: "unit", container: "can", shelf: "beer", barcodes: [],
+    initialPrice: { amountMinor: 2500, effectiveDate: "2025-01-01" },
+  });
+  expect(response.status).toBe(201);
+  const { id } = await response.json() as { id: string };
+  return { id, name };
+}
+
+async function count(productId: string, quantity: number, countedAt: string) {
+  const response = await request("/stock-counts", "POST", { items: [{ productId, quantity }], countedAt });
+  expect(response.status).toBe(201);
+  const { id } = await response.json() as { id: string };
+  return id;
+}
+
+async function details(id: string) {
+  const response = await request(`/shipments/${id}`);
+  expect(response.status).toBe(200);
+  return response.json() as Promise<Shipment>;
+}
+
+integrationTest("backdated packs recalculate reconciliation and values, and a correction keeps prior results", async () => {
+  const beer = await register();
+  const openedAt = "2026-01-01T12:00:00.000Z";
+  const arrivedAt = "2026-01-02T12:00:00.000Z";
+  const countedAt = "2026-01-03T12:00:00.000Z";
+  await count(beer.id, 3, openedAt);
+  const closing = await count(beer.id, 1, countedAt);
+  const closingItem = async () => (await (await request("/stock-counts/" + closing)).json() as StockCount).items[0];
+
+  expect(await closingItem()).toMatchObject({ quantity: 1, expectedQuantity: 3, inferredSales: 2 });
+
+  const line = { productId: beer.id, quantity: 2, unitsPerPack: 6, netAmountMinor: 12000, pantMinor: 2400, note: "Discount applied" };
+  const receipt = {
+    arrivedAt, lines: [line, { ...line, quantity: 3, unitsPerPack: null, netAmountMinor: 6000, pantMinor: null }],
+    returnedPantMinor: 600, receiptTotalMinor: 20500, receiptNote: "Includes snacks",
+  };
+  const response = await request("/shipments", "POST", receipt);
+  expect(response.status).toBe(201);
+  const { id } = await response.json() as { id: string };
+  const saved = await details(id);
+  expect(saved).toMatchObject(receipt);
+  expect((saved.receiptTotalMinor ?? 0) - recordedReceiptAmount(saved)).toBe(700);
+  // 18 units on hand at the weighted net cost of 1200 öre per unit.
+  expect(saved.inventoryAtArrival).toMatchObject([{ quantity: 18, purchaseValueMinor: 21600, sellingValueMinor: 45000 }]);
+  expect(saved.audit[0]?.previousInventory.counts).toMatchObject([{ countId: closing, expectedQuantity: 3, inferredSales: 2 }]);
+  expect(await closingItem()).toMatchObject({ quantity: 1, expectedQuantity: 18, inferredSales: 17 });
+
+  const correction = {
+    ...receipt, arrivedAt: "2026-01-04T12:00:00.000Z", lines: [{ ...line, quantity: 1, netAmountMinor: 9000, pantMinor: null }],
+    pantMinor: 1200, reason: "Delivery came on Thursday", revision: 1,
+  };
+  const writes = await Promise.all([
+    request(`/shipments/${id}/corrections`, "POST", correction),
+    request(`/shipments/${id}/corrections`, "POST", correction),
+  ]);
+  expect(writes.map(({ status }) => status).sort()).toEqual([201, 409]);
+  const revised = await details(id);
+  expect(revised).toMatchObject({ revision: 2, pantMinor: 1200, arrivedAt: correction.arrivedAt });
+  expect(revised.inventoryAtArrival).toMatchObject([{ quantity: 7, purchaseValueMinor: 10500, sellingValueMinor: 17500 }]);
+  expect(revised.audit[0]).toMatchObject({
+    reason: correction.reason,
+    previousReceipt: receipt,
+    previousInventory: {
+      counts: [{ countId: closing, expectedQuantity: 18, inferredSales: 17 }],
+      values: expect.arrayContaining([
+        expect.objectContaining({ quantity: 1, purchaseValueMinor: 1200, sellingValueMinor: 2500 }),
+      ]),
+    },
+  });
+  expect(await closingItem()).toMatchObject({ quantity: 1, expectedQuantity: 3, inferredSales: 2 });
+
+  const list = await request("/products?q=" + encodeURIComponent(beer.name));
+  expect(await list.json() as ProductList).toMatchObject({ products: [{ expectedStock: 7 }] });
+});
+
+integrationTest("a delivery establishes expected stock and is attributed to just one count at its arrival time", async () => {
+  const beer = await register();
+  await request(`/products/${beer.id}/status`, "PATCH", { active: false });
+  const arrivedAt = "2026-01-02T12:00:00.000Z";
+  const line = { productId: beer.id, quantity: 2, netAmountMinor: 0 };
+  const receipt = { arrivedAt, lines: [line], pantMinor: 200 };
+  expect((await request("/shipments", "POST", receipt)).status).toBe(201);
+  const fridge = await request("/products/fridge");
+  expect(await fridge.json()).toEqual(expect.arrayContaining([
+    expect.objectContaining({ id: beer.id, availability: "Low stock" }),
+  ]));
+  const first = await count(beer.id, 1, arrivedAt);
+  const second = await count(beer.id, 1, arrivedAt);
+  const readCount = async (id: string) => (await (await request("/stock-counts/" + id)).json() as StockCount).items;
+  expect(await readCount(first)).toMatchObject([{ quantity: 1, expectedQuantity: 2, inferredSales: 1 }]);
+  expect(await readCount(second)).toMatchObject([{ quantity: 1, expectedQuantity: 1, inferredSales: 0 }]);
+
+  for (const invalid of [
+    { ...receipt, arrivedAt: "2026-02-31T12:00:00Z" },
+    { ...receipt, lines: [{ ...line, unitsPerPack: 2147483647 }] },
+    { ...receipt, lines: [{ ...line, pantMinor: 100 }] },
+    { ...receipt, lines: [line, { ...line, productId: crypto.randomUUID() }] },
+  ]) {
+    expect((await request("/shipments", "POST", invalid)).status).toBe(400);
+  }
+});

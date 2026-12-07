@@ -1,6 +1,8 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, date, foreignKey, index, integer, numeric, pgSchema, primaryKey, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, date, foreignKey, index, integer, jsonb, numeric, pgSchema, primaryKey, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 import { containers, productKinds, shelves } from "../../../../shared/catalogue";
+
+import type { Shipment, ShipmentReceipt } from "../../../../shared/shipments";
 
 export const klokkylen = pgSchema("klokkylen");
 
@@ -87,4 +89,47 @@ export const stockCountCorrections = klokkylen.table("stock_count_corrections", 
     columns: [table.countId, table.productId],
     foreignColumns: [stockCountItems.countId, stockCountItems.productId],
   }),
+]);
+
+export const shipments = klokkylen.table("shipments", {
+  id: uuid().defaultRandom().primaryKey(),
+  arrivedAt: timestamp("arrived_at", { withTimezone: true }).notNull(),
+  savedAt: timestamp("saved_at", { withTimezone: true }).notNull().defaultNow(),
+  pantMinor: integer("pant_minor"),
+  returnedPantMinor: integer("returned_pant_minor").notNull(),
+  receiptTotalMinor: integer("receipt_total_minor"),
+  receiptNote: text("receipt_note"),
+  revision: integer().notNull().default(1),
+}, (table) => [
+  index("shipments_arrived_idx").on(table.arrivedAt),
+  check("shipments_pant_nonnegative", sql`${table.pantMinor} >= 0 and ${table.returnedPantMinor} >= 0`),
+]);
+
+export const shipmentLines = klokkylen.table("shipment_lines", {
+  id: uuid().defaultRandom().primaryKey(),
+  shipmentId: uuid("shipment_id").notNull().references(() => shipments.id),
+  position: integer().notNull(),
+  productId: uuid("product_id").notNull().references(() => products.id),
+  quantity: integer().notNull(),
+  unitsPerPack: integer("units_per_pack"),
+  netAmountMinor: integer("net_amount_minor").notNull(),
+  pantMinor: integer("pant_minor"),
+  note: text(),
+}, (table) => [
+  unique("shipment_lines_position").on(table.shipmentId, table.position),
+  index("shipment_lines_product_idx").on(table.productId),
+  check("shipment_lines_positive_quantity", sql`${table.quantity} > 0 and ${table.unitsPerPack} > 0 and ${table.quantity}::bigint * coalesce(${table.unitsPerPack}, 1) <= 2147483647`),
+  check("shipment_lines_nonnegative_amounts", sql`${table.netAmountMinor} >= 0 and ${table.pantMinor} >= 0`),
+]);
+
+export const shipmentAudit = klokkylen.table("shipment_audit", {
+  shipmentId: uuid("shipment_id").notNull().references(() => shipments.id),
+  revision: integer().notNull(),
+  reason: text().notNull(),
+  recordedAt: timestamp("recorded_at", { withTimezone: true }).notNull().defaultNow(),
+  recordedBy: text("recorded_by"),
+  previousReceipt: jsonb("previous_receipt").$type<ShipmentReceipt>(),
+  previousInventory: jsonb("previous_inventory").$type<Shipment["audit"][number]["previousInventory"]>().notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.shipmentId, table.revision] }),
 ]);

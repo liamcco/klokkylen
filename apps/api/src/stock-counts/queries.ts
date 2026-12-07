@@ -1,6 +1,6 @@
-import { and, desc, eq, sql, type SQLWrapper } from "drizzle-orm";
-import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import { products, stockCountItems, stockCounts } from "../db/schema";
+import { desc, sql, type SQLWrapper } from "drizzle-orm";
+import { stockCounts } from "../db/schema";
+import { stockAt } from "../shipments/queries";
 
 export function countChronology(count: Record<"countedAt" | "savedAt" | "id", SQLWrapper>) {
   return [count.countedAt, count.savedAt, count.id];
@@ -8,11 +8,4 @@ export function countChronology(count: Record<"countedAt" | "savedAt" | "id", SQ
 
 export const latestCountFirst = countChronology(stockCounts).map(desc);
 
-export function expectedStock(db: PostgresJsDatabase) {
-  const latestCount = db.select({ quantity: stockCountItems.quantity }).from(stockCountItems)
-    .innerJoin(stockCounts, eq(stockCountItems.countId, stockCounts.id))
-    .where(and(eq(stockCountItems.productId, products.id), sql`${stockCounts.countedAt} <= now()`))
-    .orderBy(...latestCountFirst)
-    .limit(1);
-  return sql<number>`coalesce((${latestCount}), 0)`;
-}
+export const expectedStock = stockAt(sql`"products"."id"`, sql`now()`);

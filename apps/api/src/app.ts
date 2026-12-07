@@ -4,6 +4,7 @@ import { Hono } from "hono";
 import postgres from "postgres";
 import { catalogueRoutes } from "./catalogue/routes";
 import { klokkylen } from "./db/schema";
+import { shipmentRoutes } from "./shipments/routes";
 import { stockCountRoutes } from "./stock-counts/routes";
 
 export function createApp(client?: ReturnType<typeof postgres>) {
@@ -11,6 +12,7 @@ export function createApp(client?: ReturnType<typeof postgres>) {
   const app = new Hono().basePath("/api");
   app.route("/products", catalogueRoutes(db));
   app.route("/stock-counts", stockCountRoutes(db));
+  app.route("/shipments", shipmentRoutes(db));
 
   app.get("/health", async (c) => {
     c.header("Cache-Control", "no-store");

@@ -30,3 +30,18 @@ export function recordId(value: string) {
 export async function readBody(c: Context) {
   return readObject(await c.req.json<unknown>().catch(() => undefined));
 }
+
+export function readEventTime(value: unknown, label: string): Date {
+  if (typeof value === "string" &&
+      /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(value)) {
+    const datePart = value.slice(0, 10);
+    const day = new Date(datePart);
+    const time = new Date(value);
+    if (datePart >= "0001-01-01" && !Number.isNaN(day.valueOf()) &&
+        day.toISOString().slice(0, 10) === datePart && !Number.isNaN(time.valueOf())) {
+      return time;
+    }
+  }
+
+  throw new RequestError(`Enter a valid ${label} with a time zone.`);
+}

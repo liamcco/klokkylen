@@ -46,8 +46,6 @@ export function catalogueRoutes(db: PostgresJsDatabase | undefined) {
     return sql<number | null>`(${price})`;
   };
 
-  const stock = expectedStock(db);
-
   routes.get("/fridge", async (c) => {
     const drinks = await db.select({
       id: products.id,
@@ -57,10 +55,10 @@ export function catalogueRoutes(db: PostgresJsDatabase | undefined) {
       volumeMl: products.volumeMl,
       alcoholByVolume: products.alcoholByVolume,
       currentPriceMinor: currentPrice(osloDate.format(new Date())),
-      expectedStock: stock,
+      expectedStock,
     }).from(products)
-      .where(and(eq(products.kind, "unit"), sql`(${products.active} or ${stock} > 0)`))
-      .orderBy(asc(sql`${stock} = 0`), asc(sql`lower(${products.name})`), asc(products.id));
+      .where(and(eq(products.kind, "unit"), sql`(${products.active} or ${expectedStock} > 0)`))
+      .orderBy(asc(sql`${expectedStock} = 0`), asc(sql`lower(${products.name})`), asc(products.id));
     return c.json(drinks.map(({ expectedStock, ...drink }) => ({
       ...drink,
       availability: stockAvailability(expectedStock),
@@ -80,7 +78,7 @@ export function catalogueRoutes(db: PostgresJsDatabase | undefined) {
         where ${productBarcodes.productId} = ${products.id} order by ${productBarcodes.barcode}
       )`,
       currentPriceMinor: currentPrice(today),
-      expectedStock: sql<number | null>`case when ${products.kind} = 'unit' then ${stock} end`,
+      expectedStock: sql<number | null>`case when ${products.kind} = 'unit' then ${expectedStock} end`,
     }).from(products)
       .where(query ? sql`strpos(lower(${products.name}), lower(${query})) > 0 or ${products.id} in (${matchingBarcode})` : undefined)
       .orderBy(asc(sql`lower(${products.name})`), asc(products.id));

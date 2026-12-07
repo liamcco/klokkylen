@@ -35,7 +35,9 @@ export function ProductForm({ product, today, refresh, onSave, onCancel }: {
   const save = useMutation({
     mutationFn: ({ data, barcodes }: { data: FormData; barcodes: string[] }) => {
       const volumeCl = readOptionalDecimal(String(data.get("volume")), "drink volume", 1);
-      const details: ProductDetails = {
+      const purchasePrice = readOptionalDecimal(String(data.get("purchasePrice")), "ett inköpspris", 2);
+      const purchasePriceMinor = purchasePrice === null ? null : Math.round(purchasePrice * 100);
+      const details: Omit<ProductDetails, "purchasePriceMinor"> & { purchasePriceMinor?: number | null } = {
         name: String(data.get("name")),
         kind,
         shelf: isUnit ? shelf : null,
@@ -45,6 +47,7 @@ export function ProductForm({ product, today, refresh, onSave, onCancel }: {
         imageUrl: String(data.get("imageUrl")).trim() || null,
         barcodes,
         tags,
+        purchasePriceMinor: purchasePriceMinor === product?.purchasePriceMinor ? undefined : purchasePriceMinor,
       };
       return product
         ? catalogueRequest<{ id: string }>("/" + product.id, jsonRequest("PUT", details))
@@ -140,6 +143,11 @@ export function ProductForm({ product, today, refresh, onSave, onCancel }: {
             </Field>
           )}
           <Field>
+            <FieldLabel htmlFor="purchase-price">Inköpspris per burk eller flaska exkl. pant (valfritt, SEK)</FieldLabel>
+            <Input id="purchase-price" name="purchasePrice" inputMode="decimal"
+              defaultValue={product?.purchasePriceMinor == null ? "" : (product.purchasePriceMinor / 100).toFixed(2)} />
+          </Field>
+          <Field>
             <FieldLabel htmlFor="product-image-url">Bildlänk (valfri)</FieldLabel>
             <Input id="product-image-url" name="imageUrl" type="url" maxLength={maxProductImageUrlLength}
               defaultValue={product?.imageUrl ?? ""} aria-describedby="product-image-hint" />
@@ -166,7 +174,7 @@ export function ProductForm({ product, today, refresh, onSave, onCancel }: {
           </>
         )}
         {save.error && <Alert variant="destructive"><AlertTitle>{save.error.message}</AlertTitle></Alert>}
-        <div className="flex flex-wrap justify-end gap-2">
+        <div className="dialog-actions">
           <Button type="button" variant="outline" onClick={onCancel}>Avbryt</Button>
           <Button type="submit">{product ? "Spara uppgifter" : "Skapa produkt"}</Button>
         </div>

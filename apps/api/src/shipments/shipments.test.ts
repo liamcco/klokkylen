@@ -170,3 +170,42 @@ integrationTest("liquor packs create individual bottles at arrival with a share 
     { shipmentId: id, shipmentLineId: saved.lines[0]?.id, arrivedAt, costMinor: 400.5, openedAt: null, emptiedAt: null },
   ] });
 });
+
+integrationTest("saves the entered unit purchase price and leaves it alone on receipt-only corrections", async () => {
+  const { id: productId, name } = await register();
+  const path = "/products?q=" + encodeURIComponent(name);
+  const price = async () => (await (await request(path)).json() as ProductList).products[0]?.purchasePriceMinor;
+  expect(await price()).toBeNull();
+
+  const arrivedAt = new Date(Date.now() - 1000).toISOString();
+  const line = { productId, quantity: 3, netAmountMinor: 3750, purchasePriceMinor: 1250 };
+  const rejected = await request("/shipments", "POST", { arrivedAt, lines: [{ ...line, netAmountMinor: 3700 }] });
+  expect(rejected.status).toBe(400);
+  expect(await price()).toBeNull();
+
+  const created = await request("/shipments", "POST", { arrivedAt, lines: [line] });
+  expect(created.status).toBe(201);
+  const { id } = await created.json() as { id: string };
+  const shipment = await details(id);
+  expect(recordedReceiptAmount(shipment)).toBe(4350);
+  expect(await price()).toBe(1250);
+
+  const correction = await request(`/shipments/${id}/corrections`, "POST", {
+    arrivedAt, revision: 1, reason: "Corrected price",
+    lines: [{ ...line, id: shipment.lines[0]!.id, netAmountMinor: 3300, purchasePriceMinor: 1100 }],
+  });
+  expect(correction.status).toBe(201);
+  expect(await price()).toBe(1100);
+
+  const product = { name, kind: "unit", container: "can", shelf: "beer", barcodes: [] };
+  expect((await request(`/products/${productId}`, "PUT", { ...product, purchasePriceMinor: 1400 })).status).toBe(200);
+  expect((await request(`/products/${productId}`, "PUT", product)).status).toBe(200);
+  expect(await price()).toBe(1400);
+
+  const receiptOnly = await request(`/shipments/${id}/corrections`, "POST", {
+    arrivedAt, revision: 2, reason: "Added receipt note", receiptNote: "Found the receipt",
+    lines: [{ productId, id: shipment.lines[0]!.id, quantity: 3, netAmountMinor: 3300 }],
+  });
+  expect(receiptOnly.status).toBe(201);
+  expect(await price()).toBe(1400);
+});

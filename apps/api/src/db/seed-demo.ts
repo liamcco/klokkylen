@@ -251,8 +251,8 @@ async function seedDemo(db: PostgresJsDatabase, firstDay: number) {
     `);
     if (result?.hasInventory) throw new Error("Demo seed requires an empty Klokkylen database.");
 
-    await tx.insert(products).values(data.catalogue.map(({ id, name, kind, shelf, container, volumeMl, alcoholByVolume, imageUrl }) =>
-      ({ id, name, kind, shelf, container, volumeMl, alcoholByVolume, imageUrl })));
+    await tx.insert(products).values(data.catalogue.map(({ id, name, kind, shelf, container, volumeMl, alcoholByVolume, imageUrl, costMinor }) =>
+      ({ id, name, kind, shelf, container, volumeMl, alcoholByVolume, imageUrl, purchasePriceMinor: costMinor })));
     await tx.insert(sellingPrices).values(data.canPrices);
     await tx.insert(stockCounts).values(data.counts);
     await tx.insert(stockCountItems).values(data.items);

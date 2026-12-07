@@ -9,7 +9,7 @@ import { reconcileShipmentBottles } from "../liquor/shipment-bottles";
 import type { readShipment } from "./input";
 
 type SavedLine = typeof shipmentLines.$inferSelect;
-type IncomingLine = Omit<ReturnType<typeof readShipment>["lines"][number], "pantPerCanMinor"> & { pantMinor: number | null };
+type IncomingLine = Omit<ReturnType<typeof readShipment>["lines"][number], "pantPerCanMinor" | "purchasePriceMinor"> & { pantMinor: number | null };
 
 export function lineDetails({ productId, quantity, unitsPerPack, netAmountMinor, pantMinor, note }: SavedLine | IncomingLine) {
   return { productId, quantity, unitsPerPack, netAmountMinor, pantMinor, note };

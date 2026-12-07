@@ -22,7 +22,7 @@ Update `apps/api/src/db/schema.ts` and run `bun run db:generate --name=<migratio
 
 Open **Product catalogue** from the home page or go to `/admin/products`. During development, catalogue access is open while CSK Hub sign-in and admin authorization are deferred. Price corrections record the prior amount and date, the reason, and the save time. The actor is recorded as unknown during open access.
 
-Open **Stock records** from the home page or go to `/admin/stock-records` to record stock counts and shipments. Expand a record in its month to see the details or make a correction.
+Open **Lagerposter** from the home page or go to `/admin/stock-records`. Choose **Ny inventering** or **Nytt inköp** to add a record. Open any record to see the details and make corrections within the 30-day window.
 
 Open **Inventory** from the home page or go to `/admin/inventory` to see the current inventory value and historical charts.
 

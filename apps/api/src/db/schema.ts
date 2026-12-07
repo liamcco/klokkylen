@@ -20,10 +20,12 @@ export const products = klokkylen.table("products", {
   volumeMl: integer("volume_ml"),
   alcoholByVolume: numeric("alcohol_by_volume", { precision: 5, scale: 2, mode: "number" }),
   imageUrl: text("image_url"),
+  purchasePriceMinor: integer("purchase_price_minor"),
   active: boolean().notNull().default(true),
 }, (table) => [
   check("products_shelf_matches_kind", sql`(${table.kind} = 'unit') = (${table.shelf} is not null)`),
   check("products_container_matches_kind", sql`(${table.kind} = 'unit') = (${table.container} is not null)`),
+  check("products_nonnegative_purchase_price", sql`${table.purchasePriceMinor} >= 0`),
   check("products_positive_volume", sql`${table.volumeMl} > 0`),
   check("products_abv_range", sql`${table.alcoholByVolume} between 0 and 100`),
   check("products_alcohol_free_shelf", sql`${table.shelf} <> 'alcohol-free' or ${table.alcoholByVolume} = 0`),

@@ -136,7 +136,7 @@ export function HistoryChart({ kind, view, history, selected, onSelect }: {
               value: count.format(figures.missingSellingPrice),
             });
           }
-          if (view === "liquor" && kind !== "purchase" && figures.unknownMeasurements > 0) {
+          if (view === "liquor" && figures.unknownMeasurements > 0) {
             rows.push({
               label: "Volym eller alkoholhalt saknas (flaskor)", color: unknown,
               value: count.format(figures.unknownMeasurements),

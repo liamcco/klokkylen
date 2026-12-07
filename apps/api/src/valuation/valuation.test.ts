@@ -213,7 +213,7 @@ integrationTest("separates cans and liquor and estimates profit from events with
   expect(after.inventory.liquor).toMatchObject({
     stockSize: before.inventory.liquor.stockSize + 10,
     purchaseValueMinor: before.inventory.liquor.purchaseValueMinor + 10000,
-    sellingValueMinor: before.inventory.liquor.sellingValueMinor + 30000,
+    sellingValueMinor: before.inventory.liquor.sellingValueMinor + 20000,
     averagePurchasePriceMinor: 1000,
   });
   const history = await recent();

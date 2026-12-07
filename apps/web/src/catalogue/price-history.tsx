@@ -1,0 +1,131 @@
+import { useState } from "react";
+import type { FormEvent } from "react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import type { PriceEntry } from "../../../../shared/catalogue";
+import { Button } from "~/shared/ui/button";
+import { catalogueRequest, jsonRequest } from "./api";
+import { PriceFields } from "./price-fields";
+import { formatPrice, readPriceFields } from "./format";
+
+const auditTime = new Intl.DateTimeFormat("en", {
+  dateStyle: "medium",
+  timeStyle: "short",
+  timeZone: "Europe/Oslo",
+});
+
+export function PriceHistory({ id, today, onSave }: {
+  id: string;
+  today: string;
+  onSave: () => Promise<void>;
+}) {
+  const path = "/" + id + "/prices";
+  const history = useQuery({
+    queryKey: ["selling-prices", id],
+    queryFn: ({ signal }) => catalogueRequest<PriceEntry[]>(path, { signal }),
+  });
+  const [editing, setEditing] = useState<"new" | PriceEntry | null>(null);
+
+  return (
+    <section className="mt-6 border-t border-border/60 pt-5" aria-label="Selling prices">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-lg font-semibold">Selling prices</h3>
+        {!editing && <Button variant="outline" size="sm" onClick={() => setEditing("new")}>Add price change</Button>}
+      </div>
+      {editing && (
+        <PriceForm
+          key={editing === "new" ? "new" : editing.id}
+          path={path}
+          today={today}
+          entry={editing === "new" ? undefined : editing}
+          onCancel={() => setEditing(null)}
+          onSave={async () => {
+            setEditing(null);
+            await onSave();
+          }}
+        />
+      )}
+      {history.isPending && <p role="status" className="mt-3">Loading selling prices…</p>}
+      {history.isError && (
+        <p role="alert" className="mt-3 text-destructive">{history.error.message}{" "}
+          <button className="underline" onClick={() => void history.refetch()}>Retry</button>
+        </p>
+      )}
+      <ul className="mt-3 divide-y divide-border/50">
+        {history.data?.map((entry) => (
+          <li key={entry.id} className="py-3">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <p className="font-semibold tabular-nums">{formatPrice(entry.amountMinor)}</p>
+                <p className="text-sm text-muted-foreground">Effective <time>{entry.effectiveDate}</time></p>
+              </div>
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={Boolean(editing)}
+                onClick={() => setEditing(entry)}
+                aria-label={`Correct price effective ${entry.effectiveDate}`}
+              >
+                Correct
+              </Button>
+            </div>
+            <details className="mt-1 text-sm">
+              <summary className="cursor-pointer text-muted-foreground">
+                {entry.corrections.length ? `Corrections (${entry.corrections.length})` : "Entry details"}
+              </summary>
+              <p className="mt-2">Recorded {auditTime.format(new Date(entry.createdAt))}</p>
+              {entry.corrections.map((correction) => (
+                <div key={correction.revision} className="mt-2 border-l-2 border-border pl-3">
+                  <p>Previously {formatPrice(correction.previousAmountMinor)}, effective {correction.previousEffectiveDate}</p>
+                  <p className="break-words">{correction.reason}</p>
+                  <p className="text-muted-foreground">
+                    {auditTime.format(new Date(correction.correctedAt))}
+                    {correction.correctedBy ? ` · ${correction.correctedBy}` : " · Open access"}
+                  </p>
+                </div>
+              ))}
+            </details>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function PriceForm({ path, today, entry, onSave, onCancel }: {
+  path: string;
+  today: string;
+  entry?: PriceEntry;
+  onSave: () => Promise<void>;
+  onCancel: () => void;
+}) {
+  const save = useMutation({
+    mutationFn: (data: FormData) => {
+      const price = readPriceFields(data);
+      if (!entry) return catalogueRequest(path, jsonRequest("POST", price));
+      return catalogueRequest(`${path}/${entry.id}/corrections`, jsonRequest("POST", {
+        ...price,
+        revision: entry.revision,
+        reason: data.get("reason"),
+      }));
+    },
+    onSuccess: onSave,
+  });
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    save.mutate(new FormData(event.currentTarget));
+  }
+
+  return (
+    <form className="mt-3 grid gap-3 rounded-md border border-border/60 bg-background p-3" onSubmit={submit}>
+      <h4 className="font-semibold">{entry ? `Correct price effective ${entry.effectiveDate}` : "Add price change"}</h4>
+      <PriceFields today={today} price={entry} />
+      {entry && <label>Correction reason<textarea name="reason" required maxLength={1000} rows={2} /></label>}
+      {save.error && <p role="alert" className="text-destructive">{save.error.message}</p>}
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" size="sm" disabled={save.isPending}>{entry ? "Save correction" : "Save price"}</Button>
+        <Button type="button" size="sm" variant="outline" onClick={onCancel} disabled={save.isPending}>Cancel</Button>
+      </div>
+    </form>
+  );
+}

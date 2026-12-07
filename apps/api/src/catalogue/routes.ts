@@ -1,0 +1,174 @@
+import { and, asc, desc, eq, getColumns, lte, sql } from "drizzle-orm";
+import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
+import { Hono } from "hono";
+import type { Context } from "hono";
+import { products, productBarcodes, sellingPrices, priceCorrections } from "../db/schema";
+import { CatalogueError, readObject, readPrice, readProduct, readText } from "./input";
+
+const osloDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Oslo", dateStyle: "short" });
+const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+function recordId(value: string) {
+  if (!uuid.test(value)) throw new CatalogueError("Record not found.", 404);
+  return value;
+}
+
+async function readBody(c: Context) {
+  const json = await c.req.json<unknown>().catch(() => undefined);
+  return readObject(json);
+}
+
+export function catalogueRoutes(db: PostgresJsDatabase | undefined) {
+  const routes = new Hono();
+  if (!db) {
+    return routes.all("*", (c) => c.json({ error: "Catalogue database is unavailable." }, 503));
+  }
+
+  routes.use("*", async (c, next) => {
+    c.header("Cache-Control", "no-store");
+    await next();
+  });
+
+  routes.onError((error, c) => {
+    if (error instanceof CatalogueError) return c.json({ error: error.message }, error.status);
+
+    const cause = error.cause ?? error;
+    if (cause && typeof cause === "object" && "constraint_name" in cause) {
+      if (cause.constraint_name === "product_barcodes_pkey") {
+        return c.json({ error: "A barcode is already registered to another product." }, 409);
+      }
+      if (cause.constraint_name === "selling_prices_product_date") {
+        return c.json({ error: "A price already takes effect on that date. Choose another date or correct the existing entry." }, 409);
+      }
+    }
+
+    console.error("Catalogue request failed", error);
+    return c.json({ error: "Could not complete the catalogue request." }, 500);
+  });
+
+  routes.get("/", async (c) => {
+    const today = osloDate.format(new Date());
+    const search = c.req.query("q")?.trim();
+    const query = search ? readText(search, "Search", 160) : "";
+    const matchingBarcode = db.select({ productId: productBarcodes.productId })
+      .from(productBarcodes).where(eq(productBarcodes.barcode, query));
+    const currentPrice = db.select({ amountMinor: sellingPrices.amountMinor })
+      .from(sellingPrices)
+      .where(and(eq(sellingPrices.productId, products.id), lte(sellingPrices.effectiveDate, today)))
+      .orderBy(desc(sellingPrices.effectiveDate))
+      .limit(1);
+    const result = await db.select({
+      ...getColumns(products),
+      barcodes: sql<string[]>`array(
+        select ${productBarcodes.barcode} from ${productBarcodes}
+        where ${productBarcodes.productId} = ${products.id} order by ${productBarcodes.barcode}
+      )`,
+      currentPriceMinor: sql<number | null>`(${currentPrice})`,
+    }).from(products)
+      .where(query ? sql`strpos(lower(${products.name}), lower(${query})) > 0 or ${products.id} in (${matchingBarcode})` : undefined)
+      .orderBy(asc(sql`lower(${products.name})`), asc(products.id));
+    return c.json({ products: result, today });
+  });
+
+  routes.post("/", async (c) => {
+    const body = await readBody(c);
+    const { barcodes, ...details } = readProduct(body);
+    const initialPrice = readPrice(readObject(body.initialPrice));
+    const product = await db.transaction(async (tx) => {
+      const [product] = await tx.insert(products).values(details).returning();
+      if (!product) throw new Error("Product insert returned no record.");
+      if (barcodes.length) {
+        await tx.insert(productBarcodes).values(barcodes.map((barcode) => ({ barcode, productId: product.id })));
+      }
+      await tx.insert(sellingPrices).values({ ...initialPrice, productId: product.id });
+      return product;
+    });
+    return c.json({ id: product.id }, 201);
+  });
+
+  routes.put("/:id", async (c) => {
+    const id = recordId(c.req.param("id"));
+    const { barcodes, ...details } = readProduct(await readBody(c));
+    await db.transaction(async (tx) => {
+      const [product] = await tx.update(products).set(details).where(eq(products.id, id)).returning();
+      if (!product) throw new CatalogueError("Product not found.", 404);
+      await tx.delete(productBarcodes).where(eq(productBarcodes.productId, id));
+      if (barcodes.length) {
+        await tx.insert(productBarcodes).values(barcodes.map((barcode) => ({ barcode, productId: id })));
+      }
+    });
+    return c.json({ id });
+  });
+
+  routes.patch("/:id/status", async (c) => {
+    const id = recordId(c.req.param("id"));
+    const { active } = await readBody(c);
+    if (typeof active !== "boolean") throw new CatalogueError("Choose an active status.");
+    const [product] = await db.update(products).set({ active }).where(eq(products.id, id)).returning();
+    if (!product) throw new CatalogueError("Product not found.", 404);
+    return c.json({ id, active });
+  });
+
+  routes.get("/:id/prices", async (c) => {
+    const id = recordId(c.req.param("id"));
+    const entries = await db.select({
+      price: getColumns(sellingPrices),
+      correction: getColumns(priceCorrections),
+    }).from(products)
+      .leftJoin(sellingPrices, eq(sellingPrices.productId, products.id))
+      .leftJoin(priceCorrections, eq(priceCorrections.priceId, sellingPrices.id))
+      .where(eq(products.id, id))
+      .orderBy(desc(sellingPrices.effectiveDate), desc(priceCorrections.revision));
+    if (!entries.length) throw new CatalogueError("Product not found.", 404);
+    const history = new Map<string, NonNullable<(typeof entries)[number]["price"]> & {
+      corrections: NonNullable<(typeof entries)[number]["correction"]>[];
+    }>();
+    for (const { price, correction } of entries) {
+      if (!price) continue;
+      const entry = history.get(price.id) ?? { ...price, corrections: [] };
+      if (correction) entry.corrections.push(correction);
+      history.set(price.id, entry);
+    }
+    return c.json([...history.values()]);
+  });
+
+  routes.post("/:id/prices", async (c) => {
+    const productId = recordId(c.req.param("id"));
+    const price = readPrice(await readBody(c));
+    const [product] = await db.select({ id: products.id }).from(products).where(eq(products.id, productId));
+    if (!product) throw new CatalogueError("Product not found.", 404);
+    await db.insert(sellingPrices).values({ ...price, productId });
+    return c.json({ id: productId }, 201);
+  });
+
+  routes.post("/:id/prices/:priceId/corrections", async (c) => {
+    const id = recordId(c.req.param("id"));
+    const priceId = recordId(c.req.param("priceId"));
+    const body = await readBody(c);
+    const price = readPrice(body);
+    const reason = readText(body.reason, "Correction reason", 1000);
+    await db.transaction(async (tx) => {
+      const target = and(eq(sellingPrices.id, priceId), eq(sellingPrices.productId, id));
+      const [previous] = await tx.select().from(sellingPrices).where(target).for("update");
+      if (!previous) throw new CatalogueError("Price entry not found.", 404);
+      if (previous.revision !== body.revision) {
+        throw new CatalogueError("This price entry changed. Reload its history and try again.", 409);
+      }
+      if (price.amountMinor === previous.amountMinor && price.effectiveDate === previous.effectiveDate) {
+        throw new CatalogueError("Change the selling price or effective date.");
+      }
+      await tx.insert(priceCorrections).values({
+        priceId,
+        revision: previous.revision,
+        previousAmountMinor: previous.amountMinor,
+        previousEffectiveDate: previous.effectiveDate,
+        reason,
+        correctedBy: null,
+      });
+      await tx.update(sellingPrices).set({ ...price, revision: previous.revision + 1 }).where(target);
+    });
+    return c.json({ id: priceId }, 201);
+  });
+
+  return routes;
+}

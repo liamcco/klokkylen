@@ -43,6 +43,7 @@ export function FridgePage() {
           <Link to="/admin/stock-counts" className={buttonVariants({ variant: "outline" })}>Stock counts</Link>
           <Link to="/admin/shipments" className={buttonVariants({ variant: "outline" })}>Shipments</Link>
           <Link to="/admin/liquor" className={buttonVariants({ variant: "outline" })}>Liquor</Link>
+          <Link to="/admin/valuation" className={buttonVariants({ variant: "outline" })}>Inventory valuation</Link>
         </nav>
       </header>
       <div role="group" aria-label="Display" className="mb-3 flex w-fit gap-1 rounded-full bg-muted p-1">

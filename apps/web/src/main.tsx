@@ -7,6 +7,7 @@ import { FridgePage } from "./fridge/fridge-page";
 import { LiquorPage } from "./liquor/liquor-page";
 import { ShipmentPage } from "./shipments/shipment-page";
 import { StockCountPage } from "./stock-counts/stock-count-page";
+import { ValuationPage } from "./valuation/valuation-page";
 import "./styles.css";
 
 const queryClient = new QueryClient();
@@ -32,7 +33,14 @@ const liquorRoute = createRoute({
   path: "/admin/liquor",
   component: LiquorPage,
 });
-const router = createRouter({ routeTree: rootRoute.addChildren([homeRoute, catalogueRoute, stockCountRoute, shipmentRoute, liquorRoute]) });
+const valuationRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/admin/valuation",
+  component: ValuationPage,
+});
+const router = createRouter({
+  routeTree: rootRoute.addChildren([homeRoute, catalogueRoute, stockCountRoute, shipmentRoute, liquorRoute, valuationRoute]),
+});
 
 declare module "@tanstack/react-router" {
   interface Register {

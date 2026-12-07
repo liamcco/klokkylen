@@ -14,6 +14,7 @@ export type StockObservation = {
 export type StockCountCorrection = {
   revision: number;
   previousQuantity: number;
+  previousOpeningUnitCostMinor: number | null;
   previousNote: string | null;
   reason: string;
   correctedBy: string | null;
@@ -23,6 +24,8 @@ export type StockCountCorrection = {
 export type StockCountItem = StockObservation & {
   productId: string;
   productName: string;
+  openingUnitCostMinor: number | null;
+  openingCostCountId: string | null;
   revision: number;
   previousCountedAt: string | null;
   expectedQuantity: number | null;

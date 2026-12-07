@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, date, foreignKey, index, integer, jsonb, numeric, pgSchema, primaryKey, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, date, foreignKey, index, integer, jsonb, numeric, pgSchema, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { containers, productKinds, shelves } from "../../../../shared/catalogue";
 
 import type { BottleState, LiquorBottle } from "../../../../shared/liquor";
@@ -67,12 +67,16 @@ export const stockCountItems = klokkylen.table("stock_count_items", {
   countId: uuid("count_id").notNull().references(() => stockCounts.id),
   productId: uuid("product_id").notNull().references(() => products.id),
   quantity: integer().notNull(),
+  openingUnitCostMinor: integer("opening_unit_cost_minor"),
   note: text(),
   revision: integer().notNull().default(1),
 }, (table) => [
   primaryKey({ columns: [table.countId, table.productId] }),
   index("stock_count_items_product_idx").on(table.productId),
+  uniqueIndex("stock_count_items_opening_cost_product_idx").on(table.productId)
+    .where(sql`${table.openingUnitCostMinor} is not null`),
   check("stock_count_items_nonnegative_quantity", sql`${table.quantity} >= 0`),
+  check("stock_count_items_nonnegative_opening_cost", sql`${table.openingUnitCostMinor} >= 0`),
 ]);
 
 export const stockCountCorrections = klokkylen.table("stock_count_corrections", {
@@ -80,6 +84,7 @@ export const stockCountCorrections = klokkylen.table("stock_count_corrections", 
   productId: uuid("product_id").notNull(),
   revision: integer().notNull(),
   previousQuantity: integer("previous_quantity").notNull(),
+  previousOpeningUnitCostMinor: integer("previous_opening_unit_cost_minor"),
   previousNote: text("previous_note"),
   reason: text().notNull(),
   correctedBy: text("corrected_by"),

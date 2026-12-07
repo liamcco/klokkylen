@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useRouter } from "@tanstack/react-router";
+import { useEffect, useRef } from "react";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "~/shared/ui/card";
@@ -20,7 +21,22 @@ export function SignInPage() {
   });
   const search = new URLSearchParams(location.searchStr);
   const hubFailed = search.get("hub") === "failed";
-  const returnTo = search.get("returnTo") ?? (hubFailed ? "/" : location.href);
+  const signedOut = search.get("hub") === "signed-out";
+  const returnTo = search.get("returnTo") ?? (hubFailed || signedOut ? "/" : location.href);
+  const hubHref = hubSignInHref(returnTo);
+  const autoSignIn = methods.data?.hub && !methods.data.local && !hubFailed && !signedOut;
+  const redirecting = useRef(false);
+
+  useEffect(() => {
+    if (autoSignIn && !redirecting.current) {
+      redirecting.current = true;
+      window.location.replace(hubHref);
+    }
+  }, [autoSignIn, hubHref]);
+
+  if (methods.isPending || autoSignIn) {
+    return <p role="status">{autoSignIn ? "Ansluter till CSK Hub…" : "Kontrollerar inloggningen…"}</p>;
+  }
 
   return (
     <Card className="mx-auto max-w-md">
@@ -35,7 +51,7 @@ export function SignInPage() {
         {methods.isError && <Alert variant="destructive"><AlertTitle>{methods.error.message}</AlertTitle></Alert>}
         {local.isError && <Alert variant="destructive"><AlertTitle>{local.error.message}</AlertTitle></Alert>}
         {methods.data?.hub && (
-          <Button nativeButton={false} render={<a href={hubSignInHref(returnTo)} />}>Logga in med CSK Hub</Button>
+          <Button nativeButton={false} render={<a href={hubHref} />}>Logga in med CSK Hub</Button>
         )}
         {methods.data?.local && (
           <div role="group" aria-label="Lokal inloggning" className="grid gap-2 sm:grid-cols-2">

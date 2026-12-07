@@ -17,8 +17,8 @@ import { CountForm } from "../stock-counts/count-form";
 type RecordKind = "count" | "shipment";
 type StockRecord = { id: string; kind: RecordKind; at: Date };
 
-const monthYear = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric", timeZone: "Europe/Oslo" });
-const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Oslo" });
+const monthYear = new Intl.DateTimeFormat("sv-SE", { month: "long", year: "numeric", timeZone: "Europe/Oslo" });
+const dateTime = new Intl.DateTimeFormat("sv-SE", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Oslo" });
 
 function recordsByMonth(counts: StockCountSummary[], shipments: ShipmentSummary[]) {
   const records: StockRecord[] = [
@@ -64,13 +64,13 @@ export function StockRecordsPage() {
     <>
       <header className="mb-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1>Stock records</h1>
+          <h1>Lagerposter</h1>
           <div className="flex flex-wrap gap-2">
             <Button type="button" variant="outline" disabled={creating !== null} onClick={() => start("count")}>
-              <Plus data-icon="inline-start" /> New stock count
+              <Plus data-icon="inline-start" /> Ny inventering
             </Button>
             <Button type="button" disabled={creating !== null || !catalogue.data} onClick={() => start("shipment")}>
-              <Plus data-icon="inline-start" /> New shipment
+              <Plus data-icon="inline-start" /> Nytt inköp
             </Button>
           </div>
         </div>
@@ -82,11 +82,11 @@ export function StockRecordsPage() {
         {creating === "shipment" && catalogue.data && <ShipmentForm catalogue={catalogue.data}
           onCancel={() => setCreating(null)} onSave={(id) => showSavedRecord("shipment", id)} />}
         <div className="grid gap-4">
-          {(counts.isPending || shipments.isPending) && <p role="status" className="text-sm text-muted-foreground">Loading stock records…</p>}
+          {(counts.isPending || shipments.isPending) && <p role="status" className="text-sm text-muted-foreground">Läser in lagerposter…</p>}
           {counts.isError && <RecordsError message={counts.error.message} retry={() => void counts.refetch()} />}
           {shipments.isError && <RecordsError message={shipments.error.message} retry={() => void shipments.refetch()} />}
           {counts.isSuccess && shipments.isSuccess && months.size === 0 && (
-            <p className="text-sm text-muted-foreground">No stock counts or shipments yet.</p>
+            <p className="text-sm text-muted-foreground">Inga inventeringar eller inköp ännu.</p>
           )}
           {[...months].map(([month, records]) => (
             <section key={month}>
@@ -102,9 +102,9 @@ export function StockRecordsPage() {
                         disabled={creating !== null || (kind === "shipment" && !catalogue.data)}
                         onClick={() => setSelected(expanded ? null : key)}>
                         {kind === "count" ? (
-                          <Badge variant="outline"><ClipboardList data-icon="inline-start" />Stock count</Badge>
+                          <Badge variant="outline"><ClipboardList data-icon="inline-start" />Inventering</Badge>
                         ) : (
-                          <Badge variant="secondary"><Package data-icon="inline-start" />Shipment</Badge>
+                          <Badge variant="secondary"><Package data-icon="inline-start" />Inköp</Badge>
                         )}
                         <time dateTime={at.toISOString()} className="tabular-nums">{dateTime.format(at)}</time>
                         <ChevronDown aria-hidden="true" className="ml-auto shrink-0 group-aria-expanded:rotate-180" />
@@ -129,7 +129,7 @@ function RecordsError({ message, retry }: { message: string; retry: () => void }
   return (
     <Alert variant="destructive">
       <AlertTitle>{message}</AlertTitle>
-      <Button variant="link" className="w-fit px-0" onClick={retry}>Retry</Button>
+      <Button variant="link" className="w-fit px-0" onClick={retry}>Försök igen</Button>
     </Alert>
   );
 }

@@ -86,10 +86,10 @@ declare module "@tanstack/react-router" {
 }
 
 const navLinks = [
-  { to: "/", label: "Fridge" },
-  { to: "/admin/products", label: "Product catalogue" },
-  { to: "/admin/stock-records", label: "Stock records" },
-  { to: "/admin/liquor", label: "Liquor" },
+  { to: "/", label: "Kyl" },
+  { to: "/admin/products", label: "Produktkatalog" },
+  { to: "/admin/stock-records", label: "Lagerposter" },
+  { to: "/admin/liquor", label: "Sprit" },
 ] as const;
 const navActiveOptions = { exact: true, includeSearch: false };
 
@@ -100,13 +100,13 @@ function AppLayout() {
   return (
     <>
       <header className="sticky top-0 z-20 border-b bg-card">
-        <nav aria-label="Main navigation" className="layout-width flex flex-wrap gap-1 py-2">
+        <nav aria-label="Huvudmeny" className="layout-width flex flex-wrap gap-1 py-2">
           {navLinks.map(({ to, label }) => (
             <Link key={to} to={to} activeOptions={navActiveOptions} className="nav-link">{label}</Link>
           ))}
           <Link to="/admin/inventory" search={readInventorySearch} activeOptions={navActiveOptions}
             inactiveProps={inEventLog ? { "aria-current": "location" } : undefined} className="nav-link">
-            Inventory
+            Lager
           </Link>
         </nav>
       </header>

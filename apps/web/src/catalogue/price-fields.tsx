@@ -4,7 +4,7 @@ import { Button } from "~/shared/ui/button";
 import { Field, FieldLabel } from "~/shared/ui/field";
 import { Input } from "~/shared/ui/input";
 
-export function PriceFields({ today, price, label = "Selling price (SEK)" }: { today: string; price?: Price; label?: string }) {
+export function PriceFields({ today, price, label = "Försäljningspris (SEK)" }: { today: string; price?: Price; label?: string }) {
   const id = useId();
   const [choosingDate, setChoosingDate] = useState(false);
   const defaultDate = price?.effectiveDate ?? today;
@@ -24,14 +24,14 @@ export function PriceFields({ today, price, label = "Selling price (SEK)" }: { t
       </Field>
       {choosingDate ? (
         <Field>
-          <FieldLabel htmlFor={id + "-date"}>Effective date</FieldLabel>
+          <FieldLabel htmlFor={id + "-date"}>Gäller från</FieldLabel>
           <Input id={id + "-date"} name="effectiveDate" type="date" required max="9999-12-31" defaultValue={defaultDate} />
         </Field>
       ) : (
         <input type="hidden" name="effectiveDate" value={defaultDate} />
       )}
       <div className="flex flex-wrap items-center gap-x-3 text-sm">
-        {!choosingDate && !price && <span className="text-muted-foreground">Applies today</span>}
+        {!choosingDate && !price && <span className="text-muted-foreground">Gäller från i dag</span>}
         <Button
           type="button"
           variant="link"
@@ -40,7 +40,7 @@ export function PriceFields({ today, price, label = "Selling price (SEK)" }: { t
           aria-expanded={choosingDate}
           onClick={() => setChoosingDate(!choosingDate)}
         >
-          {choosingDate ? (price ? "Keep the original date" : "Use today's date") : "Choose a different date"}
+          {choosingDate ? (price ? "Behåll ursprungligt datum" : "Använd dagens datum") : "Välj ett annat datum"}
         </Button>
       </div>
     </div>

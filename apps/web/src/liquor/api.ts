@@ -3,7 +3,7 @@ import type { LiquorProduct } from "../../../../shared/liquor";
 import { apiRequest, jsonRequest } from "~/shared/api";
 
 export function liquorRequest<T>(path: string, init?: RequestInit) {
-  return apiRequest<T>("/liquor" + path, "Could not reach liquor inventory. Try again.", init);
+  return apiRequest<T>("/liquor" + path, "Det gick inte att nå spritlagret. Försök igen.", init);
 }
 
 export const liquorProductsQuery = queryOptions({

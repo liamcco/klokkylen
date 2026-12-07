@@ -62,11 +62,11 @@ export function CataloguePage() {
     <>
       <header className="mb-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1>Product catalogue</h1>
+          <h1>Produktkatalog</h1>
           <Button type="button" disabled={!catalogue.data || creating} onClick={() => {
             select(null);
             setCreating(true);
-          }}><Plus data-icon="inline-start" />New product</Button>
+          }}><Plus data-icon="inline-start" />Ny produkt</Button>
         </div>
       </header>
       <div className="catalogue-columns">
@@ -75,10 +75,10 @@ export function CataloguePage() {
             <Card className="gap-4 border shadow-none ring-0">
               <CardHeader className="items-center gap-3">
                 <h2 id="product-heading" ref={heading} tabIndex={-1} className="min-w-0 break-words text-xl font-semibold">
-                  {creating ? "New product" : editing ? "Edit product" : product?.name}
+                  {creating ? "Ny produkt" : editing ? "Redigera produkt" : product?.name}
                 </h2>
                 <CardAction>
-                  <Button size="icon-sm" variant="ghost" aria-label="Close product panel" onClick={() => select(null)}>
+                  <Button size="icon-sm" variant="ghost" aria-label="Stäng produktpanelen" onClick={() => select(null)}>
                     <X />
                   </Button>
                 </CardAction>
@@ -108,34 +108,34 @@ export function CataloguePage() {
             </Card>
           </section>
         )}
-        <section className="catalogue-list min-w-0" aria-label="Products">
+        <section className="catalogue-list min-w-0" aria-label="Produkter">
           <div className="relative">
             <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               className="bg-card pl-9"
               type="search"
-              aria-label="Search by name or barcode"
-              placeholder="Search by name or barcode"
+              aria-label="Sök efter namn eller streckkod"
+              placeholder="Sök efter namn eller streckkod"
               maxLength={160}
               value={search}
               onChange={(event) => setSearch(event.target.value)}
             />
           </div>
-          {listing.isPending && <p role="status" className="mt-4 text-sm text-muted-foreground">Loading products…</p>}
+          {listing.isPending && <p role="status" className="mt-4 text-sm text-muted-foreground">Läser in produkter…</p>}
           {listing.isError && (
             <Alert variant="destructive" className="mt-4">
               <AlertTitle>{listing.error.message}</AlertTitle>
-              <Button variant="link" className="w-fit px-0" onClick={() => void listing.refetch()}>Retry</Button>
+              <Button variant="link" className="w-fit px-0" onClick={() => void listing.refetch()}>Försök igen</Button>
             </Alert>
           )}
           {listing.data?.products.length === 0 && (
-            <p className="mt-4 text-sm text-muted-foreground">{term ? "No products match your search." : "No products registered yet."}</p>
+            <p className="mt-4 text-sm text-muted-foreground">{term ? "Inga produkter matchar sökningen." : "Inga produkter har registrerats ännu."}</p>
           )}
           {!!listing.data?.products.length && (
             <div className="mt-4 grid gap-5">
-              <ProductGroup name="Drinks" products={listing.data.products.filter(({ kind }) => kind === "unit")}
+              <ProductGroup name="Drycker" products={listing.data.products.filter(({ kind }) => kind === "unit")}
                 selectedId={selected?.id} select={select} />
-              <ProductGroup name="Liquor" products={listing.data.products.filter(({ kind }) => kind === "liquor")}
+              <ProductGroup name="Sprit" products={listing.data.products.filter(({ kind }) => kind === "liquor")}
                 selectedId={selected?.id} select={select} />
             </div>
           )}
@@ -176,8 +176,8 @@ function ProductGroup({ name, products, selectedId, select }: {
                 </span>
               </span>
               <span className="shrink-0 text-right text-xs tabular-nums sm:text-sm">
-                {item.kind === "unit" && <span className="block">{item.currentPriceMinor === null ? "No price set" : formatPrice(item.currentPriceMinor)}</span>}
-                {!item.active && <Badge variant="outline">Inactive</Badge>}
+                {item.kind === "unit" && <span className="block">{item.currentPriceMinor === null ? "Pris saknas" : formatPrice(item.currentPriceMinor)}</span>}
+                {!item.active && <Badge variant="outline">Inaktiv</Badge>}
               </span>
             </Button>
           </li>
@@ -200,42 +200,42 @@ function ProductSummary({ product, onEdit, onSave }: {
     <>
       <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
         <div>
-          <dt className="text-muted-foreground">Kind</dt>
-          <dd>{product.kind === "unit" ? "Sold by the can or bottle" : "Liquor"}</dd>
+          <dt className="text-muted-foreground">Typ</dt>
+          <dd>{product.kind === "unit" ? "Säljs per burk eller flaska" : "Sprit"}</dd>
         </div>
         {product.container && (
           <div>
-            <dt className="text-muted-foreground">Container</dt>
-            <dd>{product.container === "can" ? "Can" : "Bottle"}</dd>
+            <dt className="text-muted-foreground">Förpackning</dt>
+            <dd>{product.container === "can" ? "Burk" : "Flaska"}</dd>
           </div>
         )}
         {product.shelf && (
           <div>
-            <dt className="text-muted-foreground">Shelf</dt>
+            <dt className="text-muted-foreground">Hyllplan</dt>
             <dd>{shelfLabels[product.shelf]}</dd>
           </div>
         )}
         <div>
           <dt className="text-muted-foreground">Status</dt>
-          <dd><Badge variant={product.active ? "secondary" : "outline"}>{product.active ? "Active" : "Inactive"}</Badge></dd>
+          <dd><Badge variant={product.active ? "secondary" : "outline"}>{product.active ? "Aktiv" : "Inaktiv"}</Badge></dd>
         </div>
         <div>
-          <dt className="text-muted-foreground">Volume</dt>
+          <dt className="text-muted-foreground">Volym</dt>
           <dd>{product.volumeMl == null ? "—" : `${product.volumeMl / 10} cL`}</dd>
         </div>
         <div>
-          <dt className="text-muted-foreground">Alcohol</dt>
+          <dt className="text-muted-foreground">Alkohol</dt>
           <dd>{product.alcoholByVolume == null ? "—" : `${product.alcoholByVolume}% ABV`}</dd>
         </div>
         {product.expectedStock !== null && (
           <div>
-            <dt className="text-muted-foreground">Expected stock</dt>
+            <dt className="text-muted-foreground">Förväntat lager</dt>
             <dd>{product.expectedStock}</dd>
           </div>
         )}
         {product.tags.length > 0 && (
           <div className="col-span-2">
-            <dt className="text-muted-foreground">Tags</dt>
+            <dt className="text-muted-foreground">Taggar</dt>
             <dd>
               <ul className="mt-1 flex flex-wrap gap-1.5">
                 {product.tags.map((tag) => (
@@ -248,7 +248,7 @@ function ProductSummary({ product, onEdit, onSave }: {
           </div>
         )}
         <div className="col-span-2">
-          <dt className="text-muted-foreground">Barcodes</dt>
+          <dt className="text-muted-foreground">Streckkoder</dt>
           <dd>
             {product.barcodes.length ? (
               <ul className="mt-1 flex flex-wrap gap-1.5">
@@ -258,14 +258,14 @@ function ProductSummary({ product, onEdit, onSave }: {
                   </li>
                 ))}
               </ul>
-            ) : "None"}
+            ) : "Inga"}
           </dd>
         </div>
       </dl>
       <div className="mt-4 flex flex-wrap gap-2">
-        <Button size="sm" variant="outline" onClick={onEdit}>Edit details</Button>
+        <Button size="sm" variant="outline" onClick={onEdit}>Redigera uppgifter</Button>
         <Button size="sm" variant="outline" onClick={() => status.mutate()} disabled={status.isPending}>
-          {product.active ? "Deactivate" : "Reactivate"}
+          {product.active ? "Inaktivera" : "Återaktivera"}
         </Button>
       </div>
       {status.error && <Alert variant="destructive" className="mt-3"><AlertTitle>{status.error.message}</AlertTitle></Alert>}

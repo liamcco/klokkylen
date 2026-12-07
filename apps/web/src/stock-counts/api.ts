@@ -2,7 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { apiRequest } from "~/shared/api";
 
 export function stockCountRequest<T>(path: string, init?: RequestInit) {
-  return apiRequest<T>("/stock-counts" + path, "Could not reach stock counts. Try again.", init);
+  return apiRequest<T>("/stock-counts" + path, "Det gick inte att nå inventeringarna. Försök igen.", init);
 }
 
 export async function refreshStock(queryClient: QueryClient) {

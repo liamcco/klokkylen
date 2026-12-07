@@ -30,9 +30,9 @@ function LinkedProductArt({ imageUrl, className, warnOnError }: {
     <>
       <DrinkArt container="bottle" className={className} />
       {warnOnError && (
-        <span title="Product image could not load" className="absolute -top-1 -right-1 rounded-full bg-card p-0.5 text-amber-700">
+        <span title="Produktbilden kunde inte läsas in" className="absolute -top-1 -right-1 rounded-full bg-card p-0.5 text-amber-700">
           <TriangleAlert className="size-3.5" aria-hidden="true" />
-          <span className="sr-only">Product image could not load</span>
+          <span className="sr-only">Produktbilden kunde inte läsas in</span>
         </span>
       )}
     </>

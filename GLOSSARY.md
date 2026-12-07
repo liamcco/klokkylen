@@ -18,11 +18,11 @@ A decrease from the expected stock to the stock count for a drink sold by the ca
 
 **Shipment**
 
-An incoming purchase of drinks for Klok with an itemized record of what was bought and for how much.
+An incoming purchase of drinks for Klok with an itemized record of what was bought and for how much. In the Swedish UI, this record is called an **Inköp**.
 
 **Pant**
 
-The refundable container deposit on eligible drinks, shown separately from the drink price on a shipment.
+The refundable container deposit on eligible drinks, shown separately from the drink price on an Inköp.
 
 **Liquor bottle**
 

@@ -28,12 +28,12 @@ export function CountForm({ onSave, onCancel }: { onSave: (id: string) => void; 
           productId: id, quantity: Number(quantity), note: data.get(`note-${id}`),
         }];
       });
-      if (!items.length) throw new Error("Enter a quantity for at least one drink.");
+      if (!items.length) throw new Error("Ange ett antal för minst en dryck.");
       const entered = String(data.get("countedAt"));
       const wallTime = entered.length === 16 ? entered + ":00" : entered;
       const time = wallTime === defaultCountedAt ? openedAt : new Date(wallTime);
       if (Number.isNaN(time.valueOf()) || localDateTime(time) !== wallTime) {
-        throw new Error("Enter a valid counted-at time in your time zone.");
+        throw new Error("Ange en giltig tid för inventeringen i din tidszon.");
       }
       return stockCountRequest<StockCountSummary>("", jsonRequest("POST", {
         countedAt: time.toISOString(),
@@ -48,28 +48,28 @@ export function CountForm({ onSave, onCancel }: { onSave: (id: string) => void; 
 
   return (
     <section className="rounded-xl border bg-card p-4 sm:p-5" aria-labelledby="new-count">
-      <h2 id="new-count" className="text-lg font-semibold">New stock count</h2>
-      <p className="mt-1 text-sm text-muted-foreground">Leave uncounted drinks blank. Enter 0 if you checked and found none.</p>
+      <h2 id="new-count" className="text-lg font-semibold">Ny inventering</h2>
+      <p className="mt-1 text-sm text-muted-foreground">Lämna drycker som inte räknats tomma. Ange 0 om du har kontrollerat och inte hittat någon.</p>
       <form className="mt-4" onSubmit={(event) => {
         event.preventDefault();
         save.mutate(new FormData(event.currentTarget));
       }}>
         <fieldset disabled={save.isPending} className="min-w-0">
           <div className="grid max-w-fit gap-2">
-            <Label htmlFor="counted-at">Counted at</Label>
+            <Label htmlFor="counted-at">Inventerad</Label>
             <Input id="counted-at" name="countedAt" type="datetime-local" defaultValue={defaultCountedAt} step={1} required />
           </div>
-          {catalogue.isPending && <p role="status" className="mt-4 text-sm text-muted-foreground">Loading drinks…</p>}
+          {catalogue.isPending && <p role="status" className="mt-4 text-sm text-muted-foreground">Läser in drycker…</p>}
           {catalogue.isError && <Alert variant="destructive" className="mt-4">
             <AlertTitle>{catalogue.error.message}</AlertTitle>
-            <Button variant="link" className="w-fit px-0" onClick={() => void catalogue.refetch()}>Retry</Button>
+            <Button variant="link" className="w-fit px-0" onClick={() => void catalogue.refetch()}>Försök igen</Button>
           </Alert>}
           {catalogue.isSuccess && !drinks.length && <p className="mt-4 text-sm text-muted-foreground">
-            Register a drink in the product catalogue to start counting.
+            Registrera en dryck i produktkatalogen för att börja inventera.
           </p>}
           <ul className="mt-4 divide-y">
             {drinks.map((drink) => {
-              const details = [drinkMeasurements(drink), !drink.active && "Inactive"].filter(Boolean).join(" · ");
+              const details = [drinkMeasurements(drink), !drink.active && "Inaktiv"].filter(Boolean).join(" · ");
               return (
                 <li key={drink.id} className="grid grid-cols-[minmax(0,1fr)_6rem] items-end gap-x-4 gap-y-2 py-3 sm:grid-cols-[minmax(0,1fr)_6rem_minmax(0,1fr)]">
                   <div className="self-center">
@@ -77,13 +77,13 @@ export function CountForm({ onSave, onCancel }: { onSave: (id: string) => void; 
                     {details && <p className="text-xs text-muted-foreground">{details}</p>}
                   </div>
                   <div className="grid gap-2">
-                    <Label id={`quantity-label-${drink.id}`} htmlFor={`quantity-${drink.id}`}>Quantity</Label>
+                    <Label id={`quantity-label-${drink.id}`} htmlFor={`quantity-${drink.id}`}>Antal</Label>
                     <Input id={`quantity-${drink.id}`} name={`quantity-${drink.id}`} type="number"
                       aria-labelledby={`drink-${drink.id} quantity-label-${drink.id}`}
                       inputMode="numeric" min={0} max={maxStockQuantity} step={1} />
                   </div>
                   <div className="col-span-full grid gap-2 sm:col-auto">
-                    <Label id={`note-label-${drink.id}`} htmlFor={`note-${drink.id}`}>Note (optional)</Label>
+                    <Label id={`note-label-${drink.id}`} htmlFor={`note-${drink.id}`}>Anteckning (valfri)</Label>
                     <Input id={`note-${drink.id}`} name={`note-${drink.id}`} maxLength={1000}
                       aria-labelledby={`drink-${drink.id} note-label-${drink.id}`} />
                   </div>
@@ -94,9 +94,9 @@ export function CountForm({ onSave, onCancel }: { onSave: (id: string) => void; 
           {save.isError && <Alert variant="destructive" className="mt-3"><AlertTitle>{save.error.message}</AlertTitle></Alert>}
           <div className="mt-4 flex gap-2">
             <Button type="submit" disabled={!drinks.length || save.isPending}>
-              {save.isPending ? "Saving…" : "Save stock count"}
+              {save.isPending ? "Sparar…" : "Spara inventering"}
             </Button>
-            <Button type="button" variant="outline" onClick={onCancel}>Cancel</Button>
+            <Button type="button" variant="outline" onClick={onCancel}>Avbryt</Button>
           </div>
         </fieldset>
       </form>

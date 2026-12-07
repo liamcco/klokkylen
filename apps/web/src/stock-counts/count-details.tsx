@@ -11,7 +11,7 @@ import { jsonRequest } from "~/shared/api";
 import { formatPrice, readOptionalDecimal } from "../catalogue/format";
 import { refreshStock, stockCountRequest } from "./api";
 
-const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "medium" });
+const dateTime = new Intl.DateTimeFormat("sv-SE", { dateStyle: "medium", timeStyle: "medium" });
 
 function CountTime({ value }: { value: string }) {
   return <time dateTime={value}>{dateTime.format(new Date(value))}</time>;
@@ -27,56 +27,56 @@ export function CountDetails({ id }: { id: string }) {
 
   return (
     <div className="px-3 pb-3 text-sm sm:px-4 sm:pb-4">
-      {count.isPending && <p role="status" className="text-muted-foreground">Loading count…</p>}
+      {count.isPending && <p role="status" className="text-muted-foreground">Läser in inventering…</p>}
       {count.isError && <Alert variant="destructive">
         <AlertTitle>{count.error.message}</AlertTitle>
-        <Button variant="link" className="w-fit px-0" onClick={() => void count.refetch()}>Retry</Button>
+        <Button variant="link" className="w-fit px-0" onClick={() => void count.refetch()}>Försök igen</Button>
       </Alert>}
       {count.data && <>
-        <p className="mb-2 text-muted-foreground">Saved <CountTime value={count.data.savedAt} /></p>
-        {locked && <p className="mb-2 text-muted-foreground">Stock counts older than 30 days are read-only.</p>}
+        <p className="mb-2 text-muted-foreground">Sparad <CountTime value={count.data.savedAt} /></p>
+        {locked && <p className="mb-2 text-muted-foreground">Inventeringar som är äldre än 30 dagar kan bara visas.</p>}
         <ul className="divide-y rounded-lg border px-3">
           {count.data.items.map((item) => (
             <li key={item.productId} className="grid gap-2 py-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="break-words font-semibold">{item.productName}</h3>
                 {!locked && editing === null && <Button type="button" variant="outline" size="sm" onClick={() => setEditing(item.productId)}>
-                  Correct count<span className="sr-only"> for {item.productName}</span>
+                  Korrigera antal<span className="sr-only"> för {item.productName}</span>
                 </Button>}
               </div>
               {item.previousCountedAt && <p className="text-muted-foreground">
-                From <CountTime value={item.previousCountedAt} /> to <CountTime value={count.data.countedAt} />
+                Från <CountTime value={item.previousCountedAt} /> till <CountTime value={count.data.countedAt} />
               </p>}
               <dl className="flex flex-wrap gap-x-6 gap-y-2">
-                <div><dt>{item.expectedQuantity === null ? "Opening stock" : "Counted"}</dt><dd className="font-semibold tabular-nums">{item.quantity}</dd></div>
+                <div><dt>{item.expectedQuantity === null ? "Ingångslager" : "Räknat"}</dt><dd className="font-semibold tabular-nums">{item.quantity}</dd></div>
                 {item.expectedQuantity !== null && <>
-                  <div><dt>Expected stock</dt><dd className="font-semibold tabular-nums">{item.expectedQuantity}</dd></div>
-                  <div><dt>Inferred sales</dt><dd className="font-semibold tabular-nums">{item.inferredSales}</dd></div>
-                  {item.stockAdjustment > 0 && <div><dt>Stock adjustment</dt><dd className="font-semibold tabular-nums">+{item.stockAdjustment}</dd></div>}
+                  <div><dt>Förväntat lager</dt><dd className="font-semibold tabular-nums">{item.expectedQuantity}</dd></div>
+                  <div><dt>Beräknad försäljning</dt><dd className="font-semibold tabular-nums">{item.inferredSales}</dd></div>
+                  {item.stockAdjustment > 0 && <div><dt>Lagerjustering</dt><dd className="font-semibold tabular-nums">+{item.stockAdjustment}</dd></div>}
                 </>}
               </dl>
               {(item.openingUnitCostMinor !== null ||
                 (item.previousCountedAt === null && item.openingCostCountId === null)) && (
-                <p>Opening unit cost {item.openingUnitCostMinor === null ? "unknown" : formatPrice(item.openingUnitCostMinor)}</p>
+                <p>Inköpspris per enhet {item.openingUnitCostMinor === null ? "okänt" : formatPrice(item.openingUnitCostMinor)}</p>
               )}
               {item.previousCountedAt === null && item.openingCostCountId !== null && item.openingCostCountId !== id && (
-                <p className="text-muted-foreground">Opening unit cost recorded on another stock count.</p>
+                <p className="text-muted-foreground">Inköpspris per enhet registrerat vid en annan inventering.</p>
               )}
               {item.note && <p className="break-words">{item.note}</p>}
               {item.corrections.length > 0 && (
                 <details className="text-muted-foreground">
-                  <summary className="w-fit cursor-pointer">Correction history ({item.corrections.length})</summary>
+                  <summary className="w-fit cursor-pointer">Korrigeringshistorik ({item.corrections.length})</summary>
                   <ul className="mt-2 grid gap-2 border-l pl-3">
                     {item.corrections.map((correction, index) => (
                       <li key={correction.revision} className="break-words">
-                        <p>Corrected <CountTime value={correction.correctedAt} />{correction.correctedBy && ` by ${correction.correctedBy}`}</p>
-                        <p>Previous quantity was {correction.previousQuantity}.</p>
+                        <p>Korrigerad <CountTime value={correction.correctedAt} />{correction.correctedBy && ` av ${correction.correctedBy}`}</p>
+                        <p>Tidigare antal var {correction.previousQuantity}.</p>
                         {correction.previousOpeningUnitCostMinor !==
                           (index === 0 ? item.openingUnitCostMinor : item.corrections[index - 1]?.previousOpeningUnitCostMinor) && (
-                          <p>Previous opening unit cost was {correction.previousOpeningUnitCostMinor === null
-                            ? "unknown" : formatPrice(correction.previousOpeningUnitCostMinor)}.</p>
+                          <p>Tidigare inköpspris per enhet var {correction.previousOpeningUnitCostMinor === null
+                            ? "okänt" : formatPrice(correction.previousOpeningUnitCostMinor)}.</p>
                         )}
-                        {correction.previousNote && <p>Previous note was {correction.previousNote}</p>}
+                        {correction.previousNote && <p>Tidigare anteckning: {correction.previousNote}</p>}
                         <p>{correction.reason}</p>
                       </li>
                     ))}
@@ -101,7 +101,7 @@ function CorrectionForm({ id, item, close }: { id: string; item: StockCountItem;
       const amount = typeof cost === "string" ? readOptionalDecimal(cost, "opening unit cost", 2) : null;
       const amountMinor = amount === null ? null : Math.round(amount * 100);
       if (amountMinor !== null && amountMinor > maxStockQuantity) {
-        throw new Error("Opening unit cost is too large.");
+        throw new Error("Inköpspris per enhet is too large.");
       }
       return stockCountRequest(`/${id}/items/${original.productId}/corrections`, jsonRequest("POST", {
         quantity: Number(data.get("quantity")),
@@ -124,7 +124,7 @@ function CorrectionForm({ id, item, close }: { id: string; item: StockCountItem;
     }}>
       <fieldset disabled={save.isPending} className="grid min-w-0 gap-3">
         <Label className="grid gap-2">
-          Corrected quantity
+          Korrigerat antal
           <Input name="quantity" className="w-28" type="number" min={0} max={maxStockQuantity} step={1}
             inputMode="numeric" defaultValue={original.quantity} required />
         </Label>
@@ -135,19 +135,19 @@ function CorrectionForm({ id, item, close }: { id: string; item: StockCountItem;
         {(original.openingCostCountId === id ||
           (original.previousCountedAt === null && original.openingCostCountId === null)) && (
           <Label className="grid gap-2">
-            Opening unit cost (SEK, optional)
+            Inköpspris per enhet (SEK, optional)
             <Input name="openingUnitCost" className="w-40" inputMode="decimal"
               defaultValue={original.openingUnitCostMinor === null ? "" : String(original.openingUnitCostMinor / 100)} />
           </Label>
         )}
         <Label className="grid gap-2">
-          Correction reason
+          Orsak till korrigering
           <Textarea name="reason" maxLength={1000} required />
         </Label>
         {save.isError && <Alert variant="destructive"><AlertTitle>{save.error.message}</AlertTitle></Alert>}
         <div className="flex gap-2">
-          <Button type="submit" disabled={save.isPending}>{save.isPending ? "Saving…" : "Save correction"}</Button>
-          <Button type="button" variant="outline" onClick={close}>Cancel</Button>
+          <Button type="submit" disabled={save.isPending}>{save.isPending ? "Sparar…" : "Spara korrigering"}</Button>
+          <Button type="button" variant="outline" onClick={close}>Avbryt</Button>
         </div>
       </fieldset>
     </form>

@@ -1,7 +1,7 @@
 export const inventoryViews = ["cans", "liquor"] as const;
 export type InventoryView = (typeof inventoryViews)[number];
 
-export const inventoryViewLabels: Record<InventoryView, string> = { cans: "Cans", liquor: "Liquor" };
+export const inventoryViewLabels: Record<InventoryView, string> = { cans: "Drycker", liquor: "Sprit" };
 
 export type InventoryFigures = {
   purchaseValueMinor: number;

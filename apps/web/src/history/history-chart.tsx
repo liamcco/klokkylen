@@ -12,11 +12,11 @@ import type { InventoryFigures, InventoryView } from "../../../../shared/valuati
 import { formatPrice } from "../catalogue/format";
 
 const oslo = "Europe/Oslo";
-const day = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", timeZone: oslo });
-const month = new Intl.DateTimeFormat(undefined, { month: "short", year: "numeric", timeZone: oslo });
-const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short", timeZone: oslo });
-const count = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
-const compact = new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 });
+const day = new Intl.DateTimeFormat("sv-SE", { month: "short", day: "numeric", timeZone: oslo });
+const month = new Intl.DateTimeFormat("sv-SE", { month: "short", year: "numeric", timeZone: oslo });
+const dateTime = new Intl.DateTimeFormat("sv-SE", { dateStyle: "medium", timeStyle: "short", timeZone: oslo });
+const count = new Intl.NumberFormat("sv-SE", { maximumFractionDigits: 2 });
+const compact = new Intl.NumberFormat("sv-SE", { notation: "compact", maximumFractionDigits: 1 });
 const stepAfter = d3Curve(curveStepAfter);
 const primary = "var(--primary)";
 const secondary = "#466b36";
@@ -24,25 +24,25 @@ const unknown = "#925316";
 
 const charts = {
   value: {
-    title: "Inventory value",
+    title: "Lagervärde",
     unit: "SEK",
     series: [
-      { key: "purchaseValueMinor", label: "Purchase-cost value", color: primary, dashed: false },
-      { key: "sellingValueMinor", label: "Selling value", color: secondary, dashed: true },
+      { key: "purchaseValueMinor", label: "Inköpsvärde", color: primary, dashed: false },
+      { key: "sellingValueMinor", label: "Försäljningsvärde", color: secondary, dashed: true },
     ],
     format: formatPrice,
   },
   purchase: {
-    title: "Historical purchase prices",
+    title: "Historiska inköpspriser",
     unit: "SEK",
-    series: [{ key: "averagePurchasePriceMinor", label: "Average purchase price", color: primary, dashed: false }],
+    series: [{ key: "averagePurchasePriceMinor", label: "Genomsnittligt inköpspris", color: primary, dashed: false }],
     format: formatPrice,
   },
   stock: {
-    title: "Stock size",
-    unit: "Units",
+    title: "Lagermängd",
+    unit: "Enheter",
     series: [
-      { key: "stockSize", label: "In stock", color: primary, dashed: false },
+      { key: "stockSize", label: "I lager", color: primary, dashed: false },
     ],
     format: count.format,
   },
@@ -63,9 +63,9 @@ export function HistoryChart({ kind, view, history, selected, onSelect }: {
   const heading = useId();
   const { title, unit, series, format } = charts[kind];
   const displayedUnit = view === "liquor" ? {
-    value: unit, stock: "Equivalent 4 cL shots at 40% ABV", purchase: "SEK per equivalent shot",
-  }[kind] : kind === "purchase" ? "SEK per can" : unit;
-  const items = view === "cans" ? "cans" : "bottles";
+    value: unit, stock: "Motsvarande 4 cl-snaps med 40 % alkohol", purchase: "SEK per motsvarande snaps",
+  }[kind] : kind === "purchase" ? "SEK per burk" : unit;
+  const items = view === "cans" ? "drycker" : "flaskor";
   const definition = useMemo(() => {
     const points = history.points;
     const x = (point: HistoryPoint) => new Date(point.at);
@@ -128,23 +128,23 @@ export function HistoryChart({ kind, view, history, selected, onSelect }: {
           const figures = point.inventory[view];
           const rows = series.map(({ key, label, color }) => {
             const value = figures[key];
-            return { label, color, value: value === null ? "Unavailable" : format(value) };
+            return { label, color, value: value === null ? "Ej tillgängligt" : format(value) };
           });
           if (kind === "value" && figures.unknownCost > 0) {
             rows.push({
-              label: `Unknown purchase cost (${items})`, color: unknown,
+              label: `Okänt inköpsvärde (${items})`, color: unknown,
               value: count.format(figures.unknownCost),
             });
           }
           if (kind === "value" && figures.missingSellingPrice > 0) {
             rows.push({
-              label: `Missing selling price (${items})`, color: unknown,
+              label: `Försäljningspris saknas (${items})`, color: unknown,
               value: count.format(figures.missingSellingPrice),
             });
           }
           if (view === "liquor" && kind !== "purchase" && figures.unknownMeasurements > 0) {
             rows.push({
-              label: "Missing volume or ABV (bottles)", color: unknown,
+              label: "Volym eller alkoholhalt saknas (flaskor)", color: unknown,
               value: count.format(figures.unknownMeasurements),
             });
           }
@@ -157,25 +157,25 @@ export function HistoryChart({ kind, view, history, selected, onSelect }: {
   const displayed = (selected ?? history.points.at(-1))?.inventory[view];
   return <section aria-labelledby={heading} className="min-w-0 rounded-xl border bg-card p-3 sm:p-4">
     <h3 id={heading} className="font-semibold">{title} <span className="text-sm font-normal text-muted-foreground">({displayedUnit})</span></h3>
-    <ul aria-label={selected ? "Values at selected event" : "Latest values"} className="mt-1 flex flex-wrap gap-x-5 gap-y-1 text-sm">
+    <ul aria-label={selected ? "Värden vid vald händelse" : "Senaste värden"} className="mt-1 flex flex-wrap gap-x-5 gap-y-1 text-sm">
       {series.map(({ key, label, color, dashed }) => <li key={key} className="flex items-center gap-2">
         <span aria-hidden="true" className="w-4 border-t-2" style={{ borderColor: color, borderTopStyle: dashed ? "dashed" : "solid" }} />
-        {label}{displayed && <strong className="tabular-nums">{displayed[key] === null ? "Unavailable" : format(displayed[key])}</strong>}
+        {label}{displayed && <strong className="tabular-nums">{displayed[key] === null ? "Ej tillgängligt" : format(displayed[key])}</strong>}
       </li>)}
     </ul>
     {kind === "value" && history.points.some((point) => point.inventory[view].unknownCost > 0) && <p className="mt-1 flex items-center gap-2 text-sm text-muted-foreground">
       <span aria-hidden="true" className="ml-1 size-2 rounded-full border-2" style={{ borderColor: unknown }} />
       {displayed && displayed.unknownCost > 0
-        ? `Unknown purchase cost (${items}) ${count.format(displayed.unknownCost)}`
-        : "Rings flag unknown purchase costs"}
+        ? `Okänt inköpsvärde (${items}) ${count.format(displayed.unknownCost)}`
+        : "Cirklar markerar okända inköpsvärden"}
     </p>}
-    {kind === "purchase" && <p className="mt-1 text-sm text-muted-foreground">Weighted by the stock on hand with known purchase prices.</p>}
+    {kind === "purchase" && <p className="mt-1 text-sm text-muted-foreground">Viktat efter lagersaldo med känt inköpspris.</p>}
     {kind === "stock" && view === "liquor" && <p className="mt-1 text-sm text-muted-foreground">
-      Opened bottles count at full volume until marked empty.
-      {displayed && displayed.unknownMeasurements > 0 && ` Missing volume or ABV (bottles) ${count.format(displayed.unknownMeasurements)}.`}
+      Öppnade flaskor räknas med full volym tills de markeras som tömda.
+      {displayed && displayed.unknownMeasurements > 0 && ` Volym eller alkoholhalt saknas (flaskor): ${count.format(displayed.unknownMeasurements)}.`}
     </p>}
     <Chart definition={definition} height={200} ariaLabel={title}
-      ariaDescription="Use the arrow keys to move between changes. Press Enter to select a time and open its events."
+      ariaDescription="Använd piltangenterna för att gå mellan ändringar. Tryck på Retur för att välja en tidpunkt och visa dess händelser."
       onSelect={(point) => { if (point) onSelect(point.datum); }}
       className="mt-2 [&_svg:focus-visible]:outline-2 [&_svg:focus-visible]:outline-ring" />
   </section>;

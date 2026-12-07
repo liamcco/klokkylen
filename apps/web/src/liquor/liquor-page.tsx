@@ -9,6 +9,7 @@ import { NativeSelect, NativeSelectOption } from "~/shared/ui/native-select";
 import { ProductArt } from "../fridge/drink-art";
 import { liquorProductsQuery, useLiquorSave } from "./api";
 import { EmptyForm, OpeningStockForm, readEmptyingTime } from "./forms";
+import { formatBottleCount } from "./format";
 
 function LiquorRow({ product }: { product: LiquorProduct }) {
   const { id, name, imageUrl, opened, unopened } = product;
@@ -24,17 +25,17 @@ function LiquorRow({ product }: { product: LiquorProduct }) {
         <div className="min-w-0">
           <h2 className="text-lg font-semibold wrap-anywhere">{name}</h2>
           <p aria-live="polite" className="text-sm text-muted-foreground tabular-nums">
-            <strong className="font-medium text-foreground">{opened}</strong> opened
+            <strong className="font-medium text-foreground">{formatBottleCount(opened, "opened")}</strong>
             <span aria-hidden="true"> · </span><span className="sr-only">, </span>
-            <strong className="font-medium text-foreground">{unopened}</strong> unopened
+            <strong className="font-medium text-foreground">{formatBottleCount(unopened, "unopened")}</strong>
           </p>
         </div>
       </div>
       <div className="flex flex-wrap gap-2">
         <Button size="sm" variant="outline" disabled={!unopened || !!emptyingStart || save.isPending}
-          onClick={() => save.mutate(() => ({ action: "open" }))}>Open</Button>
+          onClick={() => save.mutate(() => ({ action: "open" }))}>Öppna</Button>
         <Button size="sm" variant="outline" disabled={!!emptyingStart || save.isPending}
-          onClick={() => { save.reset(); setEmptyingStart(new Date()); }}>Empty</Button>
+          onClick={() => { save.reset(); setEmptyingStart(new Date()); }}>Töm</Button>
       </div>
     </div>
     {emptyingStart && <EmptyForm initial={emptyingStart} save={save} onClose={close} onSubmit={(event) => {
@@ -60,37 +61,37 @@ export function LiquorPage() {
 
   return <>
     <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
-      <h1>Liquor</h1>
+      <h1>Sprit</h1>
       <div className="flex flex-wrap items-center gap-3">
         <Link to="/admin/history/events" search={{ range: "all" }} className="text-sm font-medium text-primary underline underline-offset-4">
-          Event log
+          Händelselogg
         </Link>
         {needsOpeningStock.length > 0 && !recordOpening && (
-          <Button variant="outline" onClick={() => setRecordOpening(true)}>Record opening stock</Button>
+          <Button variant="outline" onClick={() => setRecordOpening(true)}>Registrera ingångslager</Button>
         )}
       </div>
     </header>
-    {liquor.isPending && <p role="status" className="text-sm text-muted-foreground">Loading liquor…</p>}
+    {liquor.isPending && <p role="status" className="text-sm text-muted-foreground">Läser in sprit…</p>}
     {liquor.isError && <Alert variant="destructive">
       <AlertTitle>{liquor.error.message}</AlertTitle>
-      <Button variant="link" onClick={() => void liquor.refetch()}>Retry</Button>
+      <Button variant="link" onClick={() => void liquor.refetch()}>Försök igen</Button>
     </Alert>}
-    {liquor.data?.length === 0 && <p className="text-sm text-muted-foreground">Register a liquor product in the product catalogue to start tracking bottles.</p>}
-    {!!liquor.data?.length && present?.length === 0 && <p className="text-sm text-muted-foreground">No liquor bottles in stock.</p>}
+    {liquor.data?.length === 0 && <p className="text-sm text-muted-foreground">Registrera en spritprodukt i produktkatalogen för att börja hålla koll på flaskor.</p>}
+    {!!liquor.data?.length && present?.length === 0 && <p className="text-sm text-muted-foreground">Inga spritflaskor i lager.</p>}
     {!!present?.length && <ul className="divide-y rounded-xl border bg-card">
       {present.map((product) => <LiquorRow key={product.id} product={product} />)}
     </ul>}
     {recordOpening && <section aria-labelledby="opening-stock-heading" className="mt-4 grid gap-4 rounded-xl border bg-card p-4 sm:p-5">
-      <h2 id="opening-stock-heading" className="text-lg font-semibold">Opening stock</h2>
-      <Label className="grid w-fit gap-2">Liquor product
+      <h2 id="opening-stock-heading" className="text-lg font-semibold">Ingångslager</h2>
+      <Label className="grid w-fit gap-2">Spritprodukt
         <NativeSelect value={openingProduct} onChange={(event) => setOpeningProduct(event.target.value)}>
-          <NativeSelectOption value="">Choose a product</NativeSelectOption>
+          <NativeSelectOption value="">Välj en produkt</NativeSelectOption>
           {needsOpeningStock.map(({ id, name }) => <NativeSelectOption key={id} value={id}>{name}</NativeSelectOption>)}
         </NativeSelect>
       </Label>
       {openingProduct
         ? <OpeningStockForm key={openingProduct} id={openingProduct} onClose={closeOpeningStock} />
-        : <Button className="w-fit" type="button" variant="outline" onClick={closeOpeningStock}>Cancel</Button>}
+        : <Button className="w-fit" type="button" variant="outline" onClick={closeOpeningStock}>Avbryt</Button>}
     </section>}
   </>;
 }

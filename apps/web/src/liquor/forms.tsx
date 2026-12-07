@@ -14,13 +14,13 @@ export function readCost(value: FormDataEntryValue | null) {
   return cost === null ? null : Math.round(cost * 100);
 }
 
-export function BottleCostField({ costMinor = null, label = "Purchase cost (SEK)", name = "cost" }: {
+export function BottleCostField({ costMinor = null, label = "Inköpspris (SEK)", name = "cost" }: {
   costMinor?: number | null;
   label?: string;
   name?: string;
 }) {
   return <Label className="grid gap-2">{label}
-    <Input name={name} inputMode="decimal" placeholder="Unknown" defaultValue={costMinor === null ? "" : (costMinor / 100).toFixed(2)} />
+    <Input name={name} inputMode="decimal" placeholder="Okänt" defaultValue={costMinor === null ? "" : (costMinor / 100).toFixed(2)} />
   </Label>;
 }
 
@@ -40,15 +40,15 @@ export function OpeningStockForm({ id, onClose }: { id: string; onClose: () => v
     }));
   }}>
     <fieldset disabled={save.isPending} className="grid min-w-0 gap-3">
-      <legend className="mb-2 font-medium">Record opening stock</legend>
+      <legend className="mb-2 font-medium">Registrera ingångslager</legend>
       <div className="grid gap-3 sm:grid-cols-3">
-        <Label className="grid gap-2">Opened bottles
+        <Label className="grid gap-2">Öppnade flaskor
           <Input type="number" min={0} max={maxLiquorBottlesPerEntry} required value={opened} onChange={(event) => setOpened(event.target.value)} />
         </Label>
-        <Label className="grid gap-2">Unopened bottles
+        <Label className="grid gap-2">Oöppnade flaskor
           <Input type="number" min={0} max={maxLiquorBottlesPerEntry} required value={unopened} onChange={(event) => setUnopened(event.target.value)} />
         </Label>
-        {!individual && <BottleCostField label="Purchase cost per bottle (SEK)" />}
+        {!individual && <BottleCostField label="Inköpspris per flaska (SEK)" />}
       </div>
       {validQuantities && quantity > 1 && <Label className="flex w-fit items-center gap-2">
         <input type="checkbox" checked={individual} onChange={(event) => setIndividual(event.target.checked)} />
@@ -56,18 +56,18 @@ export function OpeningStockForm({ id, onClose }: { id: string; onClose: () => v
       </Label>}
       {individual && validQuantities && <div className="grid gap-3 sm:grid-cols-2">
         {([
-          ["Opened", Number(opened)], ["Unopened", Number(unopened)],
+          ["Öppnad", Number(opened)], ["Oöppnad", Number(unopened)],
         ] as const).map(([state, count]) =>
           Array.from({ length: count }, (_, index) => <BottleCostField key={`${state}-${index}`} name="bottleCost"
             label={`${state} bottle ${index + 1} purchase cost (SEK)`} />))}
       </div>}
-      <FormActions label="Save opening stock" save={save} onClose={onClose} />
+      <FormActions label="Spara ingångslager" save={save} onClose={onClose} />
     </fieldset>
   </form>;
 }
 
 export function EmptyingTimeField({ initial }: { initial: Date }) {
-  return <Label className="grid w-fit gap-2">Emptied at
+  return <Label className="grid w-fit gap-2">Tömdes
     <Input name="emptiedAt" type="datetime-local" step={1} required defaultValue={localDateTime(initial)} />
   </Label>;
 }
@@ -85,7 +85,7 @@ export function EmptyForm({ initial, onSubmit, onClose, save }: {
   return <form onSubmit={onSubmit}>
     <fieldset disabled={save.isPending} className="grid gap-3">
       <EmptyingTimeField initial={initial} />
-      <FormActions label="Empty bottle" save={save} onClose={onClose} />
+      <FormActions label="Töm flaska" save={save} onClose={onClose} />
     </fieldset>
   </form>;
 }
@@ -96,14 +96,14 @@ export function FormActions({ label, save, onClose }: { label: string; save: Sav
   return <>
     {save.error && <Alert variant="destructive"><AlertTitle>{save.error.message}</AlertTitle></Alert>}
     <div className="flex flex-wrap gap-2">
-      <Button type="submit">{save.isPending ? "Saving…" : label}</Button>
-      <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
+      <Button type="submit">{save.isPending ? "Sparar…" : label}</Button>
+      <Button type="button" variant="outline" onClick={onClose}>Avbryt</Button>
     </div>
   </>;
 }
 
 export function CorrectionReason() {
-  return <Label className="grid gap-2">Correction reason
+  return <Label className="grid gap-2">Orsak till korrigering
     <Textarea name="reason" required maxLength={1000} />
   </Label>;
 }

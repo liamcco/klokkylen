@@ -8,9 +8,9 @@ import { Textarea } from "~/shared/ui/textarea";
 import { Button } from "~/shared/ui/button";
 import { catalogueRequest, jsonRequest, sellingPricesQuery } from "./api";
 import { PriceFields } from "./price-fields";
-import { formatPrice, readPriceFields } from "./format";
+import { formatDate, formatPrice, readPriceFields } from "./format";
 
-const auditTime = new Intl.DateTimeFormat("en", {
+const auditTime = new Intl.DateTimeFormat("sv-SE", {
   dateStyle: "medium",
   timeStyle: "short",
   timeZone: "Europe/Oslo",
@@ -27,18 +27,18 @@ export function PriceHistory({ id, today, kind, onSave }: {
   const [editing, setEditing] = useState<"new" | PriceEntry | null>(null);
 
   return (
-    <section className="mt-6 border-t border-border/60 pt-5" aria-label="Selling prices">
+    <section className="mt-6 border-t border-border/60 pt-5" aria-label="Försäljningspriser">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-lg font-semibold">Selling prices</h3>
-        {!editing && <Button variant="outline" size="sm" onClick={() => setEditing("new")}>Add price change</Button>}
+        <h3 className="text-lg font-semibold">Försäljningspriser</h3>
+        {!editing && <Button variant="outline" size="sm" onClick={() => setEditing("new")}>Lägg till prisändring</Button>}
       </div>
-      {kind === "liquor" && <p className="mt-1 text-sm text-muted-foreground">Price per equivalent 4 cL shot at 40% ABV.</p>}
+      {kind === "liquor" && <p className="mt-1 text-sm text-muted-foreground">Pris per motsvarande 4 cl-snaps med 40 % alkohol.</p>}
       {editing && (
         <PriceForm
           key={editing === "new" ? "new" : editing.id}
           path={path}
           today={today}
-          label={kind === "liquor" ? "Selling price per equivalent shot (SEK)" : undefined}
+          label={kind === "liquor" ? "Försäljningspris per motsvarande snaps (SEK)" : undefined}
           entry={editing === "new" ? undefined : editing}
           onCancel={() => setEditing(null)}
           onSave={async () => {
@@ -47,11 +47,11 @@ export function PriceHistory({ id, today, kind, onSave }: {
           }}
         />
       )}
-      {history.isPending && <p role="status" className="mt-3">Loading selling prices…</p>}
+      {history.isPending && <p role="status" className="mt-3">Läser in försäljningspriser…</p>}
       {history.isError && (
         <Alert variant="destructive" className="mt-3">
           <AlertTitle>{history.error.message}</AlertTitle>
-          <Button variant="link" className="w-fit px-0" onClick={() => void history.refetch()}>Retry</Button>
+          <Button variant="link" className="w-fit px-0" onClick={() => void history.refetch()}>Försök igen</Button>
         </Alert>
       )}
       <ul className="mt-3 divide-y divide-border/50">
@@ -60,16 +60,16 @@ export function PriceHistory({ id, today, kind, onSave }: {
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
                 <p className="font-semibold tabular-nums">{formatPrice(entry.amountMinor)}</p>
-                <p className="text-sm text-muted-foreground">Effective <time>{entry.effectiveDate}</time></p>
+                <p className="text-sm text-muted-foreground">Gäller från <time>{formatDate(entry.effectiveDate)}</time></p>
               </div>
               <Button
                 variant="ghost"
                 size="sm"
                 disabled={Boolean(editing)}
                 onClick={() => setEditing(entry)}
-                aria-label={`Correct price effective ${entry.effectiveDate}`}
-              >
-                Correct
+                aria-label={`Korrigera pris från ${formatDate(entry.effectiveDate)}`}
+               >
+                Korrigera
               </Button>
             </div>
             <PriceEntryAudit entry={entry} />
@@ -84,16 +84,16 @@ export function PriceEntryAudit({ entry }: { entry: PriceEntry }) {
   return (
     <details className="mt-1 text-sm">
       <summary className="cursor-pointer text-muted-foreground">
-        {entry.corrections.length ? `Corrections (${entry.corrections.length})` : "Entry details"}
+        {entry.corrections.length ? `Korrigeringar (${entry.corrections.length})` : "Postuppgifter"}
       </summary>
-      <p className="mt-2">Recorded {auditTime.format(new Date(entry.createdAt))}</p>
+      <p className="mt-2">Registrerad {auditTime.format(new Date(entry.createdAt))}</p>
       {entry.corrections.map((correction) => (
         <div key={correction.revision} className="mt-2 border-l-2 border-border pl-3">
-          <p>Previously {formatPrice(correction.previousAmountMinor)}, effective {correction.previousEffectiveDate}</p>
+          <p>Tidigare {formatPrice(correction.previousAmountMinor)}, gällde från {formatDate(correction.previousEffectiveDate)}</p>
           <p className="break-words">{correction.reason}</p>
           <p className="text-muted-foreground">
             {auditTime.format(new Date(correction.correctedAt))}
-            {correction.correctedBy ? ` · ${correction.correctedBy}` : " · Open access"}
+            {correction.correctedBy ? ` · ${correction.correctedBy}` : " · Öppen åtkomst"}
           </p>
         </div>
       ))}
@@ -129,18 +129,18 @@ function PriceForm({ path, today, label, entry, onSave, onCancel }: {
 
   return (
     <form className="mt-3 grid gap-3 rounded-md border border-border/60 bg-background p-3" onSubmit={submit}>
-      <h4 className="font-semibold">{entry ? `Correct price effective ${entry.effectiveDate}` : "Add price change"}</h4>
+      <h4 className="font-semibold">{entry ? `Korrigera pris från ${formatDate(entry.effectiveDate)}` : "Lägg till prisändring"}</h4>
       <PriceFields today={today} price={entry} label={label} />
       {entry && (
         <Field>
-          <FieldLabel htmlFor="correction-reason">Correction reason</FieldLabel>
+          <FieldLabel htmlFor="correction-reason">Orsak till korrigering</FieldLabel>
           <Textarea id="correction-reason" name="reason" required maxLength={1000} rows={2} />
         </Field>
       )}
       {save.error && <Alert variant="destructive"><AlertTitle>{save.error.message}</AlertTitle></Alert>}
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" size="sm" disabled={save.isPending}>{entry ? "Save correction" : "Save price"}</Button>
-        <Button type="button" size="sm" variant="outline" onClick={onCancel} disabled={save.isPending}>Cancel</Button>
+        <Button type="submit" size="sm" disabled={save.isPending}>{entry ? "Spara korrigering" : "Spara pris"}</Button>
+        <Button type="button" size="sm" variant="outline" onClick={onCancel} disabled={save.isPending}>Avbryt</Button>
       </div>
     </form>
   );

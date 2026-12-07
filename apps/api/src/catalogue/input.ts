@@ -1,4 +1,4 @@
-import { containers, maxProductImageUrlLength, maxProductTagLength, maxProductTags, maxProductUrlLength, productImageSource, productKinds, productTagKey, shelves } from "../../../../shared/catalogue";
+import { containers, maxProductDescriptionLength, maxProductImageUrlLength, maxProductTagLength, maxProductTags, maxProductUrlLength, productImageSource, productKinds, productTagKey, shelves } from "../../../../shared/catalogue";
 import { maxStockQuantity } from "../../../../shared/stock-counts";
 import type { Price, ProductDetails } from "../../../../shared/catalogue";
 
@@ -58,14 +58,15 @@ function readTags(value: unknown) {
 export function readProduct(
   input: Record<string, unknown>,
   existing?: Pick<ProductDetails, "kind" | "alcoholByVolume" | "imageUrl">,
-): Omit<ProductDetails, "imageUrl" | "productUrl" | "purchasePriceMinor" | "tags"> & {
+): Omit<ProductDetails, "description" | "imageUrl" | "productUrl" | "purchasePriceMinor" | "tags"> & {
+  description?: string | null;
   imageUrl?: string | null;
   productUrl?: string | null;
   purchasePriceMinor?: number | null;
   tagEntries: ReturnType<typeof readTags>;
 } {
   const name = readText(input.name, "Name", 160);
-  const { kind, container, shelf } = input;
+  const { kind, container, shelf, description } = input;
   if (!isOneOf(productKinds, kind)) throw new RequestError("Choose a product kind.");
   if (kind === "unit" && !isOneOf(containers, container)) throw new RequestError("Choose a container.");
   if (kind === "unit" && !isOneOf(shelves, shelf)) throw new RequestError("Choose a shelf.");
@@ -107,6 +108,7 @@ export function readProduct(
     source === productImageSource(existing.kind, existing.alcoholByVolume);
   return {
     name,
+    description: description == null ? description : readText(description, "Beskrivning", maxProductDescriptionLength),
     kind,
     container: kind === "unit" && isOneOf(containers, container) ? container : null,
     shelf: isOneOf(shelves, shelf) ? shelf : null,

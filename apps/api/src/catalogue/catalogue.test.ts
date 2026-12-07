@@ -225,3 +225,21 @@ integrationTest("schedules future prices and corrects an earlier price with an a
     { amountMinor: 4000, effectiveDate: "2025-12-01", corrections: [] },
   ]);
 });
+
+integrationTest("saves optional catalogue descriptions and product links and preserves omitted fields", async () => {
+  const name = "Product details " + crypto.randomUUID();
+  const product = { ...sample, name, barcodes: [] };
+  const description = "En frisk äppeldryck. Serveras kall.";
+  const productUrl = "https://example.com/drinks/apple";
+  const created = await request("", "POST", { ...product, description: " " + description, productUrl });
+  expect(created.status).toBe(201);
+  const { id } = await created.json();
+  const path = "/" + id;
+  const search = "?q=" + encodeURIComponent(name);
+  expect((await request(path, "PUT", product)).status).toBe(200);
+  expect((await request(path, "PUT", { ...product, productUrl: "javascript:alert(1)" })).status).toBe(400);
+  expect((await request(path, "PUT", { ...product, description: "a".repeat(501) })).status).toBe(400);
+  expect(await (await request(search)).json()).toMatchObject({ products: [{ id, description, productUrl }] });
+  expect((await request(path, "PUT", { ...product, description: null, productUrl: null })).status).toBe(200);
+  expect(await (await request(search)).json()).toMatchObject({ products: [{ id, description: null, productUrl: null }] });
+});

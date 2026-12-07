@@ -3,6 +3,7 @@ export const shelves = ["beer", "cider-seltzer", "alcohol-free", "other"] as con
 export const containers = ["can", "bottle"] as const;
 export const maxProductImageUrlLength = 4096;
 export const maxProductUrlLength = 4096;
+export const maxProductDescriptionLength = 500;
 export const maxProductTagLength = 80;
 export const maxProductTags = 100;
 
@@ -12,6 +13,7 @@ export function productTagKey(name: string) {
 
 export type ProductDetails = {
   name: string;
+  description: string | null;
   kind: (typeof productKinds)[number];
   shelf: (typeof shelves)[number] | null;
   container: (typeof containers)[number] | null;

@@ -14,6 +14,7 @@ export const container = klokkylen.enum("container", containers);
 export const products = klokkylen.table("products", {
   id: uuid().defaultRandom().primaryKey(),
   name: text().notNull(),
+  description: text(),
   kind: productKind().notNull(),
   shelf: shelf(),
   container: container(),

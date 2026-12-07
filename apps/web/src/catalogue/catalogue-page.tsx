@@ -182,6 +182,7 @@ function ProductSummary({ product, onEdit, onSave }: {
   });
   return (
     <>
+      {product.description && <p className="mb-4 whitespace-pre-wrap wrap-anywhere text-sm">{product.description}</p>}
       <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
         <div>
           <dt className="text-muted-foreground">Typ</dt>

@@ -20,6 +20,10 @@ The web app uses shadcn/ui with the Base UI Luma style. To add a component, run 
 
 Update `apps/api/src/db/schema.ts` and run `bun run db:generate --name=<migration-name>` to generate a migration. Check it with `bun run db:check` and apply it with `bun run db:migrate`. Migrations use `DATABASE_URL` from the environment or the local `.env` file.
 
+Open **Product catalogue** from the home page or go to `/admin/products`. During development, catalogue access is open while CSK Hub sign-in and admin authorization are deferred. Price corrections record the prior amount and date, the reason, and the save time. The actor is recorded as unknown during open access.
+
+To run the catalogue integration tests, apply the migrations to a disposable PostgreSQL database with `DATABASE_URL` pointing at it, then run `CATALOGUE_TEST_DATABASE_URL=<test-database-url> bun test`. The tests write sample products.
+
 ## Vercel preview
 
 Link the Vercel project to the repository root. Configure `DATABASE_URL` in Vercel's Preview environment with a PostgreSQL database dedicated to Klokkylen development. Apply migrations from a shell with that database's connection string in `DATABASE_URL` before deploying. Push a feature branch to trigger a Preview deployment. Its `/api/health` endpoint should return `200` and `{"status":"ready"}`. The Vercel configuration disables automatic deployments from `main`.

@@ -1,0 +1,814 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "8ed8ebcd-554c-47fd-91ca-8cdd6a6f8763",
+  "prevIds": [
+    "60d10969-e2c2-4071-a88a-8526eee0ca86"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_enum",
+      "statementTarget": [
+        "enum",
+        "klokkylen",
+        "container"
+      ],
+      "writes": [
+        "s|enum|klokkylen.container",
+        "n|enum|klokkylen.container",
+        "e|enum|klokkylen.container",
+        "n|type|klokkylen.container"
+      ],
+      "reads": [
+        "n|sch|klokkylen"
+      ]
+    },
+    {
+      "statementType": "create_enum",
+      "statementTarget": [
+        "enum",
+        "klokkylen",
+        "product_kind"
+      ],
+      "writes": [
+        "s|enum|klokkylen.product_kind",
+        "n|enum|klokkylen.product_kind",
+        "e|enum|klokkylen.product_kind",
+        "n|type|klokkylen.product_kind"
+      ],
+      "reads": [
+        "n|sch|klokkylen"
+      ]
+    },
+    {
+      "statementType": "create_enum",
+      "statementTarget": [
+        "enum",
+        "klokkylen",
+        "shelf"
+      ],
+      "writes": [
+        "s|enum|klokkylen.shelf",
+        "n|enum|klokkylen.shelf",
+        "e|enum|klokkylen.shelf",
+        "n|type|klokkylen.shelf"
+      ],
+      "reads": [
+        "n|sch|klokkylen"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "price_corrections"
+      ],
+      "writes": [
+        "s|tbl|klokkylen.price_corrections",
+        "n|tbl|klokkylen.price_corrections",
+        "e|tbl|klokkylen.price_corrections",
+        "n|rel|klokkylen.price_corrections",
+        "n|type|klokkylen.price_corrections",
+        "n|rel|klokkylen.price_corrections_pkey"
+      ],
+      "reads": [
+        "n|sch|klokkylen"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "product_barcodes"
+      ],
+      "writes": [
+        "s|tbl|klokkylen.product_barcodes",
+        "n|tbl|klokkylen.product_barcodes",
+        "e|tbl|klokkylen.product_barcodes",
+        "n|rel|klokkylen.product_barcodes",
+        "n|type|klokkylen.product_barcodes",
+        "n|rel|klokkylen.product_barcodes_pkey"
+      ],
+      "reads": [
+        "n|sch|klokkylen"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "products"
+      ],
+      "writes": [
+        "s|tbl|klokkylen.products",
+        "n|tbl|klokkylen.products",
+        "e|tbl|klokkylen.products",
+        "n|rel|klokkylen.products",
+        "n|type|klokkylen.products",
+        "n|rel|klokkylen.products_pkey"
+      ],
+      "reads": [
+        "n|sch|klokkylen",
+        "n|enum|klokkylen.product_kind",
+        "n|enum|klokkylen.shelf",
+        "n|enum|klokkylen.container"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "selling_prices"
+      ],
+      "writes": [
+        "s|tbl|klokkylen.selling_prices",
+        "n|tbl|klokkylen.selling_prices",
+        "e|tbl|klokkylen.selling_prices",
+        "n|rel|klokkylen.selling_prices",
+        "n|type|klokkylen.selling_prices",
+        "n|rel|klokkylen.selling_prices_pkey",
+        "n|rel|klokkylen.selling_prices_product_date"
+      ],
+      "reads": [
+        "n|sch|klokkylen"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "klokkylen",
+        "product_barcodes",
+        "product_barcodes_product_idx"
+      ],
+      "writes": [
+        "s|idx|klokkylen.product_barcodes_product_idx",
+        "n|idx|klokkylen.product_barcodes_product_idx",
+        "e|idx|klokkylen.product_barcodes_product_idx",
+        "n|rel|klokkylen.product_barcodes_product_idx"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.product_barcodes",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.product_barcodes.product_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "price_corrections"
+      ],
+      "writes": [
+        "s|fk|klokkylen.price_corrections.price_corrections_price_id_selling_prices_id_fkey",
+        "n|fk|klokkylen.price_corrections.price_corrections_price_id_selling_prices_id_fkey",
+        "e|fk|klokkylen.price_corrections.price_corrections_price_id_selling_prices_id_fkey",
+        "n|con|klokkylen.price_corrections.price_corrections_price_id_selling_prices_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.price_corrections",
+        "n|sch|klokkylen",
+        "n|tbl|klokkylen.selling_prices",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.price_corrections.price_id",
+        "n|col|klokkylen.selling_prices.id",
+        "e|uniqueness|klokkylen.selling_prices.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "product_barcodes"
+      ],
+      "writes": [
+        "s|fk|klokkylen.product_barcodes.product_barcodes_product_id_products_id_fkey",
+        "n|fk|klokkylen.product_barcodes.product_barcodes_product_id_products_id_fkey",
+        "e|fk|klokkylen.product_barcodes.product_barcodes_product_id_products_id_fkey",
+        "n|con|klokkylen.product_barcodes.product_barcodes_product_id_products_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.product_barcodes",
+        "n|sch|klokkylen",
+        "n|tbl|klokkylen.products",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.product_barcodes.product_id",
+        "n|col|klokkylen.products.id",
+        "e|uniqueness|klokkylen.products.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "selling_prices"
+      ],
+      "writes": [
+        "s|fk|klokkylen.selling_prices.selling_prices_product_id_products_id_fkey",
+        "n|fk|klokkylen.selling_prices.selling_prices_product_id_products_id_fkey",
+        "e|fk|klokkylen.selling_prices.selling_prices_product_id_products_id_fkey",
+        "n|con|klokkylen.selling_prices.selling_prices_product_id_products_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.selling_prices",
+        "n|sch|klokkylen",
+        "n|tbl|klokkylen.products",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.selling_prices.product_id",
+        "n|col|klokkylen.products.id",
+        "e|uniqueness|klokkylen.products.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "name": "price_corrections",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "name": "product_barcodes",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "name": "products",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "name": "selling_prices",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "name": "container",
+        "values": [
+          "can",
+          "bottle"
+        ],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "name": "product_kind",
+        "values": [
+          "unit",
+          "liquor"
+        ],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "name": "shelf",
+        "values": [
+          "beer",
+          "cider-seltzer",
+          "alcohol-free",
+          "other"
+        ],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "price_corrections",
+        "name": "price_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "price_corrections",
+        "name": "revision",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "price_corrections",
+        "name": "previous_amount_minor",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "price_corrections",
+        "name": "previous_effective_date",
+        "type": "date",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "price_corrections",
+        "name": "reason",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "price_corrections",
+        "name": "corrected_by",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "price_corrections",
+        "name": "corrected_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "product_barcodes",
+        "name": "barcode",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "product_barcodes",
+        "name": "product_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "products",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "gen_random_uuid()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "products",
+        "name": "name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "products",
+        "name": "kind",
+        "type": "product_kind",
+        "typeSchema": "klokkylen",
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "products",
+        "name": "shelf",
+        "type": "shelf",
+        "typeSchema": "klokkylen",
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "products",
+        "name": "container",
+        "type": "container",
+        "typeSchema": "klokkylen",
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "products",
+        "name": "active",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "true",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "selling_prices",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "gen_random_uuid()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "selling_prices",
+        "name": "product_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "selling_prices",
+        "name": "effective_date",
+        "type": "date",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "selling_prices",
+        "name": "amount_minor",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "selling_prices",
+        "name": "revision",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "1",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "selling_prices",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "product_barcodes",
+        "name": "product_barcodes_product_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "product_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "price_corrections",
+        "name": "price_corrections_price_id_selling_prices_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "price_id"
+        ],
+        "schemaTo": "klokkylen",
+        "tableTo": "selling_prices",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "product_barcodes",
+        "name": "product_barcodes_product_id_products_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "product_id"
+        ],
+        "schemaTo": "klokkylen",
+        "tableTo": "products",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "selling_prices",
+        "name": "selling_prices_product_id_products_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "product_id"
+        ],
+        "schemaTo": "klokkylen",
+        "tableTo": "products",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "price_corrections",
+        "name": "price_corrections_pkey",
+        "columns": [
+          "price_id",
+          "revision"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "product_barcodes",
+        "name": "product_barcodes_pkey",
+        "columns": [
+          "barcode"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "products",
+        "name": "products_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "selling_prices",
+        "name": "selling_prices_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "selling_prices",
+        "name": "selling_prices_product_date",
+        "nameExplicit": true,
+        "columns": [
+          "product_id",
+          "effective_date"
+        ],
+        "nullsNotDistinct": false,
+        "entityType": "uniques"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "products",
+        "name": "products_shelf_matches_kind",
+        "value": "(\"kind\" = 'unit') = (\"shelf\" is not null)",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "selling_prices",
+        "name": "selling_prices_nonnegative_amount",
+        "value": "\"amount_minor\" >= 0",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

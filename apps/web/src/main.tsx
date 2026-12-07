@@ -1,9 +1,10 @@
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
-import { createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router";
+import { createRootRoute, createRoute, createRouter, Link, RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
+import { CataloguePage } from "./catalogue/catalogue-page";
 import "./styles.css";
 
 async function checkDatabase(signal: AbortSignal) {
@@ -29,6 +30,9 @@ function Home() {
   return (
     <main>
       <h1>Klokkylen</h1>
+      <Link to="/admin/products" className="mt-4 inline-block font-semibold text-primary underline underline-offset-4">
+        Product catalogue
+      </Link>
       <Alert
         className="my-4"
         role="status"
@@ -52,7 +56,12 @@ function Home() {
 const queryClient = new QueryClient();
 const rootRoute = createRootRoute();
 const homeRoute = createRoute({ getParentRoute: () => rootRoute, path: "/", component: Home });
-const router = createRouter({ routeTree: rootRoute.addChildren([homeRoute]) });
+const catalogueRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/admin/products",
+  component: CataloguePage,
+});
+const router = createRouter({ routeTree: rootRoute.addChildren([homeRoute, catalogueRoute]) });
 
 declare module "@tanstack/react-router" {
   interface Register {

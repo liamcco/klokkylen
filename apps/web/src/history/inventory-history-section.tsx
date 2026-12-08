@@ -46,11 +46,11 @@ export function InventoryHistorySection({ range, view }: { range: HistoryRange; 
         <p className="text-sm text-muted-foreground">
           {view === "cans"
             ? "Beräknas utifrån uppskattad försäljning, försäljningspriser och inköpskostnader vid varje inventering under den valda perioden."
-            : "Utgår från 20 kr per motsvarande 4 cl-snaps för flaskor som tömts under perioden."}
+            : "Utgår från 20 kr per motsvarande snaps (4 cl vid 40 % alkohol) för flaskor som tömts under perioden."}
         </p>
         {profit.unvalued > 0 && <p className="mt-2 text-sm text-muted-foreground">
           {view === "cans"
-            ? `${profit.unvalued.toLocaleString("sv-SE")} drycker saknas eftersom uppgifter fattas.`
+            ? `${profit.unvalued.toLocaleString("sv-SE")} burkar ingår inte i beloppet eftersom inköpspris eller försäljningspris saknas.`
             : `${profit.unvalued.toLocaleString("sv-SE")} flaskor saknar uppgift om inköpspris, volym eller alkoholhalt.`}
         </p>}
       </section>}

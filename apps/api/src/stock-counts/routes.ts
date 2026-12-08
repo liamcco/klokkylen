@@ -11,7 +11,7 @@ import { readCountItems, readCountedAt, readObservation, readOpeningUnitCost } f
 import { lockInventory } from "../liquor/bottles";
 import { clearPendingReports } from "../reports/reports";
 import { saveStockCount } from "./save";
-import { stockAt, unitsArrived } from "../shipments/queries";
+import { stockAt, unitsArrived } from "../stock-purchases/queries";
 import { countChronology, latestCountFirst } from "./queries";
 
 export function stockCountRoutes(db: PostgresJsDatabase | undefined) {

@@ -33,7 +33,7 @@ type DrinkSort = keyof typeof drinkSorts;
 const availabilityLabels: Record<FridgeDrink["availability"], string> = {
   "In stock": "I lager",
   "Low stock": "Få kvar",
-  "Sold out": "Slutsåld",
+  "Sold out": "Slut",
 };
 
 function sortDrinks(drinks: FridgeDrink[], sort: DrinkSort) {

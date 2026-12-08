@@ -3,29 +3,29 @@ import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { Hono } from "hono";
 import { accountName } from "../auth/account-name";
 import type { ViewerEnv } from "../auth/viewer";
-import { catalogueChanges, products, shipmentAudit, shipmentLines, shipments } from "../db/schema";
+import { catalogueChanges, products, stockPurchaseAudit, stockPurchaseLines, stockPurchases } from "../db/schema";
 import { RequestError, readBody, readText, recordId } from "../http-input";
-import { canPant, defaultCanPantMinor, type ShipmentReceipt } from "../../../../shared/shipments";
+import { canPant, defaultCanPantMinor, type StockPurchaseReceipt } from "../../../../shared/stock-purchases";
 import { maxStockQuantity } from "../../../../shared/stock-counts";
 import { isOutsideCorrectionWindow } from "../../../../shared/corrections";
 import { lockInventory } from "../liquor/bottles";
 import { clearPendingReports, pendingReportStock } from "../reports/reports";
 import { lineDetails, saveLines } from "./lines";
-import { readShipment } from "./input";
+import { readStockPurchase } from "./input";
 import { inventoryAt, snapshotInventory } from "./queries";
 
 function readLines(db: PostgresJsDatabase, id: string) {
-  return db.select().from(shipmentLines).where(eq(shipmentLines.shipmentId, id)).orderBy(asc(shipmentLines.position));
+  return db.select().from(stockPurchaseLines).where(eq(stockPurchaseLines.stockPurchaseId, id)).orderBy(asc(stockPurchaseLines.position));
 }
 
-function receiptOf(shipment: Pick<typeof shipments.$inferSelect, "arrivedAt" | "receiptTotalMinor" | "receiptNote">, lines: ShipmentReceipt["lines"]): ShipmentReceipt {
-  const { arrivedAt, receiptTotalMinor, receiptNote } = shipment;
+function receiptOf(stockPurchase: Pick<typeof stockPurchases.$inferSelect, "arrivedAt" | "receiptTotalMinor" | "receiptNote">, lines: StockPurchaseReceipt["lines"]): StockPurchaseReceipt {
+  const { arrivedAt, receiptTotalMinor, receiptNote } = stockPurchase;
   return { arrivedAt: arrivedAt.toISOString(), receiptTotalMinor, receiptNote, lines };
 }
 
-export function shipmentRoutes(db: PostgresJsDatabase | undefined) {
+export function stockPurchaseRoutes(db: PostgresJsDatabase | undefined) {
   const routes = new Hono<ViewerEnv>();
-  if (!db) return routes.all("*", (c) => c.json({ error: "Shipment database is unavailable." }, 503));
+  if (!db) return routes.all("*", (c) => c.json({ error: "Stock purchase database is unavailable." }, 503));
 
   routes.use("*", async (c, next) => {
     c.header("Cache-Control", "no-store");
@@ -33,33 +33,33 @@ export function shipmentRoutes(db: PostgresJsDatabase | undefined) {
   });
   routes.onError((error, c) => {
     if (error instanceof RequestError) return c.json({ error: error.message }, error.status);
-    console.error("Shipment request failed", error);
-    return c.json({ error: "Could not complete the shipment request." }, 500);
+    console.error("Stock purchase request failed", error);
+    return c.json({ error: "Could not complete the stock purchase request." }, 500);
   });
 
   routes.get("/", async (c) => c.json(await db.select({
-    id: shipments.id, arrivedAt: shipments.arrivedAt, savedAt: shipments.savedAt, revision: shipments.revision,
-  }).from(shipments).orderBy(desc(shipments.arrivedAt), desc(shipments.savedAt), desc(shipments.id))));
+    id: stockPurchases.id, arrivedAt: stockPurchases.arrivedAt, savedAt: stockPurchases.savedAt, revision: stockPurchases.revision,
+  }).from(stockPurchases).orderBy(desc(stockPurchases.arrivedAt), desc(stockPurchases.savedAt), desc(stockPurchases.id))));
 
   routes.get("/:id", async (c) => {
     const id = recordId(c.req.param("id"));
     const detail = await db.transaction(async (tx) => {
-      const [shipment] = await tx.select({ ...getColumns(shipments), savedBy: accountName(shipments.accountId) }).from(shipments).where(eq(shipments.id, id));
-      if (!shipment) throw new RequestError("Shipment not found.", 404);
+      const [stockPurchase] = await tx.select({ ...getColumns(stockPurchases), savedBy: accountName(stockPurchases.accountId) }).from(stockPurchases).where(eq(stockPurchases.id, id));
+      if (!stockPurchase) throw new RequestError("Stock purchase not found.", 404);
       const lines = (await readLines(tx, id)).map((line) => ({ id: line.id, ...lineDetails(line) }));
-      const audit = await tx.select({ ...getColumns(shipmentAudit), recordedBy: accountName(shipmentAudit.accountId, shipmentAudit.recordedBy) }).from(shipmentAudit).where(eq(shipmentAudit.shipmentId, id))
-        .orderBy(desc(shipmentAudit.revision));
-      const inventoryAtArrival = await inventoryAt(tx, [...new Set(lines.map((line) => line.productId))], shipment.arrivedAt);
-      return { id, savedAt: shipment.savedAt, savedBy: shipment.savedBy, revision: shipment.revision, ...receiptOf(shipment, lines), audit, inventoryAtArrival };
+      const audit = await tx.select({ ...getColumns(stockPurchaseAudit), recordedBy: accountName(stockPurchaseAudit.accountId, stockPurchaseAudit.recordedBy) }).from(stockPurchaseAudit).where(eq(stockPurchaseAudit.stockPurchaseId, id))
+        .orderBy(desc(stockPurchaseAudit.revision));
+      const inventoryAtArrival = await inventoryAt(tx, [...new Set(lines.map((line) => line.productId))], stockPurchase.arrivedAt);
+      return { id, savedAt: stockPurchase.savedAt, savedBy: stockPurchase.savedBy, revision: stockPurchase.revision, ...receiptOf(stockPurchase, lines), audit, inventoryAtArrival };
     }, { isolationLevel: "repeatable read", accessMode: "read only" });
     return c.json(detail);
   });
 
   const database = db;
 
-  async function saveShipment(body: Record<string, unknown>, accountId: string | null, id?: string) {
-    const { lines: submitted, ...header } = readShipment(body);
-    const reason = id ? readText(body.reason, "Correction reason", 1000) : "Shipment entered";
+  async function saveStockPurchase(body: Record<string, unknown>, accountId: string | null, id?: string) {
+    const { lines: submitted, ...header } = readStockPurchase(body);
+    const reason = id ? readText(body.reason, "Correction reason", 1000) : "Stock purchase entered";
 
     return database.transaction(async (tx) => {
       await lockInventory(tx);
@@ -79,25 +79,25 @@ export function shipmentRoutes(db: PostgresJsDatabase | undefined) {
         return { ...line, pantMinor };
       });
 
-      let previousReceipt: ShipmentReceipt | null = null;
+      let previousReceipt: StockPurchaseReceipt | null = null;
       let revision = 1;
       if (id) {
-        const [previous] = await tx.select().from(shipments).where(eq(shipments.id, id));
-        if (!previous) throw new RequestError("Shipment not found.", 404);
+        const [previous] = await tx.select().from(stockPurchases).where(eq(stockPurchases.id, id));
+        if (!previous) throw new RequestError("Stock purchase not found.", 404);
         const now = Date.now();
         if (isOutsideCorrectionWindow(previous.arrivedAt, now)) {
-          throw new RequestError("Shipments older than 30 days are read-only.", 409);
+          throw new RequestError("Stock purchases older than 30 days are read-only.", 409);
         }
         if (isOutsideCorrectionWindow(header.arrivedAt, now)) {
           throw new RequestError("Choose an arrival time within the last 30 days for this correction.", 409);
         }
-        if (body.revision !== previous.revision) throw new RequestError("This shipment changed. Reload it and try again.", 409);
+        if (body.revision !== previous.revision) throw new RequestError("This stock purchase changed. Reload it and try again.", 409);
         previousReceipt = receiptOf(previous, previousLines.map((line) => ({ ...lineDetails(line), id: line.id })));
         revision = previous.revision + 1;
         const sameLineOrder = lines.every((line, position) => line.id === undefined || line.id === previousLines[position]?.id);
         const previousFacts = receiptOf(previous, previousLines.map(lineDetails));
         if (sameLineOrder && JSON.stringify(previousFacts) === JSON.stringify(receiptOf({ ...previous, ...header }, lines.map(lineDetails)))) {
-          throw new RequestError("Change at least one shipment field.");
+          throw new RequestError("Change at least one stock purchase field.");
         }
       }
 
@@ -105,12 +105,12 @@ export function shipmentRoutes(db: PostgresJsDatabase | undefined) {
         ? new Date(previousReceipt.arrivedAt) : header.arrivedAt;
       const previousInventory = await snapshotInventory(tx, productIds, from);
       const reportsBefore = await pendingReportStock(tx, productIds);
-      const [shipment] = id
-        ? await tx.update(shipments).set({ ...header, revision }).where(eq(shipments.id, id)).returning()
-        : await tx.insert(shipments).values({ ...header, returnedPantMinor: 0, accountId }).returning();
-      if (!shipment) throw new Error("Shipment save returned no record.");
+      const [stockPurchase] = id
+        ? await tx.update(stockPurchases).set({ ...header, revision }).where(eq(stockPurchases.id, id)).returning()
+        : await tx.insert(stockPurchases).values({ ...header, returnedPantMinor: 0, accountId }).returning();
+      if (!stockPurchase) throw new Error("Stock purchase save returned no record.");
 
-      await saveLines(tx, shipment, previousLines, lines, byId, reason, accountId);
+      await saveLines(tx, stockPurchase, previousLines, lines, byId, reason, accountId);
       if (reportsBefore.length) {
         const before = new Map(reportsBefore.map(({ id, quantity }) => [id, quantity]));
         const after = await pendingReportStock(tx, [...before.keys()]);
@@ -127,14 +127,14 @@ export function shipmentRoutes(db: PostgresJsDatabase | undefined) {
         )).returning({ id: products.id });
         if (changed) await tx.insert(catalogueChanges).values({ productId, action: "purchase-price", accountId });
       }
-      await tx.insert(shipmentAudit).values({ shipmentId: shipment.id, revision, previousReceipt, previousInventory, reason, accountId });
-      return { id: shipment.id };
+      await tx.insert(stockPurchaseAudit).values({ stockPurchaseId: stockPurchase.id, revision, previousReceipt, previousInventory, reason, accountId });
+      return { id: stockPurchase.id };
     });
   }
 
-  routes.post("/", async (c) => c.json(await saveShipment(await readBody(c), c.get("viewer").accountId), 201));
+  routes.post("/", async (c) => c.json(await saveStockPurchase(await readBody(c), c.get("viewer").accountId), 201));
   routes.post("/:id/corrections", async (c) => c.json(
-    await saveShipment(await readBody(c), c.get("viewer").accountId, recordId(c.req.param("id"))), 201,
+    await saveStockPurchase(await readBody(c), c.get("viewer").accountId, recordId(c.req.param("id"))), 201,
   ));
 
   return routes;

@@ -197,7 +197,7 @@ export function liquorRoutes(db: PostgresJsDatabase | undefined) {
           await updateBottle(tx, bottle, { emptiedAt: null }, body.action, c.get("viewer").accountId, reason);
           break;
         case "set-cost": {
-          if (bottle.shipmentId) throw new RequestError("Correct a shipment bottle's cost on its shipment.");
+          if (bottle.stockPurchaseId) throw new RequestError("Correct a stock purchase bottle's cost on its stock purchase.");
           if (body.costMinor === undefined) throw new RequestError("Enter a purchase cost or mark it unknown.");
           const costMinor = readCost(body.costMinor);
           if (costMinor === bottle.costMinor) throw new RequestError("Change the purchase cost.");

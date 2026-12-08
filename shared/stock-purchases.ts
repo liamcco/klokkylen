@@ -1,10 +1,10 @@
 import type { ProductDetails } from "./catalogue";
 
-export function isShipmentProduct({ kind, container }: Pick<ProductDetails, "kind" | "container">) {
+export function isStockPurchaseProduct({ kind, container }: Pick<ProductDetails, "kind" | "container">) {
   return kind === "liquor" || container === "can";
 }
 
-export type ShipmentLine = {
+export type StockPurchaseLine = {
   id?: string;
   productId: string;
   quantity: number;
@@ -14,30 +14,30 @@ export type ShipmentLine = {
   note: string | null;
 };
 
-export type ShipmentReceipt = {
+export type StockPurchaseReceipt = {
   arrivedAt: string;
   receiptTotalMinor: number | null;
   receiptNote: string | null;
-  lines: ShipmentLine[];
+  lines: StockPurchaseLine[];
 };
 
-export type ShipmentSummary = {
+export type StockPurchaseSummary = {
   id: string;
   arrivedAt: string;
   savedAt: string;
   revision: number;
 };
 
-export type Shipment = ShipmentReceipt & ShipmentSummary & {
+export type StockPurchase = StockPurchaseReceipt & StockPurchaseSummary & {
   savedBy: string | null;
-  lines: (ShipmentLine & { id: string })[];
+  lines: (StockPurchaseLine & { id: string })[];
   inventoryAtArrival: InventoryValue[];
   audit: {
     revision: number;
     reason: string;
     recordedAt: string;
     recordedBy: string | null;
-    previousReceipt: ShipmentReceipt | null;
+    previousReceipt: StockPurchaseReceipt | null;
     previousInventory: {
       values: InventoryValue[];
       counts: {
@@ -60,18 +60,18 @@ export type InventoryValue = {
   sellingValueMinor: number | null;
 };
 
-export function shipmentUnits(line: Pick<ShipmentLine, "quantity" | "unitsPerPack">) {
+export function stockPurchaseUnits(line: Pick<StockPurchaseLine, "quantity" | "unitsPerPack">) {
   return line.quantity * (line.unitsPerPack ?? 1);
 }
 
 export const defaultCanPantMinor = 200;
 
-export function canPant(line: Pick<ShipmentLine, "quantity" | "unitsPerPack">, rate = defaultCanPantMinor) {
-  return shipmentUnits(line) * rate;
+export function canPant(line: Pick<StockPurchaseLine, "quantity" | "unitsPerPack">, rate = defaultCanPantMinor) {
+  return stockPurchaseUnits(line) * rate;
 }
 
 export function recordedReceiptAmount(receipt: {
-  lines: readonly Pick<ShipmentLine, "netAmountMinor" | "pantMinor">[];
+  lines: readonly Pick<StockPurchaseLine, "netAmountMinor" | "pantMinor">[];
 }) {
   return receipt.lines.reduce((total, line) => total + line.netAmountMinor + (line.pantMinor ?? 0), 0);
 }

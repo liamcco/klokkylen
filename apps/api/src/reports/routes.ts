@@ -38,15 +38,15 @@ export function reportRoutes(db: PostgresJsDatabase | undefined) {
     if (!accountId) return c.json(signInRequired, 401);
     const id = recordId(c.req.param("id"));
     const { decision, quantity: submittedQuantity } = await readBody(c);
-    if (decision !== "confirmed" && decision !== "denied") throw new RequestError("Välj om rapporten ska bekräftas eller nekas.");
+    if (decision !== "confirmed" && decision !== "denied") throw new RequestError("Bekräfta att drycken är slut eller ange antal kvar.");
     const quantity = decision === "confirmed" ? 0 : readObservation({ quantity: submittedQuantity }).quantity;
-    if (decision === "denied" && quantity === 0) throw new RequestError("Ange ett positivt antal som finns kvar.");
+    if (decision === "denied" && quantity === 0) throw new RequestError("Ange hur många som finns kvar, minst en.");
 
     const count = await db.transaction(async (tx) => {
       await lockInventory(tx);
       const [report] = await tx.select({ productId: emptyReports.productId }).from(emptyReports)
         .where(and(eq(emptyReports.id, id), pendingReport));
-      if (!report) throw new RequestError("Rapporten finns inte längre bland väntande rapporter.", 409);
+      if (!report) throw new RequestError("Rapporten väntar inte längre på kontroll. Ladda om sidan.", 409);
       const count = await saveStockCount(tx, [{ productId: report.productId, quantity, note: null }], accountId);
       await tx.update(emptyReports).set({ countId: count.id, decision }).where(eq(emptyReports.id, id));
       return count;

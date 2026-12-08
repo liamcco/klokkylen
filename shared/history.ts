@@ -12,12 +12,12 @@ export const historyRangeLabels: Record<HistoryRange, string> = {
 };
 
 export const historyEventKinds = [
-  "shipment", "stock-count", "price", "bottle-arrival", "bottle-open", "bottle-empty",
+  "stock-purchase", "stock-count", "price", "bottle-arrival", "bottle-open", "bottle-empty",
   "bottle-open-reversed", "bottle-empty-restored",
 ] as const;
 
 export type HistoryEvent =
-  | { kind: "shipment" | "stock-count"; id: string }
+  | { kind: "stock-purchase" | "stock-count"; id: string }
   | {
     kind: "price" | "bottle-arrival" | "bottle-open" | "bottle-empty" | "bottle-open-reversed" | "bottle-empty-restored";
     id: string;

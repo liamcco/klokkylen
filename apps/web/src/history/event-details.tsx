@@ -6,7 +6,7 @@ import { productsQuery, sellingPricesQuery } from "../catalogue/api";
 import { formatDate, formatPrice } from "../catalogue/format";
 import { PriceEntryAudit } from "../catalogue/price-history";
 import { BottleHistory } from "../liquor/bottle-history";
-import { ShipmentDetails } from "../shipments/shipment-details";
+import { StockPurchaseDetails } from "../stock-purchases/stock-purchase-details";
 import { CountDetails } from "../stock-counts/count-details";
 
 function RecordError({ message, retry }: { message: string; retry: () => void }) {
@@ -16,11 +16,11 @@ function RecordError({ message, retry }: { message: string; retry: () => void })
   </Alert>;
 }
 
-function HistoryShipment({ id }: { id: string }) {
+function HistoryStockPurchase({ id }: { id: string }) {
   const catalogue = useQuery(productsQuery);
   if (catalogue.isPending) return <p role="status">Läser in inköp…</p>;
   if (catalogue.isError) return <RecordError message={catalogue.error.message} retry={() => void catalogue.refetch()} />;
-  return <ShipmentDetails id={id} catalogue={catalogue.data} />;
+  return <StockPurchaseDetails id={id} catalogue={catalogue.data} />;
 }
 
 function HistoryPrice({ id, productId }: { id: string; productId: string }) {
@@ -37,7 +37,7 @@ function HistoryPrice({ id, productId }: { id: string; productId: string }) {
 
 export function EventDetails({ event }: { event: HistoryEvent }) {
   switch (event.kind) {
-    case "shipment": return <HistoryShipment id={event.id} />;
+    case "stock-purchase": return <HistoryStockPurchase id={event.id} />;
     case "stock-count": return <CountDetails id={event.id} />;
     case "price": return <HistoryPrice id={event.id} productId={event.productId} />;
     case "bottle-arrival":

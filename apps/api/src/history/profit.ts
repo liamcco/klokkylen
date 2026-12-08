@@ -1,5 +1,5 @@
 import { sql, type SQLWrapper } from "drizzle-orm";
-import { purchaseCostAt, sellingPriceAt, unitsArrived } from "../shipments/queries";
+import { purchaseCostAt, sellingPriceAt, unitsArrived } from "../stock-purchases/queries";
 import { equivalentShotPriceMinor, liquorShots } from "../valuation/queries";
 
 export function estimatedProfitBetween(from: SQLWrapper, through: SQLWrapper) {

@@ -1,7 +1,7 @@
 import { sql, type SQLWrapper } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type { InventoryValuation } from "../../../../shared/valuation";
-import { purchaseCostAt, sellingPriceAt, stockAt } from "../shipments/queries";
+import { purchaseCostAt, sellingPriceAt, stockAt } from "../stock-purchases/queries";
 
 // The ABV column stores percentage points. A 40 mL shot at 40% ABV has 1,600 mL × percentage points.
 export const liquorShots = sql`product.volume_ml::numeric * product.alcohol_by_volume / 1600`;

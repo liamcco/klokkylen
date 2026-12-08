@@ -18,7 +18,7 @@ Stop the API and web dev servers with Ctrl+C. To stop PostgreSQL and keep its da
 
 ### Sign-in
 
-Every page requires sign-in. Any signed-in CSK Hub member sees the fridge. Admins also get the liquor drawer, the product catalogue, Lagerposter, Sprit and Lager. The API enforces the same split. Hub makes a member an admin by putting `klokkyl_admin` in the `https://chalmerssangkor.se/claims/klokkylen-roles` UserInfo claim. Admins are active Hub administrators and current Sexmästeri members.
+Every page requires sign-in. Any signed-in CSK Hub member sees the fridge. Admins also get the liquor drawer, **Produktkatalog**, **Inventeringar och inköp**, **Sprit**, and **Lager**. The API enforces the same split. Hub makes a member an admin by putting `klokkyl_admin` in the `https://chalmerssangkor.se/claims/klokkylen-roles` UserInfo claim. Admins are active Hub administrators and current Sexmästeri members.
 
 With `NODE_ENV=development` and `KLOKKYLEN_LOCAL_SIGN_IN=true`, as in `.env.example`, the sign-in page offers **Lokal admin** and **Lokal medlem**. They create ordinary sessions for two local accounts, without CSK Hub. The API refuses to start in this mode unless `DATABASE_URL` points to the local development database. `POST /api/auth/dev/sign-in` with `{"role": "admin"}` or `{"role": "member"}` does the same from scripts.
 
@@ -30,13 +30,13 @@ The web app uses shadcn/ui with the Base UI Luma style. To add a component, run 
 
 Update `apps/api/src/db/schema.ts` and run `bun run db:generate --name=<migration-name>` to generate a migration. Check it with `bun run db:check` and apply it with `bun run db:migrate`. Migrations use `DATABASE_URL` from the environment or the local `.env` file.
 
-Open **Product catalogue** from the home page or go to `/admin/products`. Price corrections record the prior amount and date, the reason, and the save time. The actor is recorded as unknown for now.
+Open **Produktkatalog** from the home page or go to `/admin/products`. Price corrections record the prior amount and date, the reason, who made the correction, and the save time.
 
-Open **Lagerposter** from the home page or go to `/admin/stock-records`. Choose **Ny inventering** or **Nytt inköp** to add a record. Open any record to see the details and make corrections within the 30-day window.
+Open **Inventeringar och inköp** from the home page or go to `/admin/stock-records`. Choose **Ny inventering** to record a count or **Registrera inköp** to record drinks CSK bought for stock at Klok. Open any record to see the details and make corrections within the 30-day window.
 
-Open **Inventory** from the home page or go to `/admin/inventory` to see the current inventory value and historical charts.
+Open **Lager** from the home page or go to `/admin/inventory` to see **Aktuellt lagervärde** and **Historik**.
 
-Open **Liquor** from the home page or go to `/admin/liquor`. Record opening stock, use **Open** and **Empty** from the grouped counts, and find bottle history and corrections under **Bottles and corrections**. Shipments create unopened liquor bottles automatically. Audit attribution is the same as for the catalogue.
+Open **Sprit** from the home page or go to `/admin/liquor`. Register **Ingångslager** and use **Öppna** and **Töm** from the grouped bottle counts. Open a bottle event in **Händelselogg** to see bottle history and make corrections such as **Ångra öppning** or **Ångra tömning**. Stock purchases create unopened liquor bottles automatically.
 
 To run the inventory integration tests, apply the migrations to a disposable PostgreSQL database with `DATABASE_URL` pointing at it, then run `CATALOGUE_TEST_DATABASE_URL=<test-database-url> bun test`. The tests write sample inventory records.
 
@@ -48,7 +48,7 @@ After applying the migrations to an empty demo database, run:
 DEMO_DATABASE_URL=postgres://user:password@localhost:5432/klokkylen_demo bun run db:seed:demo
 ```
 
-The seed runs in one transaction and requires an empty Klokkylen database. It generates the last 365 completed days in Oslo time, with opening stock and one or two stock counts per full calendar month. Counts can uncover extra stock or have a saved correction after a recount. Sales range from quiet weeks to busier weeks and two Friday parties. Shipments refill only drinks that are low or sold out, with a delay that lets several drinks run low at once. The liquor selection focuses on snaps and punsch, with individual bottle openings, emptyings, and corrections.
+The seed runs in one transaction and requires an empty Klokkylen database. It generates the last 365 completed days in Oslo time, with opening stock and one or two stock counts per full calendar month. Counts can uncover extra stock or have a saved correction after a recount. Sales range from quiet weeks to busier weeks and two Friday parties. Stock purchases refill only drinks that are low or sold out, with a delay that lets several drinks run low at once. The liquor selection focuses on snaps and punsch, with individual bottle openings, emptyings, and corrections.
 
 The [demo catalogue](apps/api/src/db/demo-catalogue.ts) links to the Systembolaget and ICA listings checked on 7 December 2026. It includes image URLs from the alcoholic drinks' Systembolaget detail pages. The seed uses the listed prices as a snapshot across the year, adds SEK 2 to each can's purchase cost, and rounds the selling price up to the next whole krona when needed. ICA lists its prices with pant included. The seed assumes SEK 2 pant per ICA can and subtracts it to get the drink cost. Liquor is tracked by bottle with a purchase cost.
 
@@ -63,6 +63,8 @@ vercel env run -e production -- sh -ec 'test -n "$DATABASE_URL_UNPOOLED"; DATABA
 ```
 
 Check `/api/health` on the deployed URL for HTTP `200` and `{"status":"ready"}`.
+
+The stock purchase rename requires a coordinated deployment. Pause traffic, apply the `rename-stock-purchases` migration, and publish the matching API and web build before restoring traffic. The old API build expects the original table names. Before restoring traffic, verify that an existing **Inköp** and its history open in the new build.
 
 ## CSK-managed hosting
 

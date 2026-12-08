@@ -9,14 +9,14 @@ import { historyEventsQuery } from "./api";
 
 const eventRoute = getRouteApi("/admin/history/events");
 const eventLabel: Record<HistoryEvent["kind"], string> = {
-  shipment: "Inköp",
+  "stock-purchase": "Inköp",
   "stock-count": "Inventering",
   price: "Prisändring",
   "bottle-arrival": "Flaska registrerad i lager",
   "bottle-open": "Flaska öppnad",
   "bottle-empty": "Flaska tömd",
-  "bottle-open-reversed": "Flasköppning återställd",
-  "bottle-empty-restored": "Tömning av flaska återställd",
+  "bottle-open-reversed": "Öppning ångrad",
+  "bottle-empty-restored": "Tömning ångrad",
 };
 const dateTime = new Intl.DateTimeFormat("sv-SE", {
   dateStyle: "medium", timeStyle: "medium", timeZone: "Europe/Oslo",

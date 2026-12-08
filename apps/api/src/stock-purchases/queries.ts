@@ -1,17 +1,17 @@
 import { sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import type { InventoryValue, Shipment } from "../../../../shared/shipments";
+import type { InventoryValue, StockPurchase } from "../../../../shared/stock-purchases";
 
 const units = sql`line.quantity::bigint * coalesce(line.units_per_pack, 1)`;
 
 export function unitsArrived(productId: SQLWrapper, after: SQLWrapper, through: SQLWrapper) {
   return sql<number>`(
     select coalesce(sum(${units}), 0)::double precision
-    from klokkylen.shipment_lines line
-    join klokkylen.shipments shipment on shipment.id = line.shipment_id
+    from klokkylen.stock_purchase_lines line
+    join klokkylen.stock_purchases stockPurchase on stockPurchase.id = line.stock_purchase_id
     where line.product_id = ${productId}
-      and (${after} is null or shipment.arrived_at > ${after})
-      and shipment.arrived_at <= ${through}
+      and (${after} is null or stockPurchase.arrived_at > ${after})
+      and stockPurchase.arrived_at <= ${through}
   )`;
 }
 
@@ -35,11 +35,11 @@ export function stockAt(productId: SQLWrapper, through: SQLWrapper, unknownWhenU
 export function purchaseCostAt(productId: SQLWrapper, through: SQLWrapper) {
   return sql`coalesce((
     select sum(line.net_amount_minor)::numeric / sum(${units})
-    from klokkylen.shipment_lines line
-    join klokkylen.shipments shipment on shipment.id = line.shipment_id
-    where line.product_id = ${productId} and shipment.arrived_at <= ${through}
-    group by shipment.id
-    order by shipment.arrived_at desc, shipment.saved_at desc, shipment.id desc
+    from klokkylen.stock_purchase_lines line
+    join klokkylen.stock_purchases stockPurchase on stockPurchase.id = line.stock_purchase_id
+    where line.product_id = ${productId} and stockPurchase.arrived_at <= ${through}
+    group by stockPurchase.id
+    order by stockPurchase.arrived_at desc, stockPurchase.saved_at desc, stockPurchase.id desc
     limit 1
   ), (
     select item.opening_unit_cost_minor
@@ -85,14 +85,14 @@ export async function inventoryAt(db: PostgresJsDatabase, productIds: string[], 
   return result?.values ?? [];
 }
 
-// Capture the existing event points before replacing shipment facts. Counts keep their physical observations.
+// Capture the existing event points before replacing stock purchase facts. Counts keep their physical observations.
 export async function snapshotInventory(db: PostgresJsDatabase, productIds: string[], from: Date) {
   const start = sql`${from.toISOString()}::timestamptz`;
   const countTime = sql`counted.counted_at`;
   const lowerBound = sql`counted.previous_at`;
   const incoming = unitsArrived(sql`counted.product_id`, lowerBound, countTime);
 
-  const [snapshot] = await db.execute<Shipment["audit"][number]["previousInventory"]>(sql`
+  const [snapshot] = await db.execute<StockPurchase["audit"][number]["previousInventory"]>(sql`
     with affected as (
       ${affectedDrinks(productIds)}
     ), observations as (
@@ -116,10 +116,10 @@ export async function snapshotInventory(db: PostgresJsDatabase, productIds: stri
       union
       select product_id, counted_at from observations where counted_at >= ${start}
       union
-      select line.product_id, shipment.arrived_at
-      from affected join klokkylen.shipment_lines line using (product_id)
-      join klokkylen.shipments shipment on shipment.id = line.shipment_id
-      where shipment.arrived_at >= ${start}
+      select line.product_id, stockPurchase.arrived_at
+      from affected join klokkylen.stock_purchase_lines line using (product_id)
+      join klokkylen.stock_purchases stockPurchase on stockPurchase.id = line.stock_purchase_id
+      where stockPurchase.arrived_at >= ${start}
       union
       select price.product_id, price.effective_date::timestamp at time zone 'Europe/Oslo'
       from affected join klokkylen.selling_prices price using (product_id)
@@ -135,6 +135,6 @@ export async function snapshotInventory(db: PostgresJsDatabase, productIds: stri
       ) order by counted_at, count_id, product_id) from reconciliation), '[]') as counts,
       coalesce((select jsonb_agg(to_jsonb(inventory) order by at, "productId") from inventory), '[]') as values
   `);
-  if (!snapshot) throw new Error("Could not capture inventory before the shipment change.");
+  if (!snapshot) throw new Error("Could not capture inventory before the stock purchase change.");
   return snapshot;
 }

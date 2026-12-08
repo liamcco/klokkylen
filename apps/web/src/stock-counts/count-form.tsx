@@ -93,7 +93,7 @@ export function CountForm({ onSave, onCancel }: {
           </Label>
         </div>
         <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm text-muted-foreground">Ange antal för det du hittar. Spara de räknade dryckerna som en delinventering eller fortsätt till nollinventering.</p>
+          <p className="text-sm text-muted-foreground">Räkna dryckerna i kylen och reservlagret. En delinventering sparar bara de antal du har fyllt i. Välj Fortsätt för att gå vidare.</p>
           <Button type="button" variant="outline" className="h-11" aria-haspopup="dialog"
             disabled={!drinks.length} onClick={() => setScanning(true)}>
             <ScanBarcode aria-hidden="true" /> Skanningsläge
@@ -140,7 +140,7 @@ export function CountForm({ onSave, onCancel }: {
         {zeroCheck && <section aria-labelledby={`${formId}-zero-check`}>
           <h2 id={`${formId}-zero-check`} tabIndex={-1} className="text-lg font-semibold tracking-tight outline-none">Nollinventering</h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            De här dryckerna har du inte räknat. Bekräfta att de är slut eller ange antalet du hittar.
+            Kontrollera de här dryckerna i både kylen och reservlagret. Välj Slut om du inte hittar någon, eller ange hur många du hittar.
           </p>
           <ul className="my-4 divide-y border-y">
             {zeroCheck.map((drink) => {
@@ -153,7 +153,7 @@ export function CountForm({ onSave, onCancel }: {
                     <div className="self-center max-sm:col-span-2">
                       <p id={`${id}-name`} className="text-sm font-semibold wrap-anywhere">{drink.name}</p>
                       <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
-                        Förväntat i lager: {drink.expectedStock}{!drink.active && " / Inaktiv"}
+                        Förväntat lager: {drink.expectedStock}{!drink.active && " / Inaktiv"}
                       </p>
                     </div>
                     <Button type="button" variant={empty ? "default" : "outline"} className="h-11"
@@ -176,7 +176,7 @@ export function CountForm({ onSave, onCancel }: {
           {save.isError && <Alert variant="destructive" className="w-full"><AlertTitle>{save.error.message}</AlertTitle></Alert>}
           <p role="status" className="mr-auto text-sm text-muted-foreground tabular-nums max-[379px]:w-full">
             {zeroCheck
-              ? `${zeroCheckAnswered} av ${zeroCheck.length} bekräftade`
+              ? `${zeroCheckAnswered} av ${zeroCheck.length} kontrollerade`
               : `${enteredCount} ${enteredCount === 1 ? "dryck räknad" : "drycker räknade"}`}
           </p>
           {zeroCheck

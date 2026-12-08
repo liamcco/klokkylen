@@ -118,7 +118,7 @@ export function shipmentRoutes(db: PostgresJsDatabase | undefined) {
       }
       const prices = new Map<string, number>();
       for (const { productId, purchasePriceMinor } of submitted) {
-        if (purchasePriceMinor !== undefined) prices.set(productId, purchasePriceMinor);
+        if (purchasePriceMinor !== undefined && purchasePriceMinor > 0) prices.set(productId, purchasePriceMinor);
       }
       for (const [productId, purchasePriceMinor] of prices) {
         const [changed] = await tx.update(products).set({ purchasePriceMinor }).where(and(

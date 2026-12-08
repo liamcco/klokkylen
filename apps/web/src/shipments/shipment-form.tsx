@@ -16,14 +16,11 @@ import { formatPrice } from "../catalogue/format";
 import { ProductScanner, ScannedProductActions } from "../catalogue/product-scanner";
 import { refreshStock } from "../stock-counts/api";
 import { shipmentRequest } from "./api";
-import { ReceiptScanPrototype } from "./receipt-scan-prototype";
-import type { ScannedReceiptLine } from "./systembolaget-receipt-prototype";
 import { ShipmentProductPicker } from "./shipment-product-picker";
 
 type LineDraft = {
   key: string;
   original?: Shipment["lines"][number];
-  receiptDescription?: string;
   productId: string;
   quantity: string;
   unitPrice: string;
@@ -107,26 +104,15 @@ export function ShipmentForm({ catalogue, original, onCancel, onSave }: {
   const originalTotal = original?.receiptTotalMinor ?? null;
 
   function chooseProduct(key: string, product: Product | undefined) {
-    const line = lines.find((draft) => draft.key === key);
     updateLine(key, {
       productId: product?.id ?? "",
-      unitPrice: line?.receiptDescription ? line.unitPrice : amountText(product?.purchasePriceMinor),
+      unitPrice: amountText(product?.purchasePriceMinor),
       pantPerCan: "",
     });
   }
 
   const blankFirstLine = lines.length === 1 && lines[0]!.quantity === "1"
-    && !lines[0]!.productId && !lines[0]!.unitPrice && !lines[0]!.receiptDescription;
-
-  function applyScannedLines(scanned: ScannedReceiptLine[]) {
-    const drafts = scanned.map((line) => ({
-      ...draftLine(),
-      receiptDescription: line.description,
-      quantity: String(line.quantity),
-      unitPrice: amountText(line.unitPriceMinor),
-    }));
-    setLines(blankFirstLine ? drafts : [...lines, ...drafts]);
-  }
+    && !lines[0]!.productId && !lines[0]!.unitPrice;
 
   function applyScan(product: Product, quantity: string, unitPrice: string) {
     const existing = lines.find((line) => line.productId === product.id);
@@ -181,7 +167,6 @@ export function ShipmentForm({ catalogue, original, onCancel, onSave }: {
         <div className="max-w-xs">
           <DateTimeField name="arrival" label="Ankom" defaultValue={localDateTime(initialArrival)} />
         </div>
-        {!original && <ReceiptScanPrototype availableRows={100 - (blankFirstLine ? 0 : lines.length)} onApply={applyScannedLines} />}
         <fieldset className="min-w-0">
           <legend className="text-lg font-semibold tracking-tight">Kvittorader</legend>
           <div className="mt-2 grid gap-3">
@@ -205,7 +190,6 @@ export function ShipmentForm({ catalogue, original, onCancel, onSave }: {
                       </Button>}
                     </div>
                     <div className="grid gap-3 p-3 sm:p-4">
-                      {line.receiptDescription && <p className="break-words text-sm text-muted-foreground">{line.receiptDescription}</p>}
                       <ShipmentProductPicker id={`product-${line.key}`} products={options} productId={line.productId}
                         disabled={save.isPending} onChange={(product) => chooseProduct(line.key, product ?? undefined)} />
                       <div className="grid grid-cols-[minmax(5rem,1fr)_minmax(0,2fr)] items-end gap-3 sm:grid-cols-[8rem_minmax(0,1fr)]">
@@ -279,7 +263,7 @@ export function ShipmentForm({ catalogue, original, onCancel, onSave }: {
         </div>
       </fieldset>
     </form>
-    {scanning && <ProductScanner kind="unit" accepts={isShipmentProduct}
+    {scanning && <ProductScanner registerKind="unit" accepts={isShipmentProduct}
       rejection={(product) => `${product.name} kan inte läggas till i ett inköp.`}
       onDone={() => setScanning(false)}>
       {(product, close) => {

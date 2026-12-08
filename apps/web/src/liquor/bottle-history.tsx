@@ -62,7 +62,7 @@ function BottleCorrectionForm({ action, bottle, onClose }: {
   </form>;
 }
 
-function BottleRow({ bottle }: { bottle: LiquorBottle }) {
+function BottleRow({ bottle, opening }: { bottle: LiquorBottle; opening: boolean }) {
   const [correction, setCorrection] = useState<BottleCorrection | null>(null);
   const { openedAt, emptiedAt, removedAt, arrivedAt, shipmentId, costMinor } = bottle;
   const availableCorrections: BottleCorrection[] = [];
@@ -76,7 +76,7 @@ function BottleRow({ bottle }: { bottle: LiquorBottle }) {
     <div className="flex flex-wrap items-start justify-between gap-2">
       <div className="grid gap-1">
         <strong>{removedAt ? "Borttagen" : emptiedAt ? "Tömd" : openedAt ? "Öppnad" : "Oöppnad"}</strong>
-        <p className="text-muted-foreground">{shipmentId ? "Inköp registrerat" : "Ingångslager"} <BottleTime value={arrivedAt} />{bottle.recordedBy && ` av ${bottle.recordedBy}`}</p>
+        <p className="text-muted-foreground">{shipmentId ? "Inköp registrerat" : opening ? "Ingångslager" : "Inventerad"} <BottleTime value={arrivedAt} />{bottle.recordedBy && ` av ${bottle.recordedBy}`}</p>
         {openedAt && <p className="text-muted-foreground">Öppnad <BottleTime value={openedAt} /></p>}
         {emptiedAt && <p className="text-muted-foreground">Tömd <BottleTime value={emptiedAt} /></p>}
       </div>
@@ -123,7 +123,7 @@ export function BottleHistory({ productId, bottleId }: { productId: string; bott
       Ingångslager registrerat <BottleTime value={opening.recordedAt} /> av {opening.recordedBy}
     </p>}
     {bottles.length ? <ul aria-label="Flaskor" className="divide-y border-t text-sm">
-      {bottles.map((bottle) => <BottleRow key={bottle.id} bottle={bottle} />)}
+      {bottles.map((bottle) => <BottleRow key={bottle.id} bottle={bottle} opening={opening?.recordedAt === bottle.arrivedAt} />)}
     </ul> : <p className="text-sm text-muted-foreground">Inga flaskor registrerade.</p>}
   </>;
 }

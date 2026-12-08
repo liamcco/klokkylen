@@ -1,6 +1,6 @@
 import { getColumns, and, asc, desc, eq, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { accountName } from "../auth/account-name";
 import type { ViewerEnv } from "../auth/viewer";
 import { catalogueTags } from "../catalogue/queries";
@@ -93,15 +93,16 @@ export function liquorRoutes(db: PostgresJsDatabase | undefined) {
     return c.json(detail);
   });
 
-  routes.post("/:productId/opening-stock", async (c) => {
+  const recordBottles = async (c: Context<ViewerEnv, "/:productId/opening-stock" | "/:productId/stock-count">, opening: boolean) => {
     const productId = recordId(c.req.param("productId"));
     const body = await readBody(c);
     const opened = wholeNumber(body.opened, maxLiquorBottlesPerEntry, "an opened quantity");
     const unopened = wholeNumber(body.unopened, maxLiquorBottlesPerEntry, "an unopened quantity");
     const quantity = opened + unopened;
     if (quantity > maxLiquorBottlesPerEntry) {
-      throw new RequestError(`Enter up to ${maxLiquorBottlesPerEntry} bottles for opening stock.`);
+      throw new RequestError(`Enter up to ${maxLiquorBottlesPerEntry} bottles.`);
     }
+    if (!opening && quantity === 0) throw new RequestError("Ange minst en flaska du hittade.");
 
     const defaultCost = readCost(body.costMinor);
     const { costsMinor } = body;
@@ -114,17 +115,32 @@ export function liquorRoutes(db: PostgresJsDatabase | undefined) {
     await db.transaction(async (tx) => {
       await lockInventory(tx);
       await requireLiquor(tx, productId);
-      const [entry] = await tx.insert(liquorOpeningStock).values({ productId, accountId, recordedAt: new Date() })
-        .onConflictDoNothing().returning();
-      if (!entry) throw new RequestError("Opening stock has already been recorded for this liquor.", 409);
+      const recordedAt = new Date();
+      const [bottle] = await tx.select({ id: liquorBottles.id }).from(liquorBottles)
+        .where(and(eq(liquorBottles.productId, productId),
+          opening ? undefined : and(present, lte(liquorBottles.arrivedAt, recordedAt)))).limit(1);
+      if (bottle) {
+        throw new RequestError(opening
+          ? "Flaskor har redan registrerats för den här spritprodukten."
+          : "Lagersaldot har ändrats. Stäng och skanna igen.", 409);
+      }
+
+      if (opening) {
+        const [entry] = await tx.insert(liquorOpeningStock).values({ productId, accountId, recordedAt })
+          .onConflictDoNothing().returning({ productId: liquorOpeningStock.productId });
+        if (!entry) throw new RequestError("Opening stock has already been recorded for this liquor.", 409);
+      }
       if (costs.length) {
         await tx.insert(liquorBottles).values(costs.map((costMinor, index) => ({
-          productId, accountId, arrivedAt: entry.recordedAt, openedAt: index < opened ? entry.recordedAt : null, costMinor,
+          productId, accountId, arrivedAt: recordedAt, openedAt: index < opened ? recordedAt : null, costMinor,
         })));
       }
     });
     return c.json({ id: productId }, 201);
-  });
+  };
+
+  routes.post("/:productId/opening-stock", (c) => recordBottles(c, true));
+  routes.post("/:productId/stock-count", (c) => recordBottles(c, false));
 
   routes.post("/:productId/actions", async (c) => {
     const productId = recordId(c.req.param("productId"));

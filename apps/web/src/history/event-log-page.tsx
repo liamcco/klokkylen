@@ -12,7 +12,7 @@ const eventLabel: Record<HistoryEvent["kind"], string> = {
   shipment: "Inköp",
   "stock-count": "Inventering",
   price: "Prisändring",
-  "bottle-arrival": "Spritens ingångslager",
+  "bottle-arrival": "Flaska registrerad i lager",
   "bottle-open": "Flaska öppnad",
   "bottle-empty": "Flaska tömd",
   "bottle-open-reversed": "Flasköppning återställd",

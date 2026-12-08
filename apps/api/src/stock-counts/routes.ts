@@ -6,12 +6,12 @@ import { accountName } from "../auth/account-name";
 import type { ViewerEnv } from "../auth/viewer";
 import { isOutsideCorrectionWindow } from "../../../../shared/corrections";
 import { emptyReports, products, stockCountCorrections, stockCountItems, stockCounts } from "../db/schema";
-import { RequestError, readBody, readText, recordId } from "../http-input";
+import { RequestError, readBody, readEventTime, readText, recordId } from "../http-input";
 import { readCountItems, readCountedAt, readObservation, readOpeningUnitCost } from "./input";
 import { lockInventory } from "../liquor/bottles";
 import { clearPendingReports } from "../reports/reports";
 import { saveStockCount } from "./save";
-import { unitsArrived } from "../shipments/queries";
+import { stockAt, unitsArrived } from "../shipments/queries";
 import { countChronology, latestCountFirst } from "./queries";
 
 export function stockCountRoutes(db: PostgresJsDatabase | undefined) {
@@ -41,6 +41,18 @@ export function stockCountRoutes(db: PostgresJsDatabase | undefined) {
       return count;
     });
     return c.json(count, 201);
+  });
+
+  routes.get("/zero-check", async (c) => {
+    const countedAt = readEventTime(c.req.query("countedAt"), "counted-at time");
+    return c.json(await db.select({
+      id: products.id,
+      name: products.name,
+      active: products.active,
+      expectedStock: stockAt(sql`"products"."id"`, sql`${countedAt.toISOString()}::timestamptz`, true),
+    }).from(products)
+      .where(eq(products.kind, "unit"))
+      .orderBy(asc(sql`lower(${products.name})`), asc(products.id)));
   });
 
   routes.get("/:id", async (c) => {

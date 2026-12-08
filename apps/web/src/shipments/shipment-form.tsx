@@ -130,9 +130,14 @@ export function ShipmentForm({ catalogue, original, onCancel, onSave }: {
 
   function applyScan(product: Product, quantity: string, unitPrice: string) {
     const existing = lines.find((line) => line.productId === product.id);
-    if (existing) return updateLine(existing.key, { quantity, unitPrice });
+    if (existing) {
+      updateLine(existing.key, { quantity, unitPrice });
+      return true;
+    }
+    if (lines.length >= 100) return false;
     const line = { ...draftLine(), productId: product.id, quantity, unitPrice };
     setLines(blankFirstLine ? [line] : [...lines, line]);
+    return true;
   }
 
   const save = useMutation({
@@ -241,7 +246,7 @@ export function ShipmentForm({ catalogue, original, onCancel, onSave }: {
               <Plus aria-hidden="true" /> Lägg till kvittorad
             </Button>
             <Button type="button" variant="outline" className="h-11 max-sm:flex-1" aria-haspopup="dialog"
-              disabled={lines.length >= 100} onClick={() => setScanning(true)}>
+              onClick={() => setScanning(true)}>
               <ScanBarcode aria-hidden="true" /> Skanningsläge
             </Button>
           </div>
@@ -279,11 +284,22 @@ export function ShipmentForm({ catalogue, original, onCancel, onSave }: {
       onDone={() => setScanning(false)}>
       {(product, close) => {
         const line = lines.find((draft) => draft.productId === product.id);
+        const atLimit = !line && lines.length >= 100;
         return <form className="mt-4 grid grid-cols-[minmax(5rem,1fr)_minmax(0,2fr)] items-end gap-x-3 gap-y-2" onSubmit={(event) => {
           event.preventDefault();
-          const data = new FormData(event.currentTarget);
-          applyScan(product, String(data.get("quantity")), String(data.get("unitPrice")));
-          close();
+          const form = event.currentTarget;
+          const data = new FormData(form);
+          const quantity = String(data.get("quantity"));
+          const unitPrice = String(data.get("unitPrice"));
+          const amount = minorAmount(unitPrice);
+          const priceInput = form.elements.namedItem("unitPrice");
+          if (priceInput instanceof HTMLInputElement &&
+              (amount === null || !Number.isFinite(amount))) {
+            priceInput.setCustomValidity("Ange ett giltigt inköpspris med högst två decimaler.");
+            priceInput.reportValidity();
+            return;
+          }
+          if (applyScan(product, quantity, unitPrice)) close();
         }}>
           <Label className="grid gap-2">Antal
             <Input name="quantity" type="number" className="h-11 tabular-nums" inputMode="numeric" required
@@ -291,9 +307,13 @@ export function ShipmentForm({ catalogue, original, onCancel, onSave }: {
           </Label>
           <Label className="grid gap-2">Inköpspris per {product.container === "can" ? "burk" : "flaska"} (SEK)
             <Input name="unitPrice" inputMode="decimal" className="h-11 tabular-nums" required
-              defaultValue={line?.unitPrice ?? amountText(product.purchasePriceMinor)} />
+              defaultValue={line?.unitPrice ?? amountText(product.purchasePriceMinor)}
+              onChange={(event) => event.currentTarget.setCustomValidity("")} />
           </Label>
-          <div className="col-span-2"><ScannedProductActions /></div>
+          {atLimit && <Alert variant="destructive" className="col-span-2">
+            <AlertTitle>Inköpet kan innehålla högst 100 kvittorader.</AlertTitle>
+          </Alert>}
+          <div className="col-span-2"><ScannedProductActions disabled={atLimit} /></div>
         </form>;
       }}
     </ProductScanner>}

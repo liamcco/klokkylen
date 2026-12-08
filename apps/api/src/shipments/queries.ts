@@ -1,4 +1,4 @@
-import { sql, type SQLWrapper } from "drizzle-orm";
+import { sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type { InventoryValue, Shipment } from "../../../../shared/shipments";
 
@@ -15,9 +15,12 @@ export function unitsArrived(productId: SQLWrapper, after: SQLWrapper, through: 
   )`;
 }
 
-export function stockAt(productId: SQLWrapper, through: SQLWrapper) {
-  return sql<number>`(
-    select coalesce(latest.quantity, 0) + ${unitsArrived(productId, sql`latest.counted_at`, through)}
+export function stockAt(productId: SQLWrapper, through: SQLWrapper): SQL<number>;
+export function stockAt(productId: SQLWrapper, through: SQLWrapper, unknownWhenUntracked: true): SQL<number | null>;
+export function stockAt(productId: SQLWrapper, through: SQLWrapper, unknownWhenUntracked = false) {
+  const unobserved = unknownWhenUntracked ? sql`nullif(arrivals.quantity, 0)` : sql`arrivals.quantity`;
+  return sql<number | null>`(
+    select coalesce(latest.quantity + arrivals.quantity, ${unobserved})
     from (values (1)) as inventory(seed)
     left join lateral (
       select item.quantity, count.counted_at
@@ -25,6 +28,7 @@ export function stockAt(productId: SQLWrapper, through: SQLWrapper) {
       where item.product_id = ${productId} and count.counted_at <= ${through}
       order by count.counted_at desc, count.saved_at desc, count.id desc limit 1
     ) latest on true
+    cross join lateral (select ${unitsArrived(productId, sql`latest.counted_at`, through)} as quantity) arrivals
   )`;
 }
 

@@ -1,8 +1,7 @@
 import { useId, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ScanBarcode, Search } from "lucide-react";
-import type { Product } from "../../../../shared/catalogue";
-import { maxStockQuantity, needsZeroCheck, type StockCountSummary } from "../../../../shared/stock-counts";
+import { maxStockQuantity, needsZeroCheck, type StockCountSummary, type ZeroCheckDrink } from "../../../../shared/stock-counts";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
 import { Input } from "~/shared/ui/input";
@@ -25,7 +24,7 @@ export function CountForm({ onSave, onCancel }: {
   const [entered, setEntered] = useState<Record<string, string>>({});
   const [scanning, setScanning] = useState(false);
   // Fixed when the zero check opens, so rows stay put once they get an amount.
-  const [zeroCheck, setZeroCheck] = useState<Product[] | null>(null);
+  const [zeroCheck, setZeroCheck] = useState<ZeroCheckDrink[] | null>(null);
   const queryClient = useQueryClient();
   const catalogue = useQuery(productsQuery);
   const drinks = catalogue.data?.products.filter((product) => product.kind === "unit") ?? [];
@@ -34,26 +33,32 @@ export function CountForm({ onSave, onCancel }: {
     .filter((drink) => drink.name.toLocaleLowerCase("sv-SE").includes(term) || drink.barcodes.includes(term))
     .map(({ id }) => id));
   const enteredCount = drinks.filter(({ id }) => entered[id]).length;
-  const zeroCheckDue = drinks.filter((drink) => !entered[drink.id] && needsZeroCheck(drink));
+  const hasUncounted = enteredCount < drinks.length;
   const zeroCheckAnswered = zeroCheck?.filter(({ id }) => entered[id]).length ?? 0;
   const save = useMutation({
-    mutationFn: (data: FormData) => {
-      const items = drinks.flatMap(({ id }) => {
-        const quantity = data.get(`quantity-${id}`);
-        return quantity === "" || quantity === null ? [] : [{
-          productId: id, quantity: Number(quantity), note: data.get(`note-${id}`),
-        }];
-      });
-      if (!items.length) throw new Error("Ange ett antal för minst en dryck.");
+    mutationFn: async (data: FormData) => {
       const time = readLocalDateTime(String(data.get("countedAt")), "tid för inventeringen", openedAt);
-      return stockCountRequest<StockCountSummary>("", jsonRequest("POST", {
-        countedAt: time.toISOString(),
-        items,
-      }));
+      const countedAt = time.toISOString();
+      if (!zeroCheck && hasUncounted) {
+        const query = new URLSearchParams({ countedAt });
+        const stock = await stockCountRequest<ZeroCheckDrink[]>(`/zero-check?${query}`);
+        const due = stock.filter((drink) => !entered[drink.id] && needsZeroCheck(drink));
+        if (due.length) {
+          setZeroCheck(due);
+          requestAnimationFrame(() => document.getElementById(`${formId}-zero-check`)?.focus());
+          return;
+        }
+      }
+      const items = Object.entries(entered).flatMap(([id, quantity]) => quantity === "" ? [] : [{
+        productId: id, quantity: Number(quantity), note: data.get(`note-${id}`),
+      }]);
+      if (!items.length) throw new Error("Ange ett antal för minst en dryck.");
+      return stockCountRequest<StockCountSummary>("", jsonRequest("POST", { countedAt, items }));
     },
-    onSuccess: async ({ id, countedAt }) => {
+    onSuccess: async (saved) => {
+      if (!saved) return;
       await refreshStock(queryClient);
-      onSave(id, countedAt);
+      onSave(saved.id, saved.countedAt);
     },
   });
 
@@ -64,12 +69,6 @@ export function CountForm({ onSave, onCancel }: {
   return <>
     <form onSubmit={(event) => {
       event.preventDefault();
-      if (!zeroCheck && zeroCheckDue.length) {
-        save.reset();
-        setZeroCheck(zeroCheckDue);
-        requestAnimationFrame(() => document.getElementById(`${formId}-zero-check`)?.focus());
-        return;
-      }
       save.mutate(new FormData(event.currentTarget));
     }} onInvalid={(event) => {
       const input = event.target;
@@ -182,8 +181,10 @@ export function CountForm({ onSave, onCancel }: {
             ? <Button type="button" variant="outline" className="h-11" onClick={() => setZeroCheck(null)}>Tillbaka</Button>
             : <Button type="button" variant="outline" className="h-11" onClick={onCancel}>Avbryt</Button>}
           <Button type="submit" className="h-11"
-            disabled={save.isPending || (zeroCheck ? zeroCheckAnswered < zeroCheck.length : !enteredCount && !zeroCheckDue.length)}>
-            {save.isPending ? "Sparar…" : !zeroCheck && zeroCheckDue.length ? "Nästa: nollinventering" : "Spara inventering"}
+            disabled={save.isPending || (zeroCheck ? zeroCheckAnswered < zeroCheck.length : !drinks.length)}>
+            {!zeroCheck && hasUncounted
+              ? save.isPending ? "Kontrollerar lager…" : "Fortsätt"
+              : save.isPending ? "Sparar…" : "Spara inventering"}
           </Button>
         </div>
       </fieldset>

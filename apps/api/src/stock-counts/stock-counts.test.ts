@@ -3,7 +3,7 @@ import postgres from "postgres";
 import { createApp } from "../app";
 import { signedInAsAdmin } from "../auth/test-access";
 import type { FridgeDrink, ProductList } from "../../../../shared/catalogue";
-import type { StockCount, StockCountSummary } from "../../../../shared/stock-counts";
+import type { StockCount, StockCountSummary, ZeroCheckDrink } from "../../../../shared/stock-counts";
 
 const databaseUrl = process.env.CATALOGUE_TEST_DATABASE_URL;
 const client = databaseUrl ? postgres(databaseUrl) : undefined;
@@ -49,6 +49,24 @@ async function countDetails(id: string) {
 function correctionPath(countId: string, productId: string) {
   return `/stock-counts/${countId}/items/${productId}/corrections`;
 }
+
+integrationTest("zero check distinguishes known zero from stock that was untracked at the count time", async () => {
+  const observed = await register();
+  const untracked = await register();
+  const firstCountAt = "2026-01-02T16:00:00.000Z";
+  await saveCount([{ productId: observed.id, quantity: 0 }], firstCountAt);
+
+  const stockAt = async (countedAt: string) => {
+    const query = new URLSearchParams({ countedAt });
+    const response = await request("/stock-counts/zero-check?" + query);
+    expect(response.status).toBe(200);
+    const drinks = await response.json() as ZeroCheckDrink[];
+    return [observed.id, untracked.id].map((id) => drinks.find((drink) => drink.id === id)?.expectedStock);
+  };
+
+  expect(await stockAt("2026-01-01T16:00:00.000Z")).toEqual([null, null]);
+  expect(await stockAt(firstCountAt)).toEqual([0, null]);
+});
 
 integrationTest("reconciles partial and backdated counts using each drink's own last observation", async () => {
   const beer = await register();

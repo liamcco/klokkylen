@@ -1,0 +1,95 @@
+import { Dialog } from "@base-ui/react/dialog";
+import { useQuery } from "@tanstack/react-query";
+import { useRef, useState, type ReactNode } from "react";
+import type { Product, ProductDetails } from "../../../../shared/catalogue";
+import { Alert, AlertTitle } from "~/shared/ui/alert";
+import { BarcodeCamera } from "~/shared/ui/barcode-camera";
+import { Button } from "~/shared/ui/button";
+import { AppDialog } from "~/shared/ui/dialog";
+import { productsQuery } from "./api";
+import { drinkMeasurements } from "./format";
+import { RegisterScannedProduct } from "./register-scanned-product";
+
+/** Scan mode: matches barcodes to the catalogue, registers unknown ones, and shows `children` for the scanned product. */
+export function ProductScanner({ accepts, rejection, kind, onDone, children }: {
+  /** Whether a scanned catalogue product can be used here. */
+  accepts: (product: Product) => boolean;
+  /** Shown when a scanned catalogue product can't be used here. */
+  rejection: (product: Product) => string;
+  /** The kind an unknown barcode is registered as by default. */
+  kind: ProductDetails["kind"];
+  onDone: () => void;
+  /** The form for a scanned product. Call `close` to go back to scanning. */
+  children: (product: Product, close: () => void) => ReactNode;
+}) {
+  const done = useRef<HTMLButtonElement>(null);
+  const [product, setProduct] = useState<Product | null>(null);
+  const [unknownBarcode, setUnknownBarcode] = useState<string | null>(null);
+  const [notice, setNotice] = useState("");
+  const catalogue = useQuery(productsQuery);
+  const lastBarcode = useRef<string | undefined>(undefined);
+  const missedFrame = useRef(false);
+  const measurements = product ? drinkMeasurements(product) : "";
+
+  return (
+    <AppDialog open onClose={onDone} title="Skanningsläge"
+      description="Rikta kameran mot streckkoden på burken eller flaskan.">
+      <BarcodeCamera onFrame={(barcode, { showError }) => {
+        // Wait for two missed frames before accepting the same code again.
+        if (!barcode) {
+          if (missedFrame.current) lastBarcode.current = undefined;
+          missedFrame.current = true;
+          return;
+        }
+        missedFrame.current = false;
+        if (product || unknownBarcode || barcode === lastBarcode.current || !catalogue.data) return;
+        lastBarcode.current = barcode;
+        setNotice("");
+        const match = catalogue.data.products.find((item) => item.barcodes.includes(barcode));
+        if (!match) setUnknownBarcode(barcode);
+        else if (accepts(match)) setProduct(match);
+        else showError(rejection(match));
+      }} />
+      {notice && <Alert variant="destructive" className="mt-3"><AlertTitle>{notice}</AlertTitle></Alert>}
+      <div className="dialog-actions">
+        <Button ref={done} type="button" className="h-11" onClick={onDone}>Klar</Button>
+      </div>
+
+      {unknownBarcode && <RegisterScannedProduct barcode={unknownBarcode} kind={kind}
+        onCancel={() => setUnknownBarcode(null)}
+        onSave={(registered) => {
+          setUnknownBarcode(null);
+          if (accepts(registered)) setProduct(registered);
+          else setNotice(rejection(registered));
+        }} />}
+
+      <Dialog.Root open={Boolean(product)} disablePointerDismissal onOpenChange={(open) => {
+        if (!open) setProduct(null);
+      }}>
+        <Dialog.Portal>
+          <Dialog.Backdrop className="fixed inset-0 z-50 bg-foreground/55" />
+          <Dialog.Popup finalFocus={done}
+            className="fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-sm -translate-1/2 overflow-y-auto rounded-2xl border bg-card p-4 shadow-xl outline-none sm:p-5">
+            {product && <>
+              <Dialog.Title className="text-lg font-semibold wrap-anywhere">{product.name}</Dialog.Title>
+              {measurements && <Dialog.Description className="mt-1 text-sm text-muted-foreground">
+                {measurements}
+              </Dialog.Description>}
+              {children(product, () => setProduct(null))}
+            </>}
+          </Dialog.Popup>
+        </Dialog.Portal>
+      </Dialog.Root>
+    </AppDialog>
+  );
+}
+
+/** Cancel and submit buttons for a scanned product's form. */
+export function ScannedProductActions() {
+  return (
+    <div className="mt-2 flex flex-wrap justify-end gap-2">
+      <Dialog.Close render={<Button type="button" variant="outline" className="h-11" />}>Avbryt</Dialog.Close>
+      <Button type="submit" className="h-11">Spara och fortsätt</Button>
+    </div>
+  );
+}

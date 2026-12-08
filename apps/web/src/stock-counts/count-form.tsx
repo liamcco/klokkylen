@@ -12,8 +12,8 @@ import { localDateTime, readLocalDateTime } from "~/shared/date-time";
 import { DateTimeField } from "~/shared/ui/date-picker";
 import { productsQuery } from "../catalogue/api";
 import { drinkMeasurements } from "../catalogue/format";
+import { ProductScanner, ScannedProductActions } from "../catalogue/product-scanner";
 import { refreshStock, stockCountRequest } from "./api";
-import { CountScanner } from "./count-scanner";
 
 export function CountForm({ onSave, onCancel }: {
   onSave: (id: string, countedAt: string) => void;
@@ -188,10 +188,21 @@ export function CountForm({ onSave, onCancel }: {
         </div>
       </fieldset>
     </form>
-    {scanning && <CountScanner drinks={drinks} quantities={entered} onDone={() => setScanning(false)}
-      onQuantity={(id, value) => {
-        setQuantity(id, value);
+    {scanning && <ProductScanner kind="unit" accepts={(product) => product.kind === "unit"}
+      rejection={() => "Streckkoden hör till sprit. Sprit inventeras på sidan Sprit."}
+      onDone={() => setScanning(false)}>
+      {(drink, close) => <form className="mt-4 grid gap-2" onSubmit={(event) => {
+        event.preventDefault();
+        setQuantity(drink.id, String(new FormData(event.currentTarget).get("quantity")));
         setSearch("");
-      }} />}
+        close();
+      }}>
+        <Label htmlFor={`${formId}-scan-qty`}>Antal</Label>
+        <Input id={`${formId}-scan-qty`} name="quantity" defaultValue={entered[drink.id] ?? ""}
+          type="number" className="h-11 tabular-nums" inputMode="numeric"
+          min={0} max={maxStockQuantity} step={1} required />
+        <ScannedProductActions />
+      </form>}
+    </ProductScanner>}
   </>;
 }

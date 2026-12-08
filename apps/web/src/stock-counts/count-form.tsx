@@ -61,16 +61,19 @@ export function CountForm({ onSave, onCancel }: {
     setEntered((current) => ({ ...current, [id]: value }));
   }
 
+  const savingPartial = save.isPending && save.variables.get("intent") === "partial";
+
   return <>
     <form onSubmit={(event) => {
       event.preventDefault();
-      if (!zeroCheck && zeroCheckDue.length) {
+      const data = new FormData(event.currentTarget, event.nativeEvent.submitter);
+      if (data.get("intent") !== "partial" && !zeroCheck && zeroCheckDue.length) {
         save.reset();
         setZeroCheck(zeroCheckDue);
         requestAnimationFrame(() => document.getElementById(`${formId}-zero-check`)?.focus());
         return;
       }
-      save.mutate(new FormData(event.currentTarget));
+      save.mutate(data);
     }} onInvalid={(event) => {
       const input = event.target;
       if (input instanceof HTMLInputElement && input.closest("li[hidden]")) {
@@ -92,7 +95,7 @@ export function CountForm({ onSave, onCancel }: {
           </Label>
         </div>
         <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm text-muted-foreground">Ange antal för det du hittar. Drycker du inte räknar bekräftar du i nollinventeringen.</p>
+          <p className="text-sm text-muted-foreground">Ange 0 om drycken är slut. Vid en delinventering sparas bara drycker med angivet antal.</p>
           <Button type="button" variant="outline" className="h-11" aria-haspopup="dialog"
             disabled={!drinks.length} onClick={() => setScanning(true)}>
             <ScanBarcode aria-hidden="true" /> Skanningsläge
@@ -183,8 +186,12 @@ export function CountForm({ onSave, onCancel }: {
             : <Button type="button" variant="outline" className="h-11" onClick={onCancel}>Avbryt</Button>}
           <Button type="submit" className="h-11"
             disabled={save.isPending || (zeroCheck ? zeroCheckAnswered < zeroCheck.length : !enteredCount && !zeroCheckDue.length)}>
-            {save.isPending ? "Sparar…" : !zeroCheck && zeroCheckDue.length ? "Nästa: nollinventering" : "Spara inventering"}
+            {save.isPending && !savingPartial ? "Sparar…" : !zeroCheck && zeroCheckDue.length ? "Nästa: nollinventering" : "Spara inventering"}
           </Button>
+          {!zeroCheck && <Button type="submit" name="intent" value="partial" variant="outline" className="h-11"
+            disabled={!enteredCount || save.isPending}>
+            {savingPartial ? "Sparar…" : "Spara delinventering"}
+          </Button>}
         </div>
       </fieldset>
     </form>

@@ -25,8 +25,13 @@ export function BottleCostField({ costMinor = null, label = "Inköpspris (SEK)",
   </Label>;
 }
 
-export function OpeningStockForm({ id, onClose }: { id: string; onClose: () => void }) {
-  const save = useLiquorSave(`/${id}/opening-stock`, onClose);
+export function LiquorStockForm({ id, opening = false, onClose, onSave }: {
+  id: string;
+  opening?: boolean;
+  onClose: () => void;
+  onSave: () => void;
+}) {
+  const save = useLiquorSave(`/${id}/${opening ? "opening-stock" : "stock-count"}`, onSave);
   const [opened, setOpened] = useState("0");
   const [unopened, setUnopened] = useState("0");
   const [individual, setIndividual] = useState(false);
@@ -41,7 +46,7 @@ export function OpeningStockForm({ id, onClose }: { id: string; onClose: () => v
     }));
   }}>
     <fieldset disabled={save.isPending} className="grid min-w-0 gap-3">
-      <legend className="mb-2 font-medium">Registrera ingångslager</legend>
+      <legend className="mb-2 font-medium">{opening ? "Registrera ingångslager" : "Flaskor du hittade"}</legend>
       <div className="grid gap-3 sm:grid-cols-3">
         <Label className="grid gap-2">Öppnade flaskor
           <Input type="number" min={0} max={maxLiquorBottlesPerEntry} required value={opened} onChange={(event) => setOpened(event.target.value)} />
@@ -62,7 +67,8 @@ export function OpeningStockForm({ id, onClose }: { id: string; onClose: () => v
           Array.from({ length: count }, (_, index) => <BottleCostField key={`${state}-${index}`} name="bottleCost"
             label={`${state} bottle ${index + 1} purchase cost (SEK)`} />))}
       </div>}
-      <FormActions label="Spara ingångslager" save={save} onClose={onClose} />
+      <FormActions label={opening ? "Spara ingångslager" : "Spara inventering"} save={save} onClose={onClose}
+        disabled={!validQuantities || (!opening && quantity === 0)} />
     </fieldset>
   </form>;
 }
@@ -91,11 +97,16 @@ export function EmptyForm({ initial, onSubmit, onClose, save }: {
 
 type SaveState = { error: Error | null; isPending: boolean };
 
-export function FormActions({ label, save, onClose }: { label: string; save: SaveState; onClose: () => void }) {
+export function FormActions({ label, save, onClose, disabled = false }: {
+  label: string;
+  save: SaveState;
+  onClose: () => void;
+  disabled?: boolean;
+}) {
   return <>
     {save.error && <Alert variant="destructive"><AlertTitle>{save.error.message}</AlertTitle></Alert>}
     <div className="flex flex-wrap gap-2">
-      <Button type="submit">{save.isPending ? "Sparar…" : label}</Button>
+      <Button type="submit" disabled={disabled}>{save.isPending ? "Sparar…" : label}</Button>
       <Button type="button" variant="outline" onClick={onClose}>Avbryt</Button>
     </div>
   </>;

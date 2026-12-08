@@ -90,6 +90,26 @@ integrationTest("keeps bottle history visible after a purchased bottle is emptie
   });
 });
 
+integrationTest("counts found bottles after stock runs out and rejects a concurrent second count", async () => {
+  const productId = await register();
+  await post("/shipments", {
+    arrivedAt: "2025-01-02T14:00:00.000Z",
+    lines: [{ productId, quantity: 1, netAmountMinor: 10000 }],
+  });
+  await post(`/liquor/${productId}/actions`, { action: "empty" });
+  const path = `/liquor/${productId}/stock-count`;
+  expect((await request(path, "POST", { opened: 0, unopened: 0 })).status).toBe(400);
+
+  const count = { opened: 1, unopened: 1 };
+  const responses = await Promise.all([request(path, "POST", count), request(path, "POST", count)]);
+  expect(responses.map(({ status }) => status).sort()).toEqual([201, 409]);
+  expect(await counts(productId)).toMatchObject({ opened: 1, unopened: 1, hasOpeningStock: false });
+  expect((await request(`/liquor/${productId}/opening-stock`, "POST", count)).status).toBe(409);
+  const stock = (await bottles(productId)).filter(({ emptiedAt }) => !emptiedAt);
+  expect(stock).toHaveLength(2);
+  expect(stock.every(({ costMinor, shipmentId }) => costMinor === null && shipmentId === null)).toBe(true);
+});
+
 integrationTest("group actions use arrival order, and corrections keep their prior values", async () => {
   const productId = await register();
   const actions = `/liquor/${productId}/actions`;

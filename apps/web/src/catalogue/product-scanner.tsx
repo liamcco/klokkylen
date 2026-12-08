@@ -11,7 +11,7 @@ import { drinkMeasurements } from "./format";
 import { RegisterScannedProduct } from "./register-scanned-product";
 
 /** Scan mode: matches barcodes to the catalogue, registers unknown ones, and shows `children` for the scanned product. */
-export function ProductScanner({ accepts, rejection, registerKind, onDone, onScan, children }: {
+export function ProductScanner({ accepts, rejection, registerKind, onDone, onScan, onUnknown, children }: {
   /** Whether a scanned catalogue product can be used here. */
   accepts: (product: Product) => boolean;
   /** Shown when a scanned catalogue product can't be used here. */
@@ -21,6 +21,7 @@ export function ProductScanner({ accepts, rejection, registerKind, onDone, onSca
   onDone: () => void;
   /** Takes the scanned product instead of showing `children`. */
   onScan?: (product: Product) => void;
+  onUnknown?: (barcode: string) => void;
   /** The form for a scanned product. Call `close` to go back to scanning. */
   children?: (product: Product, close: () => void) => ReactNode;
 }) {
@@ -60,6 +61,8 @@ export function ProductScanner({ accepts, rejection, registerKind, onDone, onSca
           else showError(rejection(match));
         } else if (registerKind) {
           setUnknownBarcode(barcode);
+        } else if (onUnknown) {
+          onUnknown(barcode);
         } else {
           showError("Okänd streckkod. Registrera nya drycker under Inköp.");
         }

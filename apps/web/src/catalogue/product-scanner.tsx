@@ -11,7 +11,7 @@ import { drinkMeasurements } from "./format";
 import { RegisterScannedProduct } from "./register-scanned-product";
 
 /** Scan mode: matches barcodes to the catalogue, registers unknown ones, and shows `children` for the scanned product. */
-export function ProductScanner({ accepts, rejection, kind, onDone, children }: {
+export function ProductScanner({ accepts, rejection, kind, onDone, onScan, children }: {
   /** Whether a scanned catalogue product can be used here. */
   accepts: (product: Product) => boolean;
   /** Shown when a scanned catalogue product can't be used here. */
@@ -19,8 +19,10 @@ export function ProductScanner({ accepts, rejection, kind, onDone, children }: {
   /** The kind an unknown barcode is registered as by default. */
   kind: ProductDetails["kind"];
   onDone: () => void;
+  /** Takes the scanned product instead of showing `children`. */
+  onScan?: (product: Product) => void;
   /** The form for a scanned product. Call `close` to go back to scanning. */
-  children: (product: Product, close: () => void) => ReactNode;
+  children?: (product: Product, close: () => void) => ReactNode;
 }) {
   const done = useRef<HTMLButtonElement>(null);
   const [product, setProduct] = useState<Product | null>(null);
@@ -30,6 +32,7 @@ export function ProductScanner({ accepts, rejection, kind, onDone, children }: {
   const lastBarcode = useRef<string | undefined>(undefined);
   const missedFrame = useRef(false);
   const measurements = product ? drinkMeasurements(product) : "";
+  const pick = onScan ?? setProduct;
 
   return (
     <AppDialog open onClose={onDone} title="Skanningsläge"
@@ -47,7 +50,7 @@ export function ProductScanner({ accepts, rejection, kind, onDone, children }: {
         setNotice("");
         const match = catalogue.data.products.find((item) => item.barcodes.includes(barcode));
         if (!match) setUnknownBarcode(barcode);
-        else if (accepts(match)) setProduct(match);
+        else if (accepts(match)) pick(match);
         else showError(rejection(match));
       }} />
       {notice && <Alert variant="destructive" className="mt-3"><AlertTitle>{notice}</AlertTitle></Alert>}
@@ -59,7 +62,7 @@ export function ProductScanner({ accepts, rejection, kind, onDone, children }: {
         onCancel={() => setUnknownBarcode(null)}
         onSave={(registered) => {
           setUnknownBarcode(null);
-          if (accepts(registered)) setProduct(registered);
+          if (accepts(registered)) pick(registered);
           else setNotice(rejection(registered));
         }} />}
 
@@ -75,7 +78,7 @@ export function ProductScanner({ accepts, rejection, kind, onDone, children }: {
               {measurements && <Dialog.Description className="mt-1 text-sm text-muted-foreground">
                 {measurements}
               </Dialog.Description>}
-              {children(product, () => setProduct(null))}
+              {children?.(product, () => setProduct(null))}
             </>}
           </Dialog.Popup>
         </Dialog.Portal>

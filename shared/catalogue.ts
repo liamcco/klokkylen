@@ -81,3 +81,8 @@ export type FridgeDrink = Pick<Product, "id" | "name" | "description" | "product
   shelf: NonNullable<Product["shelf"]>;
   container: NonNullable<Product["container"]>;
 };
+
+/** Product fields suggested by Open Food Facts for a scanned barcode. Any of them may be unknown. */
+export type BarcodeSuggestion = Pick<ProductDetails, "volumeMl" | "alcoholByVolume" | "imageUrl" | "container" | "shelf"> & {
+  name: string | null;
+};

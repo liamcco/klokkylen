@@ -1,4 +1,5 @@
 import { Dialog } from "@base-ui/react/dialog";
+import { useQuery } from "@tanstack/react-query";
 import { useId, useRef, useState } from "react";
 import type { Product } from "../../../../shared/catalogue";
 import { maxStockQuantity } from "../../../../shared/stock-counts";
@@ -7,7 +8,9 @@ import { Button } from "~/shared/ui/button";
 import { AppDialog } from "~/shared/ui/dialog";
 import { Input } from "~/shared/ui/input";
 import { Label } from "~/shared/ui/label";
+import { productsQuery } from "../catalogue/api";
 import { drinkMeasurements } from "../catalogue/format";
+import { RegisterScannedProduct } from "../catalogue/register-scanned-product";
 
 export function CountScanner({ drinks, quantities, onQuantity, onDone }: {
   drinks: Product[];
@@ -19,6 +22,8 @@ export function CountScanner({ drinks, quantities, onQuantity, onDone }: {
   const input = useRef<HTMLInputElement>(null);
   const done = useRef<HTMLButtonElement>(null);
   const [drink, setDrink] = useState<Product | null>(null);
+  const [unknownBarcode, setUnknownBarcode] = useState<string | null>(null);
+  const catalogue = useQuery(productsQuery);
   const lastBarcode = useRef<string | undefined>(undefined);
   const missedFrame = useRef(false);
   const measurements = drink ? drinkMeasurements(drink) : "";
@@ -34,15 +39,24 @@ export function CountScanner({ drinks, quantities, onQuantity, onDone }: {
           return;
         }
         missedFrame.current = false;
-        if (drink || barcode === lastBarcode.current) return;
+        if (drink || unknownBarcode || barcode === lastBarcode.current) return;
         lastBarcode.current = barcode;
         const match = drinks.find((product) => product.barcodes.includes(barcode));
         if (match) setDrink(match);
-        else showError("Ingen dryck i inventeringen matchar streckkoden.");
+        else if (catalogue.data?.products.some((product) => product.barcodes.includes(barcode))) {
+          showError("Streckkoden hör till sprit. Sprit inventeras på sidan Sprit.");
+        } else if (catalogue.data) setUnknownBarcode(barcode);
       }} />
       <div className="dialog-actions">
         <Button ref={done} type="button" className="h-11" onClick={onDone}>Klar</Button>
       </div>
+
+      {unknownBarcode && <RegisterScannedProduct barcode={unknownBarcode} kind="unit"
+        onCancel={() => setUnknownBarcode(null)}
+        onSave={(product) => {
+          setUnknownBarcode(null);
+          setDrink(product);
+        }} />}
 
       <Dialog.Root open={Boolean(drink)} disablePointerDismissal onOpenChange={(open) => {
         if (!open) setDrink(null);

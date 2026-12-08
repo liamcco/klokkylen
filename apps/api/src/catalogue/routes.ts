@@ -10,6 +10,7 @@ import { lockInventory } from "../liquor/bottles";
 import { addEmptyReport, hasPendingReport } from "../reports/reports";
 import { expectedStock } from "../stock-counts/queries";
 import { readPrice, readProduct } from "./input";
+import { lookupBarcode } from "./open-food-facts";
 import { catalogueTags, visibleFridgeDrink } from "./queries";
 
 const osloDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Oslo", dateStyle: "short" });
@@ -120,6 +121,17 @@ export function catalogueRoutes(db: PostgresJsDatabase | undefined) {
       }
     });
     return c.json({ hearted });
+  });
+
+  routes.get("/barcode-lookup/:barcode", async (c) => {
+    const barcode = c.req.param("barcode");
+    if (!/^\d{8,14}$/.test(barcode)) throw new RequestError("Enter a barcode of 8 to 14 digits.");
+    try {
+      return c.json({ product: await lookupBarcode(barcode) });
+    } catch (error) {
+      console.error("Open Food Facts lookup failed", error);
+      return c.json({ error: "Open Food Facts svarar inte just nu." }, 502);
+    }
   });
 
   routes.get("/tags", async (c) => {

@@ -16,18 +16,21 @@ import { readOptionalDecimal, readPriceFields, shelfLabels } from "./format";
 import { PriceFields } from "./price-fields";
 import { TagField } from "./tag-field";
 
-export function ProductForm({ product, today, refresh, onSave, onCancel }: {
+export function ProductForm({ product, draft, today, refresh, onSave, onCancel }: {
   product?: Product;
+  /** Starting values for a new product, such as a scanned barcode and its Open Food Facts details. */
+  draft?: Partial<ProductDetails>;
   today: string;
   refresh: (id: string) => Promise<void>;
   onSave: (id: string) => void;
   onCancel: () => void;
 }) {
-  const [kind, setKind] = useState<ProductDetails["kind"]>(product?.kind ?? "unit");
-  const [shelf, setShelf] = useState<ProductDetails["shelf"]>(product?.shelf ?? null);
-  const [abv, setAbv] = useState(product?.alcoholByVolume?.toString() ?? "");
-  const [barcodes, setBarcodes] = useState(product?.barcodes ?? []);
-  const [tags, setTags] = useState(product?.tags ?? []);
+  const initial = product ?? draft;
+  const [kind, setKind] = useState<ProductDetails["kind"]>(initial?.kind ?? "unit");
+  const [shelf, setShelf] = useState<ProductDetails["shelf"]>(initial?.shelf ?? null);
+  const [abv, setAbv] = useState(initial?.alcoholByVolume?.toString() ?? "");
+  const [barcodes, setBarcodes] = useState(initial?.barcodes ?? []);
+  const [tags, setTags] = useState(initial?.tags ?? []);
   const [barcodeDraft, setBarcodeDraft] = useState("");
   const [barcodeError, setBarcodeError] = useState("");
   const isUnit = kind === "unit";
@@ -80,12 +83,12 @@ export function ProductForm({ product, today, refresh, onSave, onCancel }: {
         <div className="grid gap-4">
           <Field>
             <FieldLabel htmlFor="product-name">Namn</FieldLabel>
-            <Input id="product-name" name="name" required maxLength={160} defaultValue={product?.name} />
+            <Input id="product-name" name="name" required maxLength={160} defaultValue={initial?.name} />
           </Field>
           <Field>
             <FieldLabel htmlFor="product-description">Beskrivning (valfri)</FieldLabel>
             <Textarea id="product-description" name="description" rows={2} maxLength={maxProductDescriptionLength}
-              defaultValue={product?.description ?? ""} />
+              defaultValue={initial?.description ?? ""} />
           </Field>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field>
@@ -98,7 +101,7 @@ export function ProductForm({ product, today, refresh, onSave, onCancel }: {
             {isUnit && (
               <Field>
                 <FieldLabel htmlFor="container">Förpackning</FieldLabel>
-                <NativeSelect id="container" name="container" className="w-full" defaultValue={product?.container ?? "can"}>
+                <NativeSelect id="container" name="container" className="w-full" defaultValue={initial?.container ?? "can"}>
                   {containers.map((item) => (
                     <NativeSelectOption key={item} value={item}>{item === "can" ? "Burk" : "Flaska"}</NativeSelectOption>
                   ))}
@@ -110,7 +113,7 @@ export function ProductForm({ product, today, refresh, onSave, onCancel }: {
             <Field>
               <FieldLabel htmlFor="volume">Volym (cl)</FieldLabel>
               <Input id="volume" name="volume" inputMode="decimal" placeholder="33"
-                defaultValue={product?.volumeMl == null ? "" : product.volumeMl / 10} />
+                defaultValue={initial?.volumeMl == null ? "" : initial.volumeMl / 10} />
             </Field>
             <Field>
               <FieldLabel htmlFor="abv">Alkoholhalt (%)</FieldLabel>
@@ -153,18 +156,18 @@ export function ProductForm({ product, today, refresh, onSave, onCancel }: {
           <Field>
             <FieldLabel htmlFor="purchase-price">Inköpspris per burk eller flaska exkl. pant (valfritt, SEK)</FieldLabel>
             <Input id="purchase-price" name="purchasePrice" inputMode="decimal"
-              defaultValue={product?.purchasePriceMinor == null ? "" : (product.purchasePriceMinor / 100).toFixed(2)} />
+              defaultValue={initial?.purchasePriceMinor == null ? "" : (initial.purchasePriceMinor / 100).toFixed(2)} />
           </Field>
           <Field>
             <FieldLabel htmlFor="product-image-url">Bildlänk (valfri)</FieldLabel>
             <Input id="product-image-url" name="imageUrl" type="url" maxLength={maxProductImageUrlLength}
-              defaultValue={product?.imageUrl ?? ""} aria-describedby="product-image-hint" />
-            <FieldDescription id="product-image-hint">Klistra in en direkt bildlänk från {productImageSource(kind, hasAlcohol ? 1 : null)}.</FieldDescription>
+              defaultValue={initial?.imageUrl ?? ""} aria-describedby="product-image-hint" />
+            <FieldDescription id="product-image-hint">Klistra in en direkt bildlänk från {productImageSource(kind, hasAlcohol ? 1 : null)} eller Open Food Facts.</FieldDescription>
           </Field>
           <Field>
             <FieldLabel htmlFor="product-url">Produktlänk (valfri)</FieldLabel>
             <Input id="product-url" name="productUrl" type="url" maxLength={maxProductUrlLength}
-              defaultValue={product?.productUrl ?? ""} />
+              defaultValue={initial?.productUrl ?? ""} />
           </Field>
           <TagField tags={tags} onChange={setTags} disabled={save.isPending} />
         </div>

@@ -1,6 +1,8 @@
+import { Dialog } from "@base-ui/react/dialog";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { createRootRoute, createRoute, createRouter, lazyRouteComponent, Link, Outlet, redirect, RouterProvider, useLocation, useMatchRoute } from "@tanstack/react-router";
-import { StrictMode } from "react";
+import { Menu, X } from "lucide-react";
+import { StrictMode, useState, type MouseEvent } from "react";
 import { createRoot } from "react-dom/client";
 import { fridgeQuery, productsQuery } from "./catalogue/api";
 import { hubSignInHref, sessionQuery, signOut } from "./auth/api";
@@ -161,6 +163,7 @@ declare module "@tanstack/react-router" {
 }
 
 const adminNavLinks = [
+  { to: "/", label: "Kyl" },
   { to: "/admin/products", label: "Produktkatalog" },
   { to: "/admin/stock-records", label: "Inventeringar och inköp" },
   { to: "/admin/reports", label: "Rapporter" },
@@ -169,11 +172,66 @@ const adminNavLinks = [
 ] as const;
 const navActiveOptions = { exact: true, includeSearch: false };
 
-function AppLayout() {
+function AdminMenu({ name }: { name: string | null }) {
+  const [open, setOpen] = useState(false);
   const matchRoute = useMatchRoute();
-  const location = useLocation();
+  const scope = useLocation({ select: (location) => location.search.scope });
   const inEventLog = Boolean(matchRoute({ to: "/admin/history/events" }));
-  const liquorEventLog = inEventLog && location.search.scope === "liquor";
+  const liquorEventLog = inEventLog && scope === "liquor";
+
+  function closeOnLinkClick(event: MouseEvent<HTMLAnchorElement>) {
+    if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+      setOpen(false);
+    }
+  }
+
+  return (
+    <Dialog.Root open={open} onOpenChange={setOpen}>
+      <Dialog.Trigger render={<Button variant="ghost" className="h-11" />}>
+        <Menu aria-hidden="true" /> Meny
+      </Dialog.Trigger>
+      <Dialog.Portal>
+        <Dialog.Backdrop className="fixed inset-0 z-40 bg-foreground/55 motion-safe:transition-opacity data-ending-style:opacity-0 data-starting-style:opacity-0" />
+        <Dialog.Popup className="fixed inset-y-0 right-0 z-40 flex w-80 max-w-[calc(100%-2.5rem)] flex-col border-l bg-card shadow-xl outline-none motion-safe:transition-transform data-ending-style:translate-x-full data-starting-style:translate-x-full">
+          <div className="flex shrink-0 items-center justify-between border-b py-2 pr-2 pl-4">
+            <Dialog.Title className="text-lg font-semibold tracking-tight">Meny</Dialog.Title>
+            <Dialog.Close render={<Button variant="ghost" size="icon" className="size-11" aria-label="Stäng menyn" />}>
+              <X aria-hidden="true" />
+            </Dialog.Close>
+          </div>
+          <nav aria-label="Huvudmeny" className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain p-3">
+            {adminNavLinks.map(({ to, label }) => (
+              <Link key={to} to={to} activeOptions={navActiveOptions} className="nav-link" onClick={closeOnLinkClick}
+                inactiveProps={liquorEventLog && to === "/admin/liquor" ? { "aria-current": "location" } : undefined}>
+                {label}
+              </Link>
+            ))}
+            <Link to="/admin/inventory" search={readInventorySearch} activeOptions={navActiveOptions}
+              className="nav-link" onClick={closeOnLinkClick}
+              inactiveProps={inEventLog && !liquorEventLog ? { "aria-current": "location" } : undefined}>
+              Lager
+            </Link>
+          </nav>
+          <div className="shrink-0 border-t px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+            <AccountActions name={name} />
+          </div>
+        </Dialog.Popup>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+
+function AccountActions({ name }: { name: string | null }) {
+  return (
+    <div className="flex min-w-0 items-center gap-2 text-sm">
+      {name && <span className="min-w-0 wrap-anywhere text-muted-foreground">{name}</span>}
+      <Button variant="ghost" className="ml-auto h-11" onClick={() => void signOutAndReturn()}>Logga ut</Button>
+    </div>
+  );
+}
+
+function AppLayout() {
+  const location = useLocation();
   const { data: session } = useQuery(sessionQuery);
 
   if (!session) {
@@ -187,28 +245,8 @@ function AppLayout() {
   return (
     <>
       <header className="sticky top-0 z-20 border-b bg-card">
-        <div className="layout-width flex flex-wrap items-center justify-between gap-2 py-2">
-          <nav aria-label="Huvudmeny" className="flex flex-wrap gap-1">
-            <Link to="/" preload="viewport" activeOptions={navActiveOptions} className="nav-link">Kyl</Link>
-            {session.admin && (
-              <>
-                {adminNavLinks.map(({ to, label }) => (
-                  <Link key={to} to={to} preload="viewport" activeOptions={navActiveOptions} className="nav-link"
-                    inactiveProps={liquorEventLog && to === "/admin/liquor" ? { "aria-current": "location" } : undefined}>
-                    {label}
-                  </Link>
-                ))}
-                <Link to="/admin/inventory" search={readInventorySearch} preload="viewport" activeOptions={navActiveOptions}
-                  inactiveProps={inEventLog && !liquorEventLog ? { "aria-current": "location" } : undefined} className="nav-link">
-                  Lager
-                </Link>
-              </>
-            )}
-          </nav>
-          <div className="flex items-center gap-2 text-sm">
-            {session.name && <span className="text-muted-foreground">{session.name}</span>}
-            <Button variant="ghost" size="sm" onClick={() => void signOutAndReturn()}>Logga ut</Button>
-          </div>
+        <div className="layout-width flex items-center justify-end py-2">
+          {session.admin ? <AdminMenu name={session.name} /> : <AccountActions name={session.name} />}
         </div>
       </header>
       <main className="layout-width pt-6 pb-10 sm:pt-10">

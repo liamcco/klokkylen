@@ -5,7 +5,7 @@ import { stockAndValueAt } from "../valuation/queries";
 import { estimatedProfitBetween } from "./profit";
 
 const events = sql`
-  select arrived_at as at, 'shipment' as kind, id, null::uuid as product_id from klokkylen.shipments
+  select arrived_at as at, 'stock-purchase' as kind, id, null::uuid as product_id from klokkylen.stock_purchases
   union all
   select counted_at, 'stock-count', id, null from klokkylen.stock_counts
   union all
@@ -16,8 +16,8 @@ const events = sql`
   select action.at, action.kind, bottle.id, bottle.product_id
   from klokkylen.liquor_bottles bottle
   cross join lateral (values
-    (case when bottle.shipment_id is null then bottle.arrived_at end, 'bottle-arrival'),
-    (case when bottle.shipment_id is not null or bottle.opened_at <> bottle.arrived_at then bottle.opened_at end, 'bottle-open'),
+    (case when bottle.stock_purchase_id is null then bottle.arrived_at end, 'bottle-arrival'),
+    (case when bottle.stock_purchase_id is not null or bottle.opened_at <> bottle.arrived_at then bottle.opened_at end, 'bottle-open'),
     (bottle.emptied_at, 'bottle-empty')
   ) action(at, kind)
   where bottle.removed_at is null and action.at is not null
@@ -89,10 +89,10 @@ export async function historyEvents(db: PostgresJsDatabase, range: HistoryRange,
     (${cursor.at}::timestamptz, ${cursor.kind}, ${cursor.id}::uuid)` : sql``;
   const liquorFilter = liquorOnly ? sql`and (
     event.kind in ('bottle-open', 'bottle-empty')
-    or (event.kind = 'shipment' and exists (
-      select 1 from klokkylen.shipment_lines line
+    or (event.kind = 'stock-purchase' and exists (
+      select 1 from klokkylen.stock_purchase_lines line
       join klokkylen.products product on product.id = line.product_id
-      where line.shipment_id = event.id and product.kind = 'liquor'
+      where line.stock_purchase_id = event.id and product.kind = 'liquor'
     ))
   )` : sql``;
   const rows = await db.execute<DatedHistoryEvent>(sql`
@@ -110,7 +110,7 @@ export async function historyEvents(db: PostgresJsDatabase, range: HistoryRange,
     ) page
     left join klokkylen.products product on product.id = page.product_id
     left join klokkylen.accounts account on account.id = case page.kind
-      when 'shipment' then (select account_id from klokkylen.shipments where id = page.id)
+      when 'stock-purchase' then (select account_id from klokkylen.stock_purchases where id = page.id)
       when 'stock-count' then (select account_id from klokkylen.stock_counts where id = page.id)
       when 'price' then (select account_id from klokkylen.selling_prices where id = page.id)
       when 'bottle-arrival' then (select account_id from klokkylen.liquor_bottles where id = page.id)

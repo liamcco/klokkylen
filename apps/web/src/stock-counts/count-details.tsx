@@ -39,7 +39,8 @@ export function CountDetails({ id }: { id: string }) {
       {count.data && <>
         {count.data.savedBy && <p className="mb-2 text-muted-foreground">Sparad av {count.data.savedBy}</p>}
         {count.data.report && <p className="mb-2 text-muted-foreground">
-          Rapport om tomt lager {count.data.report.decision === "confirmed" ? "bekräftad" : "nekad"}.
+          {count.data.report.decision === "confirmed" ? "Drycken rapporterades som slut och inventeringen bekräftade det. "
+            : "Drycken rapporterades som slut, men det fanns dryck kvar vid inventeringen. "}
           Rapporterad <CountTime value={count.data.report.reportedAt} />{count.data.report.reportedBy && ` av ${count.data.report.reportedBy}`}.
         </p>}
         {locked && <p className="mb-2 text-muted-foreground">Inventeringar som är äldre än 30 dagar kan bara visas.</p>}
@@ -59,7 +60,7 @@ export function CountDetails({ id }: { id: string }) {
                 <div><dt>{item.expectedQuantity === null ? "Ingångslager" : "Räknat"}</dt><dd className="font-semibold tabular-nums">{item.quantity}</dd></div>
                 {item.expectedQuantity !== null && <>
                   <div><dt>Förväntat lager</dt><dd className="font-semibold tabular-nums">{item.expectedQuantity}</dd></div>
-                  <div><dt>Beräknad försäljning</dt><dd className="font-semibold tabular-nums">{item.inferredSales}</dd></div>
+                  <div><dt>Uppskattad försäljning</dt><dd className="font-semibold tabular-nums">{item.inferredSales}</dd></div>
                   {item.stockAdjustment > 0 && <div><dt>Lagerjustering</dt><dd className="font-semibold tabular-nums">+{item.stockAdjustment}</dd></div>}
                 </>}
               </dl>

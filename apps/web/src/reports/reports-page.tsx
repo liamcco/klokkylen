@@ -17,7 +17,7 @@ export function ReportsPage() {
   return <>
     <header className="mb-5 border-b pb-4">
       <h1>Rapporter</h1>
-      <p className="mt-2 text-sm text-muted-foreground">Räkna drycken i kylen och i reservlagret innan du bedömer rapporten.</p>
+      <p className="mt-2 text-sm text-muted-foreground">Kontrollera hur många som finns kvar i kylen och reservlagret.</p>
     </header>
     {reports.isPending && <p role="status" className="text-sm text-muted-foreground">Läser in rapporter…</p>}
     {reports.isError && <Alert variant="destructive">
@@ -56,8 +56,8 @@ function ReportRow({ report }: { report: PendingEmptyReport }) {
         </p>
       </div>
       {!denying && <div className="flex flex-wrap gap-2">
-        <Button type="button" disabled={resolve.isPending} onClick={() => resolve.mutate({ decision: "confirmed" })}>Bekräfta 0 kvar</Button>
-        <Button type="button" variant="outline" disabled={resolve.isPending} onClick={() => setDenying(true)}>Neka</Button>
+        <Button type="button" disabled={resolve.isPending} onClick={() => resolve.mutate({ decision: "confirmed" })}>Bekräfta att drycken är slut</Button>
+        <Button type="button" variant="outline" disabled={resolve.isPending} onClick={() => setDenying(true)}>Ange antal kvar</Button>
       </div>}
     </div>
     {denying && <form onSubmit={deny} className="flex flex-wrap items-end gap-2">
@@ -65,7 +65,7 @@ function ReportRow({ report }: { report: PendingEmptyReport }) {
         <Input id={`quantity-${report.id}`} name="quantity" type="number" className="w-28"
           min={1} max={maxStockQuantity} step={1} required autoFocus />
       </Label>
-      <Button type="submit" disabled={resolve.isPending}>Neka och spara</Button>
+      <Button type="submit" disabled={resolve.isPending}>Spara antal</Button>
       <Button type="button" variant="ghost" disabled={resolve.isPending} onClick={() => setDenying(false)}>Avbryt</Button>
     </form>}
     {resolve.isError && <p role="alert" className="text-sm text-destructive">{resolve.error.message}</p>}

@@ -7,7 +7,7 @@ import { wishRequest, wishesQuery } from "./api";
 export function WishlistPage() {
   const wishes = useQuery(wishesQuery);
   return <>
-    <header className="mb-5 border-b pb-4"><h1>Önskelista</h1></header>
+    <header className="mb-5 border-b pb-4"><h1>Önskemål</h1></header>
     {wishes.isPending && <p role="status" className="text-sm text-muted-foreground">Läser in önskemål…</p>}
     {wishes.isError && <Alert variant="destructive">
       <AlertTitle>{wishes.error.message}</AlertTitle>

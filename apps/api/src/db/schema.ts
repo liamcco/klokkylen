@@ -3,7 +3,7 @@ import { boolean, check, date, foreignKey, index, integer, jsonb, numeric, pgSch
 import { containers, productKinds, shelves } from "../../../../shared/catalogue";
 
 import type { BottleState, LiquorBottle } from "../../../../shared/liquor";
-import type { Shipment, ShipmentReceipt } from "../../../../shared/shipments";
+import type { StockPurchase, StockPurchaseReceipt } from "../../../../shared/stock-purchases";
 
 export const klokkylen = pgSchema("klokkylen");
 
@@ -125,7 +125,7 @@ export const stockCountCorrections = klokkylen.table("stock_count_corrections", 
   }),
 ]);
 
-export const shipments = klokkylen.table("shipments", {
+export const stockPurchases = klokkylen.table("stock_purchases", {
   id: uuid().defaultRandom().primaryKey(),
   arrivedAt: timestamp("arrived_at", { withTimezone: true }).notNull(),
   accountId: uuid("account_id").references(() => accounts.id),
@@ -136,13 +136,13 @@ export const shipments = klokkylen.table("shipments", {
   receiptNote: text("receipt_note"),
   revision: integer().notNull().default(1),
 }, (table) => [
-  index("shipments_arrived_idx").on(table.arrivedAt),
-  check("shipments_pant_nonnegative", sql`${table.pantMinor} >= 0 and ${table.returnedPantMinor} >= 0`),
+  index("stock_purchases_arrived_idx").on(table.arrivedAt),
+  check("stock_purchases_pant_nonnegative", sql`${table.pantMinor} >= 0 and ${table.returnedPantMinor} >= 0`),
 ]);
 
-export const shipmentLines = klokkylen.table("shipment_lines", {
+export const stockPurchaseLines = klokkylen.table("stock_purchase_lines", {
   id: uuid().defaultRandom().primaryKey(),
-  shipmentId: uuid("shipment_id").notNull().references(() => shipments.id),
+  stockPurchaseId: uuid("stock_purchase_id").notNull().references(() => stockPurchases.id),
   position: integer().notNull(),
   productId: uuid("product_id").notNull().references(() => products.id),
   quantity: integer().notNull(),
@@ -151,23 +151,23 @@ export const shipmentLines = klokkylen.table("shipment_lines", {
   pantMinor: integer("pant_minor"),
   note: text(),
 }, (table) => [
-  unique("shipment_lines_position").on(table.shipmentId, table.position),
-  index("shipment_lines_product_idx").on(table.productId),
-  check("shipment_lines_positive_quantity", sql`${table.quantity} > 0 and ${table.unitsPerPack} > 0 and ${table.quantity}::bigint * coalesce(${table.unitsPerPack}, 1) <= 2147483647`),
-  check("shipment_lines_nonnegative_amounts", sql`${table.netAmountMinor} >= 0 and ${table.pantMinor} >= 0`),
+  unique("stock_purchase_lines_position").on(table.stockPurchaseId, table.position),
+  index("stock_purchase_lines_product_idx").on(table.productId),
+  check("stock_purchase_lines_positive_quantity", sql`${table.quantity} > 0 and ${table.unitsPerPack} > 0 and ${table.quantity}::bigint * coalesce(${table.unitsPerPack}, 1) <= 2147483647`),
+  check("stock_purchase_lines_nonnegative_amounts", sql`${table.netAmountMinor} >= 0 and ${table.pantMinor} >= 0`),
 ]);
 
-export const shipmentAudit = klokkylen.table("shipment_audit", {
-  shipmentId: uuid("shipment_id").notNull().references(() => shipments.id),
+export const stockPurchaseAudit = klokkylen.table("stock_purchase_audit", {
+  stockPurchaseId: uuid("stock_purchase_id").notNull().references(() => stockPurchases.id),
   revision: integer().notNull(),
   reason: text().notNull(),
   recordedAt: timestamp("recorded_at", { withTimezone: true }).notNull().defaultNow(),
   recordedBy: text("recorded_by"),
   accountId: uuid("account_id").references(() => accounts.id),
-  previousReceipt: jsonb("previous_receipt").$type<ShipmentReceipt>(),
-  previousInventory: jsonb("previous_inventory").$type<Shipment["audit"][number]["previousInventory"]>().notNull(),
+  previousReceipt: jsonb("previous_receipt").$type<StockPurchaseReceipt>(),
+  previousInventory: jsonb("previous_inventory").$type<StockPurchase["audit"][number]["previousInventory"]>().notNull(),
 }, (table) => [
-  primaryKey({ columns: [table.shipmentId, table.revision] }),
+  primaryKey({ columns: [table.stockPurchaseId, table.revision] }),
 ]);
 
 export const liquorOpeningStock = klokkylen.table("liquor_opening_stock", {
@@ -179,9 +179,9 @@ export const liquorOpeningStock = klokkylen.table("liquor_opening_stock", {
 export const liquorBottles = klokkylen.table("liquor_bottles", {
   id: uuid().defaultRandom().primaryKey(),
   productId: uuid("product_id").notNull().references(() => products.id),
-  shipmentId: uuid("shipment_id").references(() => shipments.id),
+  stockPurchaseId: uuid("stock_purchase_id").references(() => stockPurchases.id),
   accountId: uuid("account_id").references(() => accounts.id),
-  shipmentLineId: uuid("shipment_line_id").references(() => shipmentLines.id, { onDelete: "set null" }),
+  stockPurchaseLineId: uuid("stock_purchase_line_id").references(() => stockPurchaseLines.id, { onDelete: "set null" }),
   arrivedAt: timestamp("arrived_at", { withTimezone: true }).notNull(),
   openedAt: timestamp("opened_at", { withTimezone: true }),
   emptiedAt: timestamp("emptied_at", { withTimezone: true }),
@@ -190,7 +190,7 @@ export const liquorBottles = klokkylen.table("liquor_bottles", {
   revision: integer().notNull().default(0),
 }, (table) => [
   index("liquor_bottles_product_idx").on(table.productId, table.arrivedAt, table.id),
-  index("liquor_bottles_shipment_line_idx").on(table.shipmentLineId),
+  index("liquor_bottles_stock_purchase_line_idx").on(table.stockPurchaseLineId),
   check("liquor_bottles_nonnegative_cost", sql`${table.costMinor} >= 0`),
   check("liquor_bottles_chronology", sql`${table.openedAt} >= ${table.arrivedAt} and ${table.emptiedAt} >= coalesce(${table.openedAt}, ${table.arrivedAt})`),
 ]);

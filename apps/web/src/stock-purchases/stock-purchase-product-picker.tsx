@@ -11,7 +11,7 @@ function matchesProduct(product: Product, query: string) {
   return product.name.toLocaleLowerCase("sv-SE").includes(term.toLocaleLowerCase("sv-SE")) || product.barcodes.includes(term);
 }
 
-export function ShipmentProductPicker({ id, products, productId, disabled, onChange }: {
+export function StockPurchaseProductPicker({ id, products, productId, disabled, onChange }: {
   id: string;
   products: Product[];
   productId: string;

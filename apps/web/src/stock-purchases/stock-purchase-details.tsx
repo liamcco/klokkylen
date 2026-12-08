@@ -3,17 +3,17 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import type { ProductList } from "../../../../shared/catalogue";
 import { isOutsideCorrectionWindow } from "../../../../shared/corrections";
-import { recordedReceiptAmount, shipmentUnits, type Shipment, type ShipmentReceipt } from "../../../../shared/shipments";
+import { recordedReceiptAmount, stockPurchaseUnits, type StockPurchase, type StockPurchaseReceipt } from "../../../../shared/stock-purchases";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { AppDialog } from "~/shared/ui/dialog";
 import { Button } from "~/shared/ui/button";
 import { formatPrice } from "../catalogue/format";
-import { shipmentRequest } from "./api";
-import { ShipmentForm } from "./shipment-form";
+import { stockPurchaseRequest } from "./api";
+import { StockPurchaseForm } from "./stock-purchase-form";
 
 const dateTime = new Intl.DateTimeFormat("sv-SE", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Oslo" });
 
-function ShipmentTime({ value }: { value: string }) {
+function StockPurchaseTime({ value }: { value: string }) {
   return <time dateTime={value}>{dateTime.format(new Date(value))}</time>;
 }
 
@@ -32,13 +32,13 @@ function ProductLink({ href, productName }: { href: string; productName: string 
   return null;
 }
 
-function Receipt({ receipt, catalogue }: { receipt: ShipmentReceipt; catalogue: ProductList }) {
+function Receipt({ receipt, catalogue }: { receipt: StockPurchaseReceipt; catalogue: ProductList }) {
   const recorded = recordedReceiptAmount(receipt);
   return (
     <div className="grid gap-2">
       <ul className="divide-y border-y">
         {receipt.lines.map((line, index) => {
-          const units = shipmentUnits(line);
+          const units = stockPurchaseUnits(line);
           const product = catalogue.products.find(({ id }) => id === line.productId);
           const productName = product?.name ?? line.productId;
           return (
@@ -66,15 +66,15 @@ function Receipt({ receipt, catalogue }: { receipt: ShipmentReceipt; catalogue: 
   );
 }
 
-export function ShipmentDetails({ id, catalogue, onSave }: {
+export function StockPurchaseDetails({ id, catalogue, onSave }: {
   id: string;
   catalogue: ProductList;
   onSave?: (id: string, arrivedAt: string) => void;
 }) {
-  const [original, setOriginal] = useState<Shipment | null>(null);
+  const [original, setOriginal] = useState<StockPurchase | null>(null);
   const detail = useQuery({
-    queryKey: ["shipments", id],
-    queryFn: ({ signal }) => shipmentRequest<Shipment>(`/${id}`, { signal }),
+    queryKey: ["stock-purchases", id],
+    queryFn: ({ signal }) => stockPurchaseRequest<StockPurchase>(`/${id}`, { signal }),
   });
   if (detail.isPending) return <p role="status" className="text-muted-foreground">Läser in inköp…</p>;
   if (detail.isError) return <Alert variant="destructive">
@@ -82,29 +82,29 @@ export function ShipmentDetails({ id, catalogue, onSave }: {
     <Button variant="link" onClick={() => void detail.refetch()}>Försök igen</Button>
   </Alert>;
 
-  const shipment = detail.data;
-  const locked = isOutsideCorrectionWindow(shipment.arrivedAt);
+  const stockPurchase = detail.data;
+  const locked = isOutsideCorrectionWindow(stockPurchase.arrivedAt);
   return (
     <div className="grid gap-4 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-muted-foreground">Sparad <ShipmentTime value={shipment.savedAt} />{shipment.savedBy && ` av ${shipment.savedBy}`}</p>
+        <p className="text-muted-foreground">Sparad <StockPurchaseTime value={stockPurchase.savedAt} />{stockPurchase.savedBy && ` av ${stockPurchase.savedBy}`}</p>
         {onSave && (locked
           ? <p className="text-muted-foreground">Inköp som är äldre än 30 dagar kan bara visas.</p>
-          : <Button variant="outline" size="sm" className="min-h-10" aria-haspopup="dialog" onClick={() => setOriginal(shipment)}>Korrigera inköp</Button>)}
+          : <Button variant="outline" size="sm" className="min-h-10" aria-haspopup="dialog" onClick={() => setOriginal(stockPurchase)}>Korrigera inköp</Button>)}
       </div>
-      <Receipt receipt={shipment} catalogue={catalogue} />
-      {shipment.audit.some(({ revision }) => revision > 1) && <details>
+      <Receipt receipt={stockPurchase} catalogue={catalogue} />
+      {stockPurchase.audit.some(({ revision }) => revision > 1) && <details>
         <summary className="cursor-pointer font-medium">Korrigeringar</summary>
         <ul className="mt-2 grid gap-2 border-l pl-3">
-          {shipment.audit.filter(({ revision }) => revision > 1).map(({ revision, recordedAt, recordedBy, reason }) => <li key={revision}>
+          {stockPurchase.audit.filter(({ revision }) => revision > 1).map(({ revision, recordedAt, recordedBy, reason }) => <li key={revision}>
             <p>{reason}</p>
-            <p className="text-muted-foreground"><ShipmentTime value={recordedAt} />{recordedBy && ` av ${recordedBy}`}</p>
+            <p className="text-muted-foreground"><StockPurchaseTime value={recordedAt} />{recordedBy && ` av ${recordedBy}`}</p>
           </li>)}
         </ul>
       </details>}
       <AppDialog open={original !== null} onClose={() => setOriginal(null)}
         title="Korrigera inköp" wide>
-        {original && onSave && <ShipmentForm catalogue={catalogue} original={original}
+        {original && onSave && <StockPurchaseForm catalogue={catalogue} original={original}
           onCancel={() => setOriginal(null)} onSave={(saved, at) => { setOriginal(null); onSave(saved, at); }} />}
       </AppDialog>
     </div>

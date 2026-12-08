@@ -9,7 +9,7 @@ import { FridgePage } from "./fridge/fridge-page";
 import { historyEventsQuery, inventoryHistoryQuery, type EventLogSearch } from "./history/api";
 import { liquorProductsQuery } from "./liquor/api";
 import { pendingReportsQuery } from "./reports/api";
-import { shipmentsQuery } from "./shipments/api";
+import { stockPurchasesQuery } from "./stock-purchases/api";
 import { stockCountsQuery } from "./stock-counts/api";
 import { valuationQuery } from "./valuation/api";
 import { readHistoryRange, type HistoryRange } from "../../../shared/history";
@@ -66,7 +66,7 @@ const stockRecordsRoute = createRoute({
   },
   loader: () => {
     void queryClient.prefetchQuery(stockCountsQuery);
-    void queryClient.prefetchQuery(shipmentsQuery);
+    void queryClient.prefetchQuery(stockPurchasesQuery);
     void queryClient.prefetchQuery(productsQuery);
   },
   component: lazyRouteComponent(() => import("./stock-records/stock-records-page"), "StockRecordsPage"),
@@ -88,7 +88,12 @@ const stockCountRoute = createRoute({
   path: "/stock-counts",
   beforeLoad: () => { throw redirect({ to: "/admin/stock-records", replace: true }); },
 });
-const shipmentRoute = createRoute({
+const stockPurchaseRoute = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "/stock-purchases",
+  beforeLoad: () => { throw redirect({ to: "/admin/stock-records", replace: true }); },
+});
+const legacyStockPurchaseRoute = createRoute({
   getParentRoute: () => adminRoute,
   path: "/shipments",
   beforeLoad: () => { throw redirect({ to: "/admin/stock-records", replace: true }); },
@@ -145,7 +150,7 @@ const router = createRouter({
   defaultPreloadStaleTime: 0,
   routeTree: rootRoute.addChildren([
     homeRoute,
-    adminRoute.addChildren([catalogueRoute, stockRecordsRoute, reportsRoute, wishlistRoute, stockCountRoute, shipmentRoute, liquorRoute, inventoryRoute, valuationRoute, historyRoute, eventLogRoute]),
+    adminRoute.addChildren([catalogueRoute, stockRecordsRoute, reportsRoute, wishlistRoute, stockCountRoute, stockPurchaseRoute, legacyStockPurchaseRoute, liquorRoute, inventoryRoute, valuationRoute, historyRoute, eventLogRoute]),
   ]),
 });
 
@@ -157,9 +162,9 @@ declare module "@tanstack/react-router" {
 
 const adminNavLinks = [
   { to: "/admin/products", label: "Produktkatalog" },
-  { to: "/admin/stock-records", label: "Lagerposter" },
+  { to: "/admin/stock-records", label: "Inventeringar och inköp" },
   { to: "/admin/reports", label: "Rapporter" },
-  { to: "/admin/wishlist", label: "Önskelista" },
+  { to: "/admin/wishlist", label: "Önskemål" },
   { to: "/admin/liquor", label: "Sprit" },
 ] as const;
 const navActiveOptions = { exact: true, includeSearch: false };

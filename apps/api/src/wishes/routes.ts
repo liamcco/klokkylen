@@ -23,7 +23,7 @@ function readSystembolagetProduct(value: unknown) {
 
 export function wishRoutes(db: PostgresJsDatabase | undefined) {
   const routes = new Hono<ViewerEnv>();
-  if (!db) return routes.all("*", (c) => c.json({ error: "Det gick inte att nå önskelistan." }, 503));
+  if (!db) return routes.all("*", (c) => c.json({ error: "Det gick inte att nå önskemålen." }, 503));
   const active = isNull(wishGroups.archivedAt);
 
   routes.use("*", async (c, next) => {
@@ -69,7 +69,7 @@ export function wishRoutes(db: PostgresJsDatabase | undefined) {
     const id = recordId(c.req.param("id"));
     const [archived] = await db.update(wishGroups).set({ archivedAt: sql`now()`, archivedBy: accountId })
       .where(and(eq(wishGroups.id, id), active)).returning({ id: wishGroups.id });
-    if (!archived) throw new RequestError("Önskemålet finns inte i den aktiva önskelistan.", 404);
+    if (!archived) throw new RequestError("Önskemålet är inte längre aktivt.", 404);
     return c.json(archived);
   });
 

@@ -5,9 +5,9 @@ import { liquorBottleHistory, liquorBottles } from "../db/schema";
 
 export type Bottle = typeof liquorBottles.$inferSelect;
 
-// Shipment edits and bottle actions must see one another's committed changes.
+// Keep the same lock ID across database schema changes.
 export function lockInventory(db: PostgresJsDatabase) {
-  return db.execute(sql`select pg_advisory_xact_lock(hashtext('klokkylen.shipments'))`);
+  return db.execute(sql`select pg_advisory_xact_lock(2032627381)`);
 }
 
 export async function updateBottle(

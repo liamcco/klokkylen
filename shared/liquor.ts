@@ -22,8 +22,8 @@ export type LiquorBottle = BottleState & {
   id: string;
   arrivedAt: string;
   recordedBy: string | null;
-  shipmentId: string | null;
-  shipmentLineId: string | null;
+  stockPurchaseId: string | null;
+  stockPurchaseLineId: string | null;
   removedAt: string | null;
   revision: number;
   history: {

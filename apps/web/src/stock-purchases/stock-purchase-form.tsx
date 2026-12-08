@@ -2,7 +2,7 @@ import { Plus, ScanBarcode, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { maxStockQuantity } from "../../../../shared/stock-counts";
-import { canPant, defaultCanPantMinor, isShipmentProduct, recordedReceiptAmount, shipmentUnits, type Shipment } from "../../../../shared/shipments";
+import { canPant, defaultCanPantMinor, isStockPurchaseProduct, recordedReceiptAmount, stockPurchaseUnits, type StockPurchase } from "../../../../shared/stock-purchases";
 import type { Product, ProductList } from "../../../../shared/catalogue";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
@@ -17,12 +17,12 @@ import { formatPrice } from "../catalogue/format";
 import { ProductScanner, ScannedProductActions } from "../catalogue/product-scanner";
 import { RegisterScannedProduct } from "../catalogue/register-scanned-product";
 import { refreshStock } from "../stock-counts/api";
-import { shipmentRequest } from "./api";
-import { ShipmentProductPicker } from "./shipment-product-picker";
+import { stockPurchaseRequest } from "./api";
+import { StockPurchaseProductPicker } from "./stock-purchase-product-picker";
 
 type LineDraft = {
   key: string;
-  original?: Shipment["lines"][number];
+  original?: StockPurchase["lines"][number];
   productId: string;
   quantity: string;
   unitPrice: string;
@@ -33,8 +33,8 @@ function amountText(minor: number | null | undefined) {
   return minor == null ? "" : (minor / 100).toFixed(2).replace(".", ",");
 }
 
-function draftLine(original?: Shipment["lines"][number]): LineDraft {
-  const units = original ? shipmentUnits(original) : 1;
+function draftLine(original?: StockPurchase["lines"][number]): LineDraft {
+  const units = original ? stockPurchaseUnits(original) : 1;
   const price = original && Math.round(original.netAmountMinor / units);
   const pant = original?.pantMinor != null ? original.pantMinor / units : defaultCanPantMinor;
   return {
@@ -58,10 +58,10 @@ function receiptLine(draft: LineDraft, isCan: boolean) {
   const quantity = Number(draft.quantity);
   const unitPrice = minorAmount(draft.unitPrice) ?? NaN;
   const original = draft.original;
-  const originalUnits = original && shipmentUnits(original);
+  const originalUnits = original && stockPurchaseUnits(original);
   const sameProduct = original?.productId === draft.productId;
   const sameQuantity = sameProduct && quantity === originalUnits;
-  const samePrice = original && sameProduct && unitPrice === Math.round(original.netAmountMinor / shipmentUnits(original));
+  const samePrice = original && sameProduct && unitPrice === Math.round(original.netAmountMinor / stockPurchaseUnits(original));
 
   return {
     id: original?.id ?? null,
@@ -76,9 +76,9 @@ function receiptLine(draft: LineDraft, isCan: boolean) {
   };
 }
 
-export function ShipmentForm({ catalogue, original, initialLiquorBarcode, onCancel, onSave }: {
+export function StockPurchaseForm({ catalogue, original, initialLiquorBarcode, onCancel, onSave }: {
   catalogue: ProductList;
-  original?: Shipment;
+  original?: StockPurchase;
   initialLiquorBarcode?: string;
   onCancel: () => void;
   onSave: (id: string, arrivedAt: string) => void;
@@ -101,7 +101,7 @@ export function ShipmentForm({ catalogue, original, initialLiquorBarcode, onCanc
   }
 
   const productsById = new Map(catalogue.products.map((product) => [product.id, product]));
-  const shipmentProducts = catalogue.products.filter(isShipmentProduct);
+  const stockPurchaseProducts = catalogue.products.filter(isStockPurchaseProduct);
   const lineAmounts = lines.map((line) => receiptLine(line, productsById.get(line.productId)?.container === "can"));
   const previewLines = lineAmounts.map((line) => ({
     ...line,
@@ -149,14 +149,14 @@ export function ShipmentForm({ catalogue, original, initialLiquorBarcode, onCanc
       }
       if (lines.some(({ productId }) => !productId)) throw new Error("Välj en produkt på varje kvittorad.");
       const arrivedAt = date.toISOString();
-      const { id } = await shipmentRequest<{ id: string }>(original ? `/${original.id}/corrections` : "", jsonRequest("POST", {
+      const { id } = await stockPurchaseRequest<{ id: string }>(original ? `/${original.id}/corrections` : "", jsonRequest("POST", {
         arrivedAt, lines: lineAmounts, receiptTotalMinor: originalTotal, receiptNote,
         revision: original?.revision, reason,
       }));
       return { id, arrivedAt };
     },
     onSuccess: async ({ id, arrivedAt }) => {
-      await Promise.all([refreshStock(queryClient), queryClient.invalidateQueries({ queryKey: ["shipments"] })]);
+      await Promise.all([refreshStock(queryClient), queryClient.invalidateQueries({ queryKey: ["stock-purchases"] })]);
       onSave(id, arrivedAt);
     },
   });
@@ -168,7 +168,7 @@ export function ShipmentForm({ catalogue, original, initialLiquorBarcode, onCanc
   }
 
   function purchaseLineFields(product: Product, close: () => void) {
-    if (!isShipmentProduct(product)) {
+    if (!isStockPurchaseProduct(product)) {
       return <Alert variant="destructive">
         <AlertTitle>{product.name} kan inte läggas till i ett inköp.</AlertTitle>
       </Alert>;
@@ -224,8 +224,8 @@ export function ShipmentForm({ catalogue, original, initialLiquorBarcode, onCanc
               const net = amounts.netAmountMinor;
               const product = productsById.get(line.productId);
               const unit = product?.container === "can" ? "burk" : product ? "flaska" : "enhet";
-              const options = product && product.id === line.original?.productId && !isShipmentProduct(product)
-                ? [...shipmentProducts, product] : shipmentProducts;
+              const options = product && product.id === line.original?.productId && !isStockPurchaseProduct(product)
+                ? [...stockPurchaseProducts, product] : stockPurchaseProducts;
               return (
                 <fieldset key={line.key} className="min-w-0">
                   <legend className="sr-only">Kvittorad {index + 1}</legend>
@@ -239,7 +239,7 @@ export function ShipmentForm({ catalogue, original, initialLiquorBarcode, onCanc
                       </Button>}
                     </div>
                     <div className="grid gap-3 p-3 sm:p-4">
-                      <ShipmentProductPicker id={`product-${line.key}`} products={options} productId={line.productId}
+                      <StockPurchaseProductPicker id={`product-${line.key}`} products={options} productId={line.productId}
                         disabled={save.isPending} onChange={(product) => chooseProduct(line.key, product ?? undefined)} />
                       <div className="grid grid-cols-[minmax(5rem,1fr)_minmax(0,2fr)] items-end gap-3 sm:grid-cols-[8rem_minmax(0,1fr)]">
                         <Label className="grid gap-2">Antal
@@ -312,7 +312,7 @@ export function ShipmentForm({ catalogue, original, initialLiquorBarcode, onCanc
         </div>
       </fieldset>
     </form>
-    {scanning && <ProductScanner registerKind="unit" accepts={isShipmentProduct}
+    {scanning && <ProductScanner registerKind="unit" accepts={isStockPurchaseProduct}
       rejection={(product) => `${product.name} kan inte läggas till i ett inköp.`}
       onDone={() => setScanning(false)}>
       {purchaseLineFields}

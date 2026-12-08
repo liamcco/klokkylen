@@ -18,18 +18,18 @@ function costLabel(cost: number | null) {
 }
 
 const correctionLabels: Record<BottleCorrection, string> = {
-  "reverse-opening": "Återställ öppning",
+  "reverse-opening": "Ångra öppning",
   "correct-emptying": "Korrigera tömningstid",
-  restore: "Återställ flaska",
+  restore: "Ångra tömning",
   "set-cost": "Uppdatera inköpspris",
 };
 
 const historyLabels: Record<LiquorBottle["history"][number]["action"], string> = {
   open: "Öppnad",
   empty: "Tömd",
-  "reverse-opening": "Öppning återställd",
+  "reverse-opening": "Öppning ångrad",
   "correct-emptying": "Tömningstid korrigerad",
-  restore: "Återställd",
+  restore: "Tömning ångrad",
   "set-cost": "Inköpspris uppdaterat",
   remove: "Borttagen genom korrigering av inköp",
 };
@@ -64,19 +64,19 @@ function BottleCorrectionForm({ action, bottle, onClose }: {
 
 function BottleRow({ bottle, opening }: { bottle: LiquorBottle; opening: boolean }) {
   const [correction, setCorrection] = useState<BottleCorrection | null>(null);
-  const { openedAt, emptiedAt, removedAt, arrivedAt, shipmentId, costMinor } = bottle;
+  const { openedAt, emptiedAt, removedAt, arrivedAt, stockPurchaseId, costMinor } = bottle;
   const availableCorrections: BottleCorrection[] = [];
   if (!removedAt) {
     if (emptiedAt) availableCorrections.push("correct-emptying", "restore");
     if (openedAt) availableCorrections.push("reverse-opening");
-    if (!shipmentId) availableCorrections.push("set-cost");
+    if (!stockPurchaseId) availableCorrections.push("set-cost");
   }
 
   return <li className="grid gap-3 py-3">
     <div className="flex flex-wrap items-start justify-between gap-2">
       <div className="grid gap-1">
         <strong>{removedAt ? "Borttagen" : emptiedAt ? "Tömd" : openedAt ? "Öppnad" : "Oöppnad"}</strong>
-        <p className="text-muted-foreground">{shipmentId ? "Inköp registrerat" : opening ? "Ingångslager" : "Inventerad"} <BottleTime value={arrivedAt} />{bottle.recordedBy && ` av ${bottle.recordedBy}`}</p>
+        <p className="text-muted-foreground">{stockPurchaseId ? "Inköp registrerat" : opening ? "Ingångslager" : "Inventerad"} <BottleTime value={arrivedAt} />{bottle.recordedBy && ` av ${bottle.recordedBy}`}</p>
         {openedAt && <p className="text-muted-foreground">Öppnad <BottleTime value={openedAt} /></p>}
         {emptiedAt && <p className="text-muted-foreground">Tömd <BottleTime value={emptiedAt} /></p>}
       </div>

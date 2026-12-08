@@ -2,11 +2,11 @@ import { sql } from "drizzle-orm";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { stockAvailability } from "../../../../shared/catalogue";
-import { recordedReceiptAmount } from "../../../../shared/shipments";
+import { recordedReceiptAmount } from "../../../../shared/stock-purchases";
 import { demoCatalogue } from "./demo-catalogue";
 import {
   liquorBottleHistory, liquorBottles, liquorOpeningStock, products, sellingPrices,
-  shipmentAudit, shipmentLines, shipments, stockCountCorrections, stockCountItems, stockCounts,
+  stockPurchaseAudit, stockPurchaseLines, stockPurchases, stockCountCorrections, stockCountItems, stockCounts,
 } from "./schema";
 
 const dayMs = 86_400_000;
@@ -42,9 +42,9 @@ function generateHistory(firstDay: number) {
   const counts: (typeof stockCounts.$inferInsert)[] = [];
   const items: (typeof stockCountItems.$inferInsert)[] = [];
   const countCorrections: (typeof stockCountCorrections.$inferInsert)[] = [];
-  const deliveries: (typeof shipments.$inferInsert)[] = [];
-  const lines: (typeof shipmentLines.$inferInsert)[] = [];
-  const audits: (typeof shipmentAudit.$inferInsert)[] = [];
+  const deliveries: (typeof stockPurchases.$inferInsert)[] = [];
+  const lines: (typeof stockPurchaseLines.$inferInsert)[] = [];
+  const audits: (typeof stockPurchaseAudit.$inferInsert)[] = [];
   const bottles: (typeof liquorBottles.$inferSelect)[] = [];
   const bottleHistory: (typeof liquorBottleHistory.$inferInsert)[] = [];
   const poursRemaining = new Map<string, number>();
@@ -81,11 +81,11 @@ function generateHistory(firstDay: number) {
   }
 
   function addBottles(drink: (typeof liquors)[number], quantity: number, arrivedAt: Date,
-    shipmentId: string | null = null, shipmentLineId: string | null = null) {
+    stockPurchaseId: string | null = null, stockPurchaseLineId: string | null = null) {
     for (let index = 0; index < quantity; index++) {
       const id = crypto.randomUUID();
       bottles.push({
-        id, productId: drink.id, shipmentId, shipmentLineId, arrivedAt, accountId: null,
+        id, productId: drink.id, stockPurchaseId, stockPurchaseLineId, arrivedAt, accountId: null,
         openedAt: null, emptiedAt: null, costMinor: drink.costMinor, removedAt: null, revision: 0,
       });
       poursRemaining.set(id, Math.floor(drink.volumeMl / 40));
@@ -97,15 +97,15 @@ function generateHistory(firstDay: number) {
     return drink.kind === "liquor" ? drink.onHand <= 1 : stockAvailability(drink.onHand) !== "In stock";
   }
 
-  function receiveShipment(arrivedAt: Date, lowStock: typeof catalogue) {
+  function receiveStockPurchase(arrivedAt: Date, lowStock: typeof catalogue) {
     const id = crypto.randomUUID();
-    const newLines: (typeof shipmentLines.$inferInsert & { id: string; pantMinor: number | null })[] = [];
+    const newLines: (typeof stockPurchaseLines.$inferInsert & { id: string; pantMinor: number | null })[] = [];
     const values = [];
     for (const drink of lowStock) {
       const quantity = drink.targetStock - drink.onHand;
 
       const line = {
-        id: crypto.randomUUID(), shipmentId: id, position: newLines.length,
+        id: crypto.randomUUID(), stockPurchaseId: id, position: newLines.length,
         productId: drink.id, quantity, netAmountMinor: quantity * drink.costMinor,
         pantMinor: drink.pantPerCanMinor === null ? null : quantity * drink.pantPerCanMinor,
       };
@@ -131,7 +131,7 @@ function generateHistory(firstDay: number) {
     });
     lines.push(...newLines);
     audits.push({
-      shipmentId: id, revision: 1, reason: "Shipment entered", recordedAt: arrivedAt,
+      stockPurchaseId: id, revision: 1, reason: "Stock purchase entered", recordedAt: arrivedAt,
       previousInventory: { values, counts: [] },
     });
     refundablePant = 0;
@@ -182,7 +182,7 @@ function generateHistory(firstDay: number) {
   let month = -1;
   let countDays: number[] = [];
   let sessionsThisWeek = 0;
-  let shipmentDay: number | undefined;
+  let stockPurchaseDay: number | undefined;
   for (let day = 0; day < days; day++) {
     const date = firstDay + day * dayMs;
     const at = (hour: number, minute = 0) => new Date(date + (hour * 60 + minute) * 60_000);
@@ -195,10 +195,10 @@ function generateHistory(firstDay: number) {
       if (randomInt(1, 2) === 1) countDays.push(randomInt(18, 28));
     }
 
-    if (shipmentDay === day) {
+    if (stockPurchaseDay === day) {
       const lowStock = catalogue.filter(isLow);
-      if (lowStock.length) receiveShipment(at(12), lowStock);
-      shipmentDay = undefined;
+      if (lowStock.length) receiveStockPurchase(at(12), lowStock);
+      stockPurchaseDay = undefined;
     }
 
     // Quiet weeks may have no sessions. Busy weeks have larger groups as well as more sessions.
@@ -227,8 +227,8 @@ function generateHistory(firstDay: number) {
       }
     }
 
-    if (shipmentDay === undefined && catalogue.some(isLow)) {
-      shipmentDay = day + randomInt(5, 24);
+    if (stockPurchaseDay === undefined && catalogue.some(isLow)) {
+      stockPurchaseDay = day + randomInt(5, 24);
     }
   }
 
@@ -242,10 +242,10 @@ function generateHistory(firstDay: number) {
 async function seedDemo(db: PostgresJsDatabase, firstDay: number) {
   const data = generateHistory(firstDay);
   await db.transaction(async (tx) => {
-    await tx.execute(sql`lock table ${products}, ${stockCounts}, ${shipments} in share row exclusive mode`);
+    await tx.execute(sql`lock table ${products}, ${stockCounts}, ${stockPurchases} in share row exclusive mode`);
     const [result] = await tx.execute<{ hasInventory: boolean }>(sql`
       select exists (select 1 from ${products}) or exists (select 1 from ${stockCounts})
-        or exists (select 1 from ${shipments}) as "hasInventory"
+        or exists (select 1 from ${stockPurchases}) as "hasInventory"
     `);
     if (result?.hasInventory) throw new Error("Demo seed requires an empty Klokkylen database.");
 
@@ -256,16 +256,16 @@ async function seedDemo(db: PostgresJsDatabase, firstDay: number) {
     await tx.insert(stockCountItems).values(data.items);
     if (data.countCorrections.length) await tx.insert(stockCountCorrections).values(data.countCorrections);
     if (data.deliveries.length) {
-      await tx.insert(shipments).values(data.deliveries);
-      await tx.insert(shipmentLines).values(data.lines);
-      await tx.insert(shipmentAudit).values(data.audits);
+      await tx.insert(stockPurchases).values(data.deliveries);
+      await tx.insert(stockPurchaseLines).values(data.lines);
+      await tx.insert(stockPurchaseAudit).values(data.audits);
     }
     await tx.insert(liquorOpeningStock).values(data.liquorOpening);
     await tx.insert(liquorBottles).values(data.bottles);
     if (data.bottleHistory.length) await tx.insert(liquorBottleHistory).values(data.bottleHistory);
   });
 
-  console.log(`Seeded ${days} days with ${data.catalogue.length} products, ${data.deliveries.length} shipments, ${data.counts.length} stock counts, and ${data.bottles.length} liquor bottles.`);
+  console.log(`Seeded ${days} days with ${data.catalogue.length} products, ${data.deliveries.length} stockPurchases, ${data.counts.length} stock counts, and ${data.bottles.length} liquor bottles.`);
   console.log(`${data.inferredCanSales} inferred can sales, ${data.countCorrections.length} stock count corrections, and ${data.bottleHistory.length} liquor bottle history entries.`);
 }
 

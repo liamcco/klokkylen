@@ -89,8 +89,8 @@ integrationTest("values past stock using net costs, and effective selling prices
     { productId: drink, quantity: 2, unitsPerPack: 3, netAmountMinor: 601, pantPerCanMinor: 10 },
     { productId: drink, quantity: 2, netAmountMinor: 203, pantPerCanMinor: 10 },
   ];
-  const shipment = await post("/shipments", { arrivedAt, lines });
-  await post("/shipments", {
+  const stockPurchase = await post("/stock-purchases", { arrivedAt, lines });
+  await post("/stock-purchases", {
     arrivedAt, lines: [{ productId: liquor, quantity: 2, netAmountMinor: 15501 }],
   });
   await post(`/liquor/${liquor}/actions`, { action: "empty", emptiedAt: emptyAt });
@@ -116,7 +116,7 @@ integrationTest("values past stock using net costs, and effective selling prices
   expect((await valuation(priceChangeAt)).sellingValueMinor).toBe(priceBaseline.sellingValueMinor + 4600);
   expect((await valuation(arrivedAt)).sellingValueMinor).toBe(arrivalBaseline.sellingValueMinor + 4000);
 
-  await post(`/shipments/${shipment}/corrections`, {
+  await post(`/stock-purchases/${stockPurchase}/corrections`, {
     arrivedAt, lines: [{ ...lines[0], netAmountMinor: 685 }, lines[1]],
     revision: 1, reason: "Corrected the receipt",
   });
@@ -199,7 +199,7 @@ integrationTest("separates cans and liquor and estimates profit from events with
     countedAt: closedAt,
     items: [{ productId: can, quantity: 3 }, { productId: glassBottle, quantity: 3 }],
   });
-  await post("/shipments", {
+  await post("/stock-purchases", {
     arrivedAt: openedAt, lines: [{ productId: liquor, quantity: 2, netAmountMinor: 20000 }],
   });
   await post(`/liquor/${liquor}/actions`, { action: "empty", emptiedAt: closedAt });

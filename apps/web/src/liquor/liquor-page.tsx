@@ -151,11 +151,11 @@ export function LiquorPage() {
         onSave={() => setDialog({ kind: "detail", id: dialog.product.id })} />
     </AppDialog>}
     {dialog?.kind === "unknown" && <AppDialog open onClose={closeDialog} title="Okänd streckkod"
-      description="Vill du registrera en ny spritprodukt i Inköp?">
+      description="Du kan lägga till spritprodukten när du registrerar inköpet.">
       <div className="dialog-actions">
         <Button type="button" variant="outline" onClick={closeDialog}>Avbryt</Button>
         <Link to="/admin/stock-records" search={{ liquorBarcode: dialog.barcode }} className={buttonVariants()}>
-          Fortsätt till Inköp
+          Registrera inköp
         </Link>
       </div>
     </AppDialog>}

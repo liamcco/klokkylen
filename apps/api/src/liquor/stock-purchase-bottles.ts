@@ -1,20 +1,20 @@
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import { shipmentUnits } from "../../../../shared/shipments";
-import { liquorBottles, shipmentLines } from "../db/schema";
+import { stockPurchaseUnits } from "../../../../shared/stock-purchases";
+import { liquorBottles, stockPurchaseLines } from "../db/schema";
 import { RequestError } from "../http-input";
 import { updateBottle } from "./bottles";
 
-export async function reconcileShipmentBottles(
+export async function reconcileStockPurchaseBottles(
   db: PostgresJsDatabase,
-  line: typeof shipmentLines.$inferSelect,
+  line: typeof stockPurchaseLines.$inferSelect,
   arrivedAt: Date,
   reason: string,
   accountId: string | null,
-  quantity = shipmentUnits(line),
+  quantity = stockPurchaseUnits(line),
 ) {
   const current = await db.select().from(liquorBottles)
-    .where(and(eq(liquorBottles.shipmentLineId, line.id), isNull(liquorBottles.removedAt)))
+    .where(and(eq(liquorBottles.stockPurchaseLineId, line.id), isNull(liquorBottles.removedAt)))
     .orderBy(asc(liquorBottles.revision), asc(liquorBottles.id));
   const reduction = Math.max(0, current.length - quantity);
   const removable = current.filter((bottle) => !bottle.openedAt && !bottle.emptiedAt);
@@ -42,8 +42,8 @@ export async function reconcileShipmentBottles(
   const added = quantity - kept.length;
   if (added > 0) {
     await db.execute(sql`
-      insert into ${liquorBottles} (product_id, shipment_id, shipment_line_id, arrived_at, cost_minor, account_id)
-      select ${line.productId}, ${line.shipmentId}, ${line.id}, ${arrivedAt.toISOString()}, ${unitCost}, ${accountId}::uuid
+      insert into ${liquorBottles} (product_id, stock_purchase_id, stock_purchase_line_id, arrived_at, cost_minor, account_id)
+      select ${line.productId}, ${line.stockPurchaseId}, ${line.id}, ${arrivedAt.toISOString()}, ${unitCost}, ${accountId}::uuid
       from generate_series(1, ${added}::integer)
     `);
   }

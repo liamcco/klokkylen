@@ -1,4 +1,4 @@
-import { shipmentUnits } from "../../../../shared/shipments";
+import { stockPurchaseUnits } from "../../../../shared/stock-purchases";
 import { maxStockQuantity } from "../../../../shared/stock-counts";
 import { RequestError, readEventTime, readObject, readText, recordId } from "../http-input";
 
@@ -13,7 +13,7 @@ function note(value: unknown, label: string) {
   return value == null || (typeof value === "string" && !value.trim()) ? null : readText(value, label, 1000);
 }
 
-export function readShipment(body: Record<string, unknown>) {
+export function readStockPurchase(body: Record<string, unknown>) {
   const arrivedAt = readEventTime(body.arrivedAt, "arrival time");
   if (!Array.isArray(body.lines) || !body.lines.length || body.lines.length > 100) {
     throw new RequestError("Enter between 1 and 100 receipt lines.");
@@ -23,7 +23,7 @@ export function readShipment(body: Record<string, unknown>) {
     if (typeof line.productId !== "string") throw new RequestError("Choose a product for each line.");
     const quantity = wholeNumber(line.quantity, "quantity", 1);
     const unitsPerPack = line.unitsPerPack == null ? null : wholeNumber(line.unitsPerPack, "pack size", 1);
-    const units = shipmentUnits({ quantity, unitsPerPack });
+    const units = stockPurchaseUnits({ quantity, unitsPerPack });
     if (units > maxStockQuantity) {
       throw new RequestError("The number of units on a line is too large.");
     }

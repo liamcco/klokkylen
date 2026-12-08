@@ -94,7 +94,7 @@ integrationTest("requires a positive count to deny and clears pending reports wh
 
   expect((await member.request(path(id), "POST")).status).toBe(201);
   const pendingRestock = await pending(id);
-  const restock = await admin.request("/shipments", "POST", {
+  const restock = await admin.request("/stock-purchases", "POST", {
     arrivedAt: new Date(pendingRestock!.reportedAt).toISOString(),
     lines: [{ productId: id, quantity: 5, netAmountMinor: 5000 }],
   });

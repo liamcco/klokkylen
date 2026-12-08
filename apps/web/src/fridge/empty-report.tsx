@@ -27,10 +27,10 @@ export function EmptyReport({ drink }: { drink: FridgeDrink }) {
   return <div className="grid justify-items-start gap-2 border-t pt-3">
     {drink.reportedEmpty ? <p className="flex items-center gap-1 text-sm">
       <TriangleAlert aria-hidden="true" className="size-4 text-destructive" />
-      Drycken har rapporterats som slut.
-    </p> : <p className="text-sm text-muted-foreground">Rapportera om drycken är slut både i kylen och i reservlagret.</p>}
+      Drycken har rapporterats som slut och väntar på kontroll.
+    </p> : <p className="text-sm text-muted-foreground">Kolla både kylen och reservlagret innan du rapporterar att drycken är slut.</p>}
     <Button type="button" variant="outline" disabled={drink.reportedEmpty || report.isPending} onClick={() => report.mutate()}>
-      Inga kvar
+      {report.isPending ? "Skickar rapport…" : "Inga kvar"}
     </Button>
     {report.isError && !drink.reportedEmpty && <p role="alert" className="text-sm text-destructive">{report.error.message}</p>}
   </div>;

@@ -1,6 +1,6 @@
 import { desc, sql, type SQLWrapper } from "drizzle-orm";
 import { stockCounts } from "../db/schema";
-import { stockAt } from "../shipments/queries";
+import { stockAt } from "../stock-purchases/queries";
 
 export function countChronology(count: Record<"countedAt" | "savedAt" | "id", SQLWrapper>) {
   return [count.countedAt, count.savedAt, count.id];

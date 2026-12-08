@@ -67,7 +67,7 @@ export function LiquorPage() {
     if (bottles && bottles.opened + bottles.unopened > 0) {
       setScanned({ id: product.id });
       requestAnimationFrame(() => document.getElementById(`liquor-${product.id}`)?.focus());
-    } else if (bottles && !bottles.hasOpeningStock) {
+    } else if (bottles && !bottles.hasOpeningStock && !bottles.hasBottleHistory) {
       setScanned(null);
       setRecordOpening(true);
       setOpeningProduct(product.id);

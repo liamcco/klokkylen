@@ -37,7 +37,13 @@ export function ProductScanner({ accepts, rejection, kind, onDone, onScan, child
   return (
     <AppDialog open onClose={onDone} title="Skanningsläge"
       description="Rikta kameran mot streckkoden på burken eller flaskan.">
-      <BarcodeCamera onFrame={(barcode, { showError }) => {
+      {!catalogue.data ? (
+        catalogue.isError ? <Alert variant="destructive">
+          <AlertTitle>{catalogue.error.message}</AlertTitle>
+          <Button type="button" variant="link" onClick={() => void catalogue.refetch()}>Försök igen</Button>
+        </Alert>
+          : <p role="status" className="text-sm text-muted-foreground">Läser in produktkatalogen…</p>
+      ) : <BarcodeCamera onFrame={(barcode, { showError }) => {
         // Wait for two missed frames before accepting the same code again.
         if (!barcode) {
           if (missedFrame.current) lastBarcode.current = undefined;
@@ -52,7 +58,7 @@ export function ProductScanner({ accepts, rejection, kind, onDone, onScan, child
         if (!match) setUnknownBarcode(barcode);
         else if (accepts(match)) pick(match);
         else showError(rejection(match));
-      }} />
+      }} />}
       {notice && <Alert variant="destructive" className="mt-3"><AlertTitle>{notice}</AlertTitle></Alert>}
       <div className="dialog-actions">
         <Button ref={done} type="button" className="h-11" onClick={onDone}>Klar</Button>
@@ -88,11 +94,11 @@ export function ProductScanner({ accepts, rejection, kind, onDone, onScan, child
 }
 
 /** Cancel and submit buttons for a scanned product's form. */
-export function ScannedProductActions() {
+export function ScannedProductActions({ disabled = false }: { disabled?: boolean }) {
   return (
     <div className="mt-2 flex flex-wrap justify-end gap-2">
       <Dialog.Close render={<Button type="button" variant="outline" className="h-11" />}>Avbryt</Dialog.Close>
-      <Button type="submit" className="h-11">Spara och fortsätt</Button>
+      <Button type="submit" className="h-11" disabled={disabled}>Spara och fortsätt</Button>
     </div>
   );
 }

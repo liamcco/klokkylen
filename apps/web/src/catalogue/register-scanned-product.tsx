@@ -1,5 +1,8 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Product, ProductDetails } from "../../../../shared/catalogue";
+import { Alert, AlertTitle } from "~/shared/ui/alert";
+import { Button } from "~/shared/ui/button";
 import { AppDialog } from "~/shared/ui/dialog";
 import { barcodeLookupQuery, productsQuery, productTagsQuery } from "./api";
 import { ProductForm } from "./product-form";
@@ -13,14 +16,30 @@ export function RegisterScannedProduct({ barcode, kind, draft, onSave, onCancel 
   onCancel: () => void;
 }) {
   const queryClient = useQueryClient();
+  const [registeredId, setRegisteredId] = useState<string | null>(null);
   const catalogue = useQuery(productsQuery);
   const lookup = useQuery({ ...barcodeLookupQuery(barcode), enabled: /^\d{8,14}$/.test(barcode) });
+  const resume = useMutation({
+    mutationFn: async ({ id, retry = false }: { id: string; retry?: boolean }) => {
+      const product = (await queryClient.fetchQuery({ ...productsQuery, staleTime: retry ? 0 : undefined })).products.find((item) => item.id === id);
+      if (!product) throw new Error("Den sparade produkten finns inte i produktkatalogen än.");
+      return product;
+    },
+    onSuccess: onSave,
+  });
   const suggestion = lookup.data?.product;
   const loading = !catalogue.data || (lookup.isPending && lookup.fetchStatus !== "idle");
 
   return (
     <AppDialog open onClose={onCancel} title="Ny produkt" description={`Streckkod ${barcode}`}>
-      {loading ? <p role="status" className="pb-4 text-sm text-muted-foreground">Hämtar produktinfo från Open Food Facts…</p> : <>
+      {registeredId ? (
+        resume.isError
+          ? <Alert variant="destructive">
+            <AlertTitle>Produkten sparades, men kunde inte läsas in.</AlertTitle>
+            <Button type="button" variant="link" onClick={() => resume.mutate({ id: registeredId, retry: true })}>Försök igen</Button>
+          </Alert>
+          : <p role="status" className="pb-4 text-sm text-muted-foreground">Läser in den sparade produkten…</p>
+      ) : loading ? <p role="status" className="pb-4 text-sm text-muted-foreground">Hämtar produktinfo från Open Food Facts…</p> : <>
         <p role="status" className="mb-4 text-sm text-muted-foreground">
           {suggestion ? "Uppgifterna kommer från Open Food Facts. Kontrollera dem innan du sparar."
             : lookup.isError ? "Open Food Facts svarar inte just nu. Fyll i uppgifterna själv."
@@ -36,10 +55,9 @@ export function RegisterScannedProduct({ barcode, kind, draft, onSave, onCancel 
               queryClient.invalidateQueries({ queryKey: ["liquor"] }),
             ]);
           }}
-          onSave={async (id) => {
-            const product = (await queryClient.fetchQuery(productsQuery)).products.find((item) => item.id === id);
-            if (product) onSave(product);
-            else onCancel();
+          onSave={(id) => {
+            setRegisteredId(id);
+            resume.mutate({ id });
           }}
           onCancel={onCancel} />
       </>}

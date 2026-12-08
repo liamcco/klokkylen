@@ -6,6 +6,13 @@ export type StockCountSummary = {
   savedAt: string;
 };
 
+export type ZeroCheckDrink = {
+  id: string;
+  name: string;
+  active: boolean;
+  expectedStock: number | null;
+};
+
 export type StockObservation = {
   quantity: number;
   note: string | null;

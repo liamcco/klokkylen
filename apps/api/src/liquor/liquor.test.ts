@@ -75,6 +75,21 @@ integrationTest("opening stock records individual known or unknown costs and sav
   expect(await counts(beer)).toBeUndefined();
 });
 
+integrationTest("keeps bottle history visible after a purchased bottle is emptied", async () => {
+  const productId = await register();
+  expect(await counts(productId)).toMatchObject({ hasBottleHistory: false });
+  await post("/shipments", {
+    arrivedAt: "2025-01-02T14:00:00.000Z",
+    lines: [{ productId, quantity: 1, netAmountMinor: 10000 }],
+  });
+  await post(`/liquor/${productId}/actions`, { action: "open" });
+  await post(`/liquor/${productId}/actions`, { action: "empty" });
+
+  expect(await counts(productId)).toMatchObject({
+    opened: 0, unopened: 0, hasOpeningStock: false, hasBottleHistory: true,
+  });
+});
+
 integrationTest("group actions use arrival order, and corrections keep their prior values", async () => {
   const productId = await register();
   const actions = `/liquor/${productId}/actions`;

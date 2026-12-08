@@ -56,6 +56,9 @@ export function liquorRoutes(db: PostgresJsDatabase | undefined) {
     imageUrl: products.imageUrl,
     tags: catalogueTags,
     hasOpeningStock: sql<boolean>`${liquorOpeningStock.productId} is not null`,
+    hasBottleHistory: sql<boolean>`exists (
+      select 1 from ${liquorBottles} as recorded_bottle where recorded_bottle.product_id = ${products.id}
+    )`,
     opened: sql<number>`count(${liquorBottles.openedAt})`.mapWith(Number),
     unopened: sql<number>`count(${liquorBottles.id}) - count(${liquorBottles.openedAt})`.mapWith(Number),
   }).from(products)

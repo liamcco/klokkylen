@@ -1,4 +1,4 @@
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, ScanBarcode, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { maxStockQuantity } from "../../../../shared/stock-counts";
@@ -13,6 +13,7 @@ import { Textarea } from "~/shared/ui/textarea";
 import { localDateTime, readLocalDateTime } from "~/shared/date-time";
 import { jsonRequest } from "~/shared/api";
 import { formatPrice } from "../catalogue/format";
+import { ProductScanner, ScannedProductActions } from "../catalogue/product-scanner";
 import { refreshStock } from "../stock-counts/api";
 import { shipmentRequest } from "./api";
 import { ReceiptScanPrototype } from "./receipt-scan-prototype";
@@ -87,6 +88,7 @@ export function ShipmentForm({ catalogue, original, onCancel, onSave }: {
   const [lines, setLines] = useState(() => original?.lines.map(draftLine) ?? [draftLine()]);
   const [receiptNote, setReceiptNote] = useState(original?.receiptNote ?? "");
   const [reason, setReason] = useState("");
+  const [scanning, setScanning] = useState(false);
 
   function updateLine(key: string, changes: Partial<LineDraft>) {
     setLines((current) => current.map((line) => line.key === key ? { ...line, ...changes } : line));
@@ -126,6 +128,13 @@ export function ShipmentForm({ catalogue, original, onCancel, onSave }: {
     setLines(blankFirstLine ? drafts : [...lines, ...drafts]);
   }
 
+  function applyScan(product: Product, quantity: string, unitPrice: string) {
+    const existing = lines.find((line) => line.productId === product.id);
+    if (existing) return updateLine(existing.key, { quantity, unitPrice });
+    const line = { ...draftLine(), productId: product.id, quantity, unitPrice };
+    setLines(blankFirstLine ? [line] : [...lines, line]);
+  }
+
   const save = useMutation({
     mutationFn: async (arrival: string) => {
       const date = readLocalDateTime(arrival, "ankomsttid", initialArrival);
@@ -158,7 +167,7 @@ export function ShipmentForm({ catalogue, original, onCancel, onSave }: {
     requestAnimationFrame(() => document.getElementById(`product-${line.key}`)?.focus());
   }
 
-  return (
+  return <>
     <form onSubmit={(event) => {
       event.preventDefault();
       save.mutate(String(new FormData(event.currentTarget).get("arrival")));
@@ -227,9 +236,15 @@ export function ShipmentForm({ catalogue, original, onCancel, onSave }: {
               );
             })}
           </div>
-          <Button type="button" variant="outline" className="mt-3 h-11 w-full sm:w-auto" disabled={lines.length >= 100} onClick={addLine}>
-            <Plus aria-hidden="true" /> Lägg till kvittorad
-          </Button>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button type="button" variant="outline" className="h-11 max-sm:flex-1" disabled={lines.length >= 100} onClick={addLine}>
+              <Plus aria-hidden="true" /> Lägg till kvittorad
+            </Button>
+            <Button type="button" variant="outline" className="h-11 max-sm:flex-1" aria-haspopup="dialog"
+              disabled={lines.length >= 100} onClick={() => setScanning(true)}>
+              <ScanBarcode aria-hidden="true" /> Skanningsläge
+            </Button>
+          </div>
         </fieldset>
         <fieldset className="grid min-w-0 gap-3">
           <legend className="mb-2 text-lg font-semibold tracking-tight">Kvittosumma</legend>
@@ -259,5 +274,28 @@ export function ShipmentForm({ catalogue, original, onCancel, onSave }: {
         </div>
       </fieldset>
     </form>
-  );
+    {scanning && <ProductScanner kind="unit" accepts={isShipmentProduct}
+      rejection={(product) => `${product.name} kan inte läggas till i ett inköp.`}
+      onDone={() => setScanning(false)}>
+      {(product, close) => {
+        const line = lines.find((draft) => draft.productId === product.id);
+        return <form className="mt-4 grid grid-cols-[minmax(5rem,1fr)_minmax(0,2fr)] items-end gap-x-3 gap-y-2" onSubmit={(event) => {
+          event.preventDefault();
+          const data = new FormData(event.currentTarget);
+          applyScan(product, String(data.get("quantity")), String(data.get("unitPrice")));
+          close();
+        }}>
+          <Label className="grid gap-2">Antal
+            <Input name="quantity" type="number" className="h-11 tabular-nums" inputMode="numeric" required
+              min={1} max={maxStockQuantity} defaultValue={line?.quantity ?? ""} />
+          </Label>
+          <Label className="grid gap-2">Inköpspris per {product.container === "can" ? "burk" : "flaska"} (SEK)
+            <Input name="unitPrice" inputMode="decimal" className="h-11 tabular-nums" required
+              defaultValue={line?.unitPrice ?? amountText(product.purchasePriceMinor)} />
+          </Label>
+          <div className="col-span-2"><ScannedProductActions /></div>
+        </form>;
+      }}
+    </ProductScanner>}
+  </>;
 }

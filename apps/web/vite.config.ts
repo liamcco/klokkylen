@@ -8,16 +8,6 @@ export default defineConfig({
   resolve: {
     alias: { "~": fileURLToPath(new URL("./src", import.meta.url)) },
   },
-  build: {
-    rollupOptions: {
-      output: {
-        // Tesseract resolves trained data by language code inside the worker.
-        assetFileNames: (asset) => asset.names.includes("swe.traineddata.gz")
-          ? "assets/receipt-ocr/swe.traineddata.gz"
-          : "assets/[name]-[hash][extname]",
-      },
-    },
-  },
   server: {
     host: "127.0.0.1",
     strictPort: true,

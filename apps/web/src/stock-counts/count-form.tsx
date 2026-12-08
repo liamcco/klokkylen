@@ -39,7 +39,7 @@ export function CountForm({ onSave, onCancel }: {
     mutationFn: async (data: FormData) => {
       const time = readLocalDateTime(String(data.get("countedAt")), "tid för inventeringen", openedAt);
       const countedAt = time.toISOString();
-      if (!zeroCheck && hasUncounted) {
+      if (data.get("intent") !== "partial" && !zeroCheck && hasUncounted) {
         const query = new URLSearchParams({ countedAt });
         const stock = await stockCountRequest<ZeroCheckDrink[]>(`/zero-check?${query}`);
         const due = stock.filter((drink) => !entered[drink.id] && needsZeroCheck(drink));
@@ -62,6 +62,8 @@ export function CountForm({ onSave, onCancel }: {
     },
   });
 
+  const savingPartial = save.isPending && save.variables.get("intent") === "partial";
+
   function setQuantity(id: string, value: string) {
     setEntered((current) => ({ ...current, [id]: value }));
   }
@@ -69,7 +71,7 @@ export function CountForm({ onSave, onCancel }: {
   return <>
     <form onSubmit={(event) => {
       event.preventDefault();
-      save.mutate(new FormData(event.currentTarget));
+      save.mutate(new FormData(event.currentTarget, (event.nativeEvent as SubmitEvent).submitter));
     }} onInvalid={(event) => {
       const input = event.target;
       if (input instanceof HTMLInputElement && input.closest("li[hidden]")) {
@@ -91,7 +93,7 @@ export function CountForm({ onSave, onCancel }: {
           </Label>
         </div>
         <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm text-muted-foreground">Ange antal för det du hittar. Drycker du inte räknar bekräftar du i nollinventeringen.</p>
+          <p className="text-sm text-muted-foreground">Ange antal för det du hittar. Spara de räknade dryckerna som en delinventering eller fortsätt till nollinventering.</p>
           <Button type="button" variant="outline" className="h-11" aria-haspopup="dialog"
             disabled={!drinks.length} onClick={() => setScanning(true)}>
             <ScanBarcode aria-hidden="true" /> Skanningsläge
@@ -183,13 +185,17 @@ export function CountForm({ onSave, onCancel }: {
           <Button type="submit" className="h-11"
             disabled={save.isPending || (zeroCheck ? zeroCheckAnswered < zeroCheck.length : !drinks.length)}>
             {!zeroCheck && hasUncounted
-              ? save.isPending ? "Kontrollerar lager…" : "Fortsätt"
+              ? save.isPending && !savingPartial ? "Kontrollerar lager…" : "Fortsätt"
               : save.isPending ? "Sparar…" : "Spara inventering"}
           </Button>
+          {!zeroCheck && <Button type="submit" name="intent" value="partial" variant="outline" className="h-11"
+            disabled={!enteredCount}>
+            {savingPartial ? "Sparar…" : "Spara delinventering"}
+          </Button>}
         </div>
       </fieldset>
     </form>
-    {scanning && <ProductScanner kind="unit" accepts={(product) => product.kind === "unit"}
+    {scanning && <ProductScanner accepts={(product) => product.kind === "unit"}
       rejection={() => "Streckkoden hör till sprit. Sprit inventeras på sidan Sprit."}
       onDone={() => setScanning(false)}>
       {(drink, close) => <form className="mt-4 grid gap-2" onSubmit={(event) => {

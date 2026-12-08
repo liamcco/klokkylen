@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ScanBarcode } from "lucide-react";
 import { useState } from "react";
@@ -58,12 +58,10 @@ export function LiquorPage() {
   const [openingProduct, setOpeningProduct] = useState("");
   const [scanning, setScanning] = useState(false);
   const [scanned, setScanned] = useState<{ id: string; notice?: string } | null>(null);
-  const queryClient = useQueryClient();
 
   function showBottles(product: Product) {
     setScanning(false);
-    // Read the cache: a product registered from the scan isn't in this render's data yet.
-    const bottles = queryClient.getQueryData(liquorProductsQuery.queryKey)?.find(({ id }) => id === product.id);
+    const bottles = liquor.data?.find(({ id }) => id === product.id);
     if (bottles && bottles.opened + bottles.unopened > 0) {
       setScanned({ id: product.id });
       requestAnimationFrame(() => document.getElementById(`liquor-${product.id}`)?.focus());
@@ -120,7 +118,7 @@ export function LiquorPage() {
         ? <OpeningStockForm key={openingProduct} id={openingProduct} onClose={closeOpeningStock} />
         : <Button className="w-fit" type="button" variant="outline" onClick={closeOpeningStock}>Avbryt</Button>}
     </section>}
-    {scanning && <ProductScanner kind="liquor" accepts={(product) => product.kind === "liquor"}
+    {scanning && <ProductScanner accepts={(product) => product.kind === "liquor"}
       rejection={(product) => `${product.name} säljs per burk eller flaska och finns inte här.`}
       onDone={() => setScanning(false)} onScan={showBottles} />}
   </>;

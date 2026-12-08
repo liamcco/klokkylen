@@ -11,13 +11,13 @@ import { drinkMeasurements } from "./format";
 import { RegisterScannedProduct } from "./register-scanned-product";
 
 /** Scan mode: matches barcodes to the catalogue, registers unknown ones, and shows `children` for the scanned product. */
-export function ProductScanner({ accepts, rejection, kind, onDone, onScan, children }: {
+export function ProductScanner({ accepts, rejection, registerKind, onDone, onScan, children }: {
   /** Whether a scanned catalogue product can be used here. */
   accepts: (product: Product) => boolean;
   /** Shown when a scanned catalogue product can't be used here. */
   rejection: (product: Product) => string;
-  /** The kind an unknown barcode is registered as by default. */
-  kind: ProductDetails["kind"];
+  /** Enables registration and sets the default product kind. */
+  registerKind?: ProductDetails["kind"];
   onDone: () => void;
   /** Takes the scanned product instead of showing `children`. */
   onScan?: (product: Product) => void;
@@ -55,16 +55,21 @@ export function ProductScanner({ accepts, rejection, kind, onDone, onScan, child
         lastBarcode.current = barcode;
         setNotice("");
         const match = catalogue.data.products.find((item) => item.barcodes.includes(barcode));
-        if (!match) setUnknownBarcode(barcode);
-        else if (accepts(match)) pick(match);
-        else showError(rejection(match));
+        if (match) {
+          if (accepts(match)) pick(match);
+          else showError(rejection(match));
+        } else if (registerKind) {
+          setUnknownBarcode(barcode);
+        } else {
+          showError("Okänd streckkod. Registrera nya drycker under Inköp.");
+        }
       }} />}
       {notice && <Alert variant="destructive" className="mt-3"><AlertTitle>{notice}</AlertTitle></Alert>}
       <div className="dialog-actions">
         <Button ref={done} type="button" className="h-11" onClick={onDone}>Klar</Button>
       </div>
 
-      {unknownBarcode && <RegisterScannedProduct barcode={unknownBarcode} kind={kind}
+      {unknownBarcode && registerKind && <RegisterScannedProduct barcode={unknownBarcode} kind={registerKind}
         onCancel={() => setUnknownBarcode(null)}
         onSave={(registered) => {
           setUnknownBarcode(null);

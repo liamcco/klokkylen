@@ -213,3 +213,28 @@ integrationTest("saves the entered unit purchase price and leaves it alone on re
   expect(receiptOnly.status).toBe(201);
   expect(await price()).toBe(1400);
 });
+
+integrationTest("records free cans without overwriting their default purchase price", async () => {
+  const { id: productId, name } = await register();
+  const arrivedAt = new Date(Date.now() - 1000).toISOString();
+  const paid = await request("/shipments", "POST", {
+    arrivedAt,
+    lines: [{ productId, quantity: 3, netAmountMinor: 3000, purchasePriceMinor: 1000 }],
+  });
+  expect(paid.status).toBe(201);
+
+  const free = await request("/shipments", "POST", {
+    arrivedAt,
+    lines: [{ productId, quantity: 2, netAmountMinor: 0, purchasePriceMinor: 0, pantPerCanMinor: 0 }],
+  });
+  expect(free.status).toBe(201);
+  const { id } = await free.json() as { id: string };
+  const shipment = await details(id);
+  expect(shipment.lines).toMatchObject([{ productId, quantity: 2, netAmountMinor: 0, pantMinor: 0 }]);
+  expect(recordedReceiptAmount(shipment)).toBe(0);
+
+  const listed = await request("/products?q=" + encodeURIComponent(name));
+  expect(await listed.json() as ProductList).toMatchObject({
+    products: [{ id: productId, expectedStock: 5, purchasePriceMinor: 1000 }],
+  });
+});

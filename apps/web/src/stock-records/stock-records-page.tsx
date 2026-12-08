@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { ChevronRight, ClipboardList, Package, Plus } from "lucide-react";
 import { useState } from "react";
 import type { ShipmentSummary } from "../../../../shared/shipments";
@@ -54,18 +55,28 @@ function recordsByMonth(counts: StockCountSummary[], shipments: ShipmentSummary[
 }
 
 export function StockRecordsPage() {
+  const navigate = useNavigate({ from: "/admin/stock-records" });
+  const { liquorBarcode } = useSearch({ from: "/admin/stock-records" });
   const [filter, setFilter] = useState<RecordFilter>("all");
-  const [selection, setSelection] = useState<RecordSelection | null>(null);
+  const [selection, setSelection] = useState<RecordSelection | null>(() => liquorBarcode ? { kind: "shipment" } : null);
   const catalogue = useQuery(productsQuery);
   const counts = useQuery(stockCountsQuery);
   const shipments = useQuery(shipmentsQuery);
   const months = recordsByMonth(counts.data ?? [], shipments.data ?? [], filter);
   const type = selection && recordTypes[selection.kind];
   const record = selection?.record;
-  const close = () => setSelection(null);
+  function clearLiquorBarcode() {
+    if (liquorBarcode) void navigate({ search: {}, replace: true });
+  }
+
+  function close() {
+    setSelection(null);
+    clearLiquorBarcode();
+  }
 
   function showSavedRecord(kind: RecordKind, id: string, value: string) {
     setSelection((current) => current === selection ? { kind, record: { id, kind, at: new Date(value) } } : current);
+    clearLiquorBarcode();
   }
 
   return (
@@ -141,10 +152,14 @@ export function StockRecordsPage() {
         {selection?.kind === "count" && (record
           ? <CountDetails id={record.id} />
           : <CountForm onCancel={close} onSave={(id, at) => showSavedRecord("count", id, at)} />)}
+        {selection?.kind === "shipment" && !catalogue.data && <>
+          {catalogue.isError ? <RecordsError message={catalogue.error.message} retry={() => void catalogue.refetch()} />
+            : <p role="status">Läser in produktkatalogen…</p>}
+        </>}
         {selection?.kind === "shipment" && catalogue.data && (record
           ? <ShipmentDetails id={record.id} catalogue={catalogue.data}
               onSave={(id, at) => showSavedRecord("shipment", id, at)} />
-          : <ShipmentForm catalogue={catalogue.data} onCancel={close}
+          : <ShipmentForm catalogue={catalogue.data} initialLiquorBarcode={liquorBarcode} onCancel={close}
               onSave={(id, at) => showSavedRecord("shipment", id, at)} />)}
       </AppDialog>
     </>

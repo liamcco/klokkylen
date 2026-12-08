@@ -58,6 +58,12 @@ const catalogueRoute = createRoute({
 const stockRecordsRoute = createRoute({
   getParentRoute: () => adminRoute,
   path: "/stock-records",
+  validateSearch: (search: Record<string, unknown>): { liquorBarcode?: string } => {
+    const barcode = search.liquorBarcode;
+    return typeof barcode === "string" && barcode.trim() && barcode.length <= 128 && !/[\r\n\0]/.test(barcode)
+      ? { liquorBarcode: barcode.trim() }
+      : {};
+  },
   loader: () => {
     void queryClient.prefetchQuery(stockCountsQuery);
     void queryClient.prefetchQuery(shipmentsQuery);

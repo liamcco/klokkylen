@@ -27,6 +27,13 @@ async function requireLiquor(db: PostgresJsDatabase, productId: string) {
   if (!product) throw new RequestError("Liquor product not found.", 404);
 }
 
+async function inventoryTime(db: PostgresJsDatabase) {
+  const [clock] = await db.execute<{ milliseconds: number }>(
+    sql`select (extract(epoch from clock_timestamp()) * 1000)::double precision as milliseconds`,
+  );
+  return new Date(clock!.milliseconds);
+}
+
 function emptyingTime(bottle: Bottle, time: Date, now: Date) {
   if (time < (bottle.openedAt ?? bottle.arrivedAt) || time > now) {
     throw new RequestError(bottle.openedAt
@@ -115,7 +122,7 @@ export function liquorRoutes(db: PostgresJsDatabase | undefined) {
     await db.transaction(async (tx) => {
       await lockInventory(tx);
       await requireLiquor(tx, productId);
-      const recordedAt = new Date();
+      const recordedAt = await inventoryTime(tx);
       const [bottle] = await tx.select({ id: liquorBottles.id }).from(liquorBottles)
         .where(and(eq(liquorBottles.productId, productId),
           opening ? undefined : and(present, lte(liquorBottles.arrivedAt, recordedAt)))).limit(1);
@@ -149,7 +156,7 @@ export function liquorRoutes(db: PostgresJsDatabase | undefined) {
     const id = await db.transaction(async (tx) => {
       await lockInventory(tx);
       await requireLiquor(tx, productId);
-      const now = new Date();
+      const now = await inventoryTime(tx);
       const at = action === "empty" && emptiedAt !== undefined ? readEventTime(emptiedAt, "emptying time") : now;
       if (at > now) throw new RequestError("Emptied at cannot be in the future.");
       const [bottle] = await tx.select().from(liquorBottles).where(and(
@@ -180,7 +187,7 @@ export function liquorRoutes(db: PostgresJsDatabase | undefined) {
           break;
         case "correct-emptying": {
           if (!bottle.emptiedAt) throw new RequestError("Choose an emptied bottle.", 409);
-          const emptiedAt = emptyingTime(bottle, readEventTime(body.emptiedAt, "emptying time"), new Date());
+          const emptiedAt = emptyingTime(bottle, readEventTime(body.emptiedAt, "emptying time"), await inventoryTime(tx));
           if (emptiedAt.valueOf() === bottle.emptiedAt.valueOf()) throw new RequestError("Change the emptying time.");
           await updateBottle(tx, bottle, { emptiedAt }, body.action, c.get("viewer").accountId, reason);
           break;

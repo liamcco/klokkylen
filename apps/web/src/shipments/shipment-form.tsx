@@ -7,6 +7,7 @@ import type { Product, ProductList } from "../../../../shared/catalogue";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
 import { DateTimeField } from "~/shared/ui/date-picker";
+import { AppDialog } from "~/shared/ui/dialog";
 import { Input } from "~/shared/ui/input";
 import { Label } from "~/shared/ui/label";
 import { Textarea } from "~/shared/ui/textarea";
@@ -14,6 +15,7 @@ import { localDateTime, readLocalDateTime } from "~/shared/date-time";
 import { jsonRequest } from "~/shared/api";
 import { formatPrice } from "../catalogue/format";
 import { ProductScanner, ScannedProductActions } from "../catalogue/product-scanner";
+import { RegisterScannedProduct } from "../catalogue/register-scanned-product";
 import { refreshStock } from "../stock-counts/api";
 import { shipmentRequest } from "./api";
 import { ShipmentProductPicker } from "./shipment-product-picker";
@@ -74,9 +76,10 @@ function receiptLine(draft: LineDraft, isCan: boolean) {
   };
 }
 
-export function ShipmentForm({ catalogue, original, onCancel, onSave }: {
+export function ShipmentForm({ catalogue, original, initialLiquorBarcode, onCancel, onSave }: {
   catalogue: ProductList;
   original?: Shipment;
+  initialLiquorBarcode?: string;
   onCancel: () => void;
   onSave: (id: string, arrivedAt: string) => void;
 }) {
@@ -86,6 +89,12 @@ export function ShipmentForm({ catalogue, original, onCancel, onSave }: {
   const [receiptNote, setReceiptNote] = useState(original?.receiptNote ?? "");
   const [reason, setReason] = useState("");
   const [scanning, setScanning] = useState(false);
+  const [liquorScan, setLiquorScan] = useState<{ barcode: string } | { product: Product } | null>(() => {
+    if (!initialLiquorBarcode) return null;
+    const product = catalogue.products.find(({ barcodes }) => barcodes.includes(initialLiquorBarcode));
+    return product ? { product } : { barcode: initialLiquorBarcode };
+  });
+  const closeLiquorScan = () => setLiquorScan(null);
 
   function updateLine(key: string, changes: Partial<LineDraft>) {
     setLines((current) => current.map((line) => line.key === key ? { ...line, ...changes } : line));
@@ -156,6 +165,46 @@ export function ShipmentForm({ catalogue, original, onCancel, onSave }: {
     const line = draftLine();
     setLines((current) => [...current, line]);
     requestAnimationFrame(() => document.getElementById(`product-${line.key}`)?.focus());
+  }
+
+  function purchaseLineFields(product: Product, close: () => void) {
+    if (!isShipmentProduct(product)) {
+      return <Alert variant="destructive">
+        <AlertTitle>{product.name} kan inte läggas till i ett inköp.</AlertTitle>
+      </Alert>;
+    }
+    const line = lines.find((draft) => draft.productId === product.id);
+    const atLimit = !line && lines.length >= 100;
+    return <form className="mt-4 grid grid-cols-[minmax(5rem,1fr)_minmax(0,2fr)] items-end gap-x-3 gap-y-2" onSubmit={(event) => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const data = new FormData(form);
+      const quantity = String(data.get("quantity"));
+      const unitPrice = String(data.get("unitPrice"));
+      const amount = minorAmount(unitPrice);
+      const priceInput = form.elements.namedItem("unitPrice");
+      if (priceInput instanceof HTMLInputElement &&
+          (amount === null || !Number.isFinite(amount))) {
+        priceInput.setCustomValidity("Ange ett giltigt inköpspris med högst två decimaler.");
+        priceInput.reportValidity();
+        return;
+      }
+      if (applyScan(product, quantity, unitPrice)) close();
+    }}>
+      <Label className="grid gap-2">Antal
+        <Input name="quantity" type="number" className="h-11 tabular-nums" inputMode="numeric" required
+          min={1} max={maxStockQuantity} defaultValue={line?.quantity ?? ""} />
+      </Label>
+      <Label className="grid gap-2">Inköpspris per {product.container === "can" ? "burk" : "flaska"} (SEK)
+        <Input name="unitPrice" inputMode="decimal" className="h-11 tabular-nums" required
+          defaultValue={line?.unitPrice ?? amountText(product.purchasePriceMinor)}
+          onChange={(event) => event.currentTarget.setCustomValidity("")} />
+      </Label>
+      {atLimit && <Alert variant="destructive" className="col-span-2">
+        <AlertTitle>Inköpet kan innehålla högst 100 kvittorader.</AlertTitle>
+      </Alert>}
+      <div className="col-span-2"><ScannedProductActions disabled={atLimit} /></div>
+    </form>;
   }
 
   return <>
@@ -266,40 +315,13 @@ export function ShipmentForm({ catalogue, original, onCancel, onSave }: {
     {scanning && <ProductScanner registerKind="unit" accepts={isShipmentProduct}
       rejection={(product) => `${product.name} kan inte läggas till i ett inköp.`}
       onDone={() => setScanning(false)}>
-      {(product, close) => {
-        const line = lines.find((draft) => draft.productId === product.id);
-        const atLimit = !line && lines.length >= 100;
-        return <form className="mt-4 grid grid-cols-[minmax(5rem,1fr)_minmax(0,2fr)] items-end gap-x-3 gap-y-2" onSubmit={(event) => {
-          event.preventDefault();
-          const form = event.currentTarget;
-          const data = new FormData(form);
-          const quantity = String(data.get("quantity"));
-          const unitPrice = String(data.get("unitPrice"));
-          const amount = minorAmount(unitPrice);
-          const priceInput = form.elements.namedItem("unitPrice");
-          if (priceInput instanceof HTMLInputElement &&
-              (amount === null || !Number.isFinite(amount))) {
-            priceInput.setCustomValidity("Ange ett giltigt inköpspris med högst två decimaler.");
-            priceInput.reportValidity();
-            return;
-          }
-          if (applyScan(product, quantity, unitPrice)) close();
-        }}>
-          <Label className="grid gap-2">Antal
-            <Input name="quantity" type="number" className="h-11 tabular-nums" inputMode="numeric" required
-              min={1} max={maxStockQuantity} defaultValue={line?.quantity ?? ""} />
-          </Label>
-          <Label className="grid gap-2">Inköpspris per {product.container === "can" ? "burk" : "flaska"} (SEK)
-            <Input name="unitPrice" inputMode="decimal" className="h-11 tabular-nums" required
-              defaultValue={line?.unitPrice ?? amountText(product.purchasePriceMinor)}
-              onChange={(event) => event.currentTarget.setCustomValidity("")} />
-          </Label>
-          {atLimit && <Alert variant="destructive" className="col-span-2">
-            <AlertTitle>Inköpet kan innehålla högst 100 kvittorader.</AlertTitle>
-          </Alert>}
-          <div className="col-span-2"><ScannedProductActions disabled={atLimit} /></div>
-        </form>;
-      }}
+      {purchaseLineFields}
     </ProductScanner>}
+    {liquorScan && ("barcode" in liquorScan
+      ? <RegisterScannedProduct barcode={liquorScan.barcode} kind="liquor"
+        onCancel={closeLiquorScan} onSave={(product) => setLiquorScan({ product })} />
+      : <AppDialog open onClose={closeLiquorScan} title={liquorScan.product.name}>
+        {purchaseLineFields(liquorScan.product, closeLiquorScan)}
+      </AppDialog>)}
   </>;
 }

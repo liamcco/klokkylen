@@ -4,12 +4,11 @@ import { ChevronRight, ScanBarcode } from "lucide-react";
 import { useState } from "react";
 import type { LiquorProduct } from "../../../../shared/liquor";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
-import { Button } from "~/shared/ui/button";
+import { Button, buttonVariants } from "~/shared/ui/button";
 import { AppDialog } from "~/shared/ui/dialog";
 import { Label } from "~/shared/ui/label";
 import { NativeSelect, NativeSelectOption } from "~/shared/ui/native-select";
 import { ProductScanner } from "../catalogue/product-scanner";
-import { RegisterScannedProduct } from "../catalogue/register-scanned-product";
 import { ProductArt } from "../fridge/drink-art";
 import { liquorProductsQuery, useLiquorSave } from "./api";
 import { EmptyForm, LiquorStockForm, readEmptyingTime } from "./forms";
@@ -78,7 +77,7 @@ type LiquorDialog =
   | { kind: "scan" }
   | { kind: "detail"; id: string }
   | { kind: "out-of-stock" | "count"; product: ScannedLiquor }
-  | { kind: "unknown" | "register"; barcode: string };
+  | { kind: "unknown"; barcode: string };
 
 export function LiquorPage() {
   const liquor = useQuery(liquorProductsQuery);
@@ -152,16 +151,13 @@ export function LiquorPage() {
         onSave={() => setDialog({ kind: "detail", id: dialog.product.id })} />
     </AppDialog>}
     {dialog?.kind === "unknown" && <AppDialog open onClose={closeDialog} title="Okänd streckkod"
-      description="Vill du registrera en ny spritprodukt?">
+      description="Vill du registrera en ny spritprodukt i Inköp?">
       <div className="dialog-actions">
         <Button type="button" variant="outline" onClick={closeDialog}>Avbryt</Button>
-        <Button type="button" onClick={() => setDialog({ kind: "register", barcode: dialog.barcode })}>Registrera produkt</Button>
+        <Link to="/admin/stock-records" search={{ liquorBarcode: dialog.barcode }} className={buttonVariants()}>
+          Fortsätt till Inköp
+        </Link>
       </div>
     </AppDialog>}
-    {dialog?.kind === "register" && <RegisterScannedProduct barcode={dialog.barcode} kind="liquor"
-      onCancel={closeDialog} onSave={(product) => {
-        if (product.kind === "liquor") showBottles(product);
-        else closeDialog();
-      }} />}
   </>;
 }

@@ -2,6 +2,7 @@ import { containers, maxProductDescriptionLength, maxProductImageUrlLength, maxP
 import { maxStockQuantity } from "../../../../shared/stock-counts";
 import type { Price, ProductDetails } from "../../../../shared/catalogue";
 
+import { openFoodFactsImagePrefix } from "./open-food-facts";
 import { RequestError, readText } from "../http-input";
 
 function isOneOf<T>(values: readonly T[], value: unknown): value is T {
@@ -26,7 +27,9 @@ function readImageUrl(value: unknown, source: ReturnType<typeof productImageSour
       url.origin === "https://www.systembolaget.se" && /^\/_next\/image\/?$/.test(url.pathname) &&
       isSystembolagetCdnImage(URL.parse(url.searchParams.get("url") ?? ""))
     );
-  if (!valid) throw new RequestError(`Ange en direkt bildlänk från ${source}.`);
+  if (!valid && !(url.href.startsWith(openFoodFactsImagePrefix) && url.pathname.length > 16)) {
+    throw new RequestError(`Ange en direkt bildlänk från ${source} eller Open Food Facts.`);
+  }
   return url.href;
 }
 

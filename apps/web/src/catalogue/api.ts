@@ -1,5 +1,5 @@
 import { queryOptions } from "@tanstack/react-query";
-import type { FridgeDrink, PriceEntry, ProductList } from "../../../../shared/catalogue";
+import type { BarcodeSuggestion, FridgeDrink, PriceEntry, ProductList } from "../../../../shared/catalogue";
 import { apiRequest } from "~/shared/api";
 
 export { jsonRequest } from "~/shared/api";
@@ -35,5 +35,14 @@ export function sellingPricesQuery(productId: string) {
   return queryOptions({
     queryKey: ["selling-prices", productId],
     queryFn: ({ signal }) => catalogueRequest<PriceEntry[]>(`/${productId}/prices`, { signal }),
+  });
+}
+
+export function barcodeLookupQuery(barcode: string) {
+  return queryOptions({
+    queryKey: ["barcode-lookup", barcode],
+    queryFn: ({ signal }) => catalogueRequest<{ product: BarcodeSuggestion | null }>(`/barcode-lookup/${barcode}`, { signal }),
+    retry: false,
+    staleTime: Infinity,
   });
 }

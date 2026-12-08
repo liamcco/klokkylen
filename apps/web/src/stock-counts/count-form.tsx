@@ -1,7 +1,8 @@
 import { useId, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ScanBarcode, Search } from "lucide-react";
-import { maxStockQuantity, type StockCountSummary } from "../../../../shared/stock-counts";
+import type { Product } from "../../../../shared/catalogue";
+import { maxStockQuantity, needsZeroCheck, type StockCountSummary } from "../../../../shared/stock-counts";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
 import { Input } from "~/shared/ui/input";
@@ -23,6 +24,8 @@ export function CountForm({ onSave, onCancel }: {
   const [search, setSearch] = useState("");
   const [entered, setEntered] = useState<Record<string, string>>({});
   const [scanning, setScanning] = useState(false);
+  // Fixed when the zero check opens, so rows stay put once they get an amount.
+  const [zeroCheck, setZeroCheck] = useState<Product[] | null>(null);
   const queryClient = useQueryClient();
   const catalogue = useQuery(productsQuery);
   const drinks = catalogue.data?.products.filter((product) => product.kind === "unit") ?? [];
@@ -31,6 +34,8 @@ export function CountForm({ onSave, onCancel }: {
     .filter((drink) => drink.name.toLocaleLowerCase("sv-SE").includes(term) || drink.barcodes.includes(term))
     .map(({ id }) => id));
   const enteredCount = drinks.filter(({ id }) => entered[id]).length;
+  const zeroCheckDue = drinks.filter((drink) => !entered[drink.id] && needsZeroCheck(drink));
+  const zeroCheckAnswered = zeroCheck?.filter(({ id }) => entered[id]).length ?? 0;
   const save = useMutation({
     mutationFn: (data: FormData) => {
       const items = drinks.flatMap(({ id }) => {
@@ -59,6 +64,12 @@ export function CountForm({ onSave, onCancel }: {
   return <>
     <form onSubmit={(event) => {
       event.preventDefault();
+      if (!zeroCheck && zeroCheckDue.length) {
+        save.reset();
+        setZeroCheck(zeroCheckDue);
+        requestAnimationFrame(() => document.getElementById(`${formId}-zero-check`)?.focus());
+        return;
+      }
       save.mutate(new FormData(event.currentTarget));
     }} onInvalid={(event) => {
       const input = event.target;
@@ -69,6 +80,7 @@ export function CountForm({ onSave, onCancel }: {
       }
     }}>
       <fieldset disabled={save.isPending} className="min-w-0">
+        <div hidden={Boolean(zeroCheck)}>
         <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]">
           <DateTimeField name="countedAt" label="Inventerad" defaultValue={localDateTime(openedAt)} />
           <Label className="grid gap-2">Hitta dryck
@@ -80,7 +92,7 @@ export function CountForm({ onSave, onCancel }: {
           </Label>
         </div>
         <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm text-muted-foreground">Ange 0 om drycken är slut. Lämna antal tomt för drycker du inte har räknat.</p>
+          <p className="text-sm text-muted-foreground">Ange antal för det du hittar. Drycker du inte räknar bekräftar du i nollinventeringen.</p>
           <Button type="button" variant="outline" className="h-11" aria-haspopup="dialog"
             disabled={!drinks.length} onClick={() => setScanning(true)}>
             <ScanBarcode aria-hidden="true" /> Skanningsläge
@@ -111,7 +123,7 @@ export function CountForm({ onSave, onCancel }: {
                     <Input id={`${id}-qty`} name={`quantity-${drink.id}`} type="number"
                       className="h-11 tabular-nums" aria-labelledby={`${id}-name ${id}-qty-label`}
                       inputMode="numeric" min={0} max={maxStockQuantity} step={1}
-                      value={entered[drink.id] ?? ""}
+                      readOnly={Boolean(zeroCheck)} value={entered[drink.id] ?? ""}
                       onChange={(event) => setQuantity(drink.id, event.target.value)} />
                   </div>
                 </div>
@@ -123,14 +135,55 @@ export function CountForm({ onSave, onCancel }: {
             );
           })}
         </ul>
+        </div>
+        {zeroCheck && <section aria-labelledby={`${formId}-zero-check`}>
+          <h2 id={`${formId}-zero-check`} tabIndex={-1} className="text-lg font-semibold tracking-tight outline-none">Nollinventering</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            De här dryckerna har du inte räknat. Bekräfta att de är slut eller ange antalet du hittar.
+          </p>
+          <ul className="my-4 divide-y border-y">
+            {zeroCheck.map((drink) => {
+              const id = `${formId}-zero-${drink.id}`;
+              const empty = entered[drink.id] === "0";
+              return (
+                <li key={drink.id} className="px-2 py-3 data-[counted]:bg-primary/5 sm:px-3"
+                  data-counted={entered[drink.id] ? "" : undefined}>
+                  <div className="grid grid-cols-[minmax(0,1fr)_5.5rem] items-end gap-x-3 gap-y-2 sm:grid-cols-[minmax(0,1fr)_auto_6.5rem]">
+                    <div className="self-center max-sm:col-span-2">
+                      <p id={`${id}-name`} className="text-sm font-semibold wrap-anywhere">{drink.name}</p>
+                      <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
+                        Förväntat i lager: {drink.expectedStock}{!drink.active && " / Inaktiv"}
+                      </p>
+                    </div>
+                    <Button type="button" variant={empty ? "default" : "outline"} className="h-11"
+                      aria-pressed={empty} aria-describedby={`${id}-name`}
+                      onClick={() => setQuantity(drink.id, "0")}>Slut</Button>
+                    <div className="grid gap-1">
+                      <Label id={`${id}-qty-label`} htmlFor={`${id}-qty`} className="text-xs text-muted-foreground">Antal</Label>
+                      <Input id={`${id}-qty`} type="number" className="h-11 tabular-nums"
+                        aria-labelledby={`${id}-name ${id}-qty-label`} inputMode="numeric"
+                        min={0} max={maxStockQuantity} step={1} required value={entered[drink.id] ?? ""}
+                        onChange={(event) => setQuantity(drink.id, event.target.value)} />
+                    </div>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>}
         <div className="dialog-actions">
           {save.isError && <Alert variant="destructive" className="w-full"><AlertTitle>{save.error.message}</AlertTitle></Alert>}
           <p role="status" className="mr-auto text-sm text-muted-foreground tabular-nums max-[379px]:w-full">
-            {enteredCount} {enteredCount === 1 ? "dryck räknad" : "drycker räknade"}
+            {zeroCheck
+              ? `${zeroCheckAnswered} av ${zeroCheck.length} bekräftade`
+              : `${enteredCount} ${enteredCount === 1 ? "dryck räknad" : "drycker räknade"}`}
           </p>
-          <Button type="button" variant="outline" className="h-11" onClick={onCancel}>Avbryt</Button>
-          <Button type="submit" className="h-11" disabled={!enteredCount || save.isPending}>
-            {save.isPending ? "Sparar…" : "Spara inventering"}
+          {zeroCheck
+            ? <Button type="button" variant="outline" className="h-11" onClick={() => setZeroCheck(null)}>Tillbaka</Button>
+            : <Button type="button" variant="outline" className="h-11" onClick={onCancel}>Avbryt</Button>}
+          <Button type="submit" className="h-11"
+            disabled={save.isPending || (zeroCheck ? zeroCheckAnswered < zeroCheck.length : !enteredCount && !zeroCheckDue.length)}>
+            {save.isPending ? "Sparar…" : !zeroCheck && zeroCheckDue.length ? "Nästa: nollinventering" : "Spara inventering"}
           </Button>
         </div>
       </fieldset>

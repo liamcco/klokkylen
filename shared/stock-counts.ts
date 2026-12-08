@@ -47,3 +47,8 @@ export type PendingEmptyReport = {
   reportedAt: string;
   reportedBy: string | null;
 };
+
+// Uncounted drinks the zero check must confirm: any with known stock, inactive ones only while some is expected.
+export function needsZeroCheck({ active, expectedStock }: { active: boolean; expectedStock: number | null }) {
+  return expectedStock !== null && (active || expectedStock > 0);
+}

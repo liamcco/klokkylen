@@ -16,6 +16,10 @@ A physical count of the cans and bottles of a drink at Klok.
 
 A member’s report that a drink is gone from both the fridge and the reserve. A pending report shows the drink as sold out until an admin resolves it or newer inventory supersedes it.
 
+**Zero check**
+
+The last step of a stock count, where the admin confirms each drink they did not count but whose stock is known, either as gone (0) or with the amount found. Inactive products are included only while expected stock is above zero. In the Swedish UI, this step is called **Nollinventering**.
+
 **Inferred sale**
 
 A decrease from the expected stock to the stock count for a drink sold by the can or bottle.

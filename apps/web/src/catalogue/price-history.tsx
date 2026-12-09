@@ -10,6 +10,11 @@ import { catalogueRequest, jsonRequest, sellingPricesQuery } from "./api";
 import { PriceFields } from "./price-fields";
 import { formatDate, formatPrice, readPriceFields } from "./format";
 
+const auditDay = new Intl.DateTimeFormat("sv-SE", {
+  year: "numeric", month: "2-digit", day: "2-digit", timeZone: "Europe/Oslo",
+});
+const clockTime = new Intl.DateTimeFormat("sv-SE", { timeStyle: "short", timeZone: "Europe/Oslo" });
+
 const auditTime = new Intl.DateTimeFormat("sv-SE", {
   dateStyle: "medium",
   timeStyle: "short",
@@ -97,25 +102,39 @@ export function PriceHistory({ id, today, kind, onSave }: {
   );
 }
 
-export function PriceEntryAudit({ entry }: { entry: PriceEntry }) {
-  return (
-    <details className="mt-1 text-sm">
-      <summary className="cursor-pointer text-muted-foreground">
-        {entry.corrections.length ? `Korrigeringar (${entry.corrections.length})` : "Postuppgifter"}
-      </summary>
-      <p className="mt-2">Registrerad {auditTime.format(new Date(entry.createdAt))}{entry.createdBy && ` av ${entry.createdBy}`}</p>
-      {entry.corrections.map((correction) => (
-        <div key={correction.revision} className="mt-2 border-l-2 border-border pl-3">
-          <p>Tidigare {formatPrice(correction.previousAmountMinor)}, gällde från {formatDate(correction.previousEffectiveDate)}</p>
-          <p className="break-words">{correction.reason}</p>
-          <p className="text-muted-foreground">
-            {auditTime.format(new Date(correction.correctedAt))}
-            {correction.correctedBy && ` av ${correction.correctedBy}`}
-          </p>
-        </div>
-      ))}
-    </details>
-  );
+export function PriceEntryAudit({ entry, inline }: { entry: PriceEntry; inline?: boolean }) {
+  const label = `Korrigeringar (${entry.corrections.length})`;
+  const createdAt = new Date(entry.createdAt);
+  const registeredAt = inline && auditDay.format(createdAt) === entry.effectiveDate
+    ? `kl. ${clockTime.format(createdAt)}`
+    : auditTime.format(createdAt);
+  const registered = <p className={inline ? "text-muted-foreground" : "mt-2"}>
+    Registrerad <time dateTime={entry.createdAt}>{registeredAt}</time>
+    {!inline && entry.createdBy && ` av ${entry.createdBy}`}
+  </p>;
+  const corrections = entry.corrections.map((correction) => (
+    <div key={correction.revision} className="mt-2 border-l-2 border-border pl-3">
+      <p>Tidigare {formatPrice(correction.previousAmountMinor)}, gällde från {formatDate(correction.previousEffectiveDate)}</p>
+      <p className="break-words">{correction.reason}</p>
+      <p className="text-muted-foreground">
+        {auditTime.format(new Date(correction.correctedAt))}
+        {correction.correctedBy && ` av ${correction.correctedBy}`}
+      </p>
+    </div>
+  ));
+  if (inline) return <>
+    {registered}
+    {entry.corrections.length > 0 && <section className="mt-3">
+      <h3 className="font-medium">{label}</h3>
+      {corrections}
+    </section>}
+  </>;
+
+  return <details className="mt-1 text-sm">
+    <summary className="cursor-pointer text-muted-foreground">{entry.corrections.length ? label : "Postuppgifter"}</summary>
+    {registered}
+    {corrections}
+  </details>;
 }
 
 function PriceForm({ path, today, label, entry, onSave, onCancel }: {

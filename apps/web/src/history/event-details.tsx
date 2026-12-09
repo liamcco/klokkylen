@@ -3,7 +3,7 @@ import type { HistoryEvent } from "@klokkylen/contracts/history";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
 import { productsQuery, sellingPricesQuery } from "~/catalogue/api";
-import { formatDate, formatPrice } from "~/catalogue/format";
+import { formatPrice } from "~/catalogue/format";
 import { PriceEntryAudit } from "~/catalogue/price-history";
 import { BottleHistory } from "~/liquor/bottle-history";
 import { StockPurchaseDetails } from "~/stock-purchases/stock-purchase-details";
@@ -20,7 +20,7 @@ function HistoryStockPurchase({ id }: { id: string }) {
   const catalogue = useQuery(productsQuery);
   if (catalogue.isPending) return <p role="status">Läser in inköp…</p>;
   if (catalogue.isError) return <RecordError message={catalogue.error.message} retry={() => void catalogue.refetch()} />;
-  return <StockPurchaseDetails id={id} catalogue={catalogue.data} />;
+  return <StockPurchaseDetails id={id} catalogue={catalogue.data} inline />;
 }
 
 function HistoryPrice({ id, productId }: { id: string; productId: string }) {
@@ -30,20 +30,20 @@ function HistoryPrice({ id, productId }: { id: string; productId: string }) {
   const entry = prices.data.find((price) => price.id === id);
   if (!entry) return <p role="status">Prisändringen kunde inte hittas.</p>;
   return <>
-    <p><strong>{formatPrice(entry.amountMinor)}</strong> gäller från <time>{formatDate(entry.effectiveDate)}</time></p>
-    <PriceEntryAudit entry={entry} />
+    <p><strong>{formatPrice(entry.amountMinor)}</strong></p>
+    <PriceEntryAudit entry={entry} inline />
   </>;
 }
 
 export function EventDetails({ event }: { event: HistoryEvent }) {
   switch (event.kind) {
     case "stock-purchase": return <HistoryStockPurchase id={event.id} />;
-    case "stock-count": return <CountDetails id={event.id} />;
+    case "stock-count": return <CountDetails id={event.id} inline />;
     case "price": return <HistoryPrice id={event.id} productId={event.productId} />;
     case "bottle-arrival":
     case "bottle-open":
     case "bottle-empty":
     case "bottle-open-reversed":
-    case "bottle-empty-restored": return <BottleHistory productId={event.productId} bottleId={event.id} />;
+    case "bottle-empty-restored": return <BottleHistory productId={event.productId} bottleId={event.id} inline />;
   }
 }

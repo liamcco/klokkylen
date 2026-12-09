@@ -4,10 +4,11 @@ import type { BottleCorrection, LiquorBottle } from "@klokkylen/contracts/liquor
 import { formatPrice } from "~/catalogue/format";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
+import { Disclosure } from "~/shared/ui/disclosure";
 import { liquorBottleHistoryQuery, useLiquorSave } from "./api";
 import { BottleCostField, CorrectionReason, EmptyingTimeField, FormActions, readCost, readEmptyingTime } from "./forms";
 
-const dateTime = new Intl.DateTimeFormat("sv-SE", { dateStyle: "medium", timeStyle: "medium" });
+const dateTime = new Intl.DateTimeFormat("sv-SE", { dateStyle: "medium", timeStyle: "medium", timeZone: "Europe/Oslo" });
 
 function BottleTime({ value }: { value: string }) {
   return <time dateTime={value}>{dateTime.format(new Date(value))}</time>;
@@ -62,7 +63,7 @@ function BottleCorrectionForm({ action, bottle, onClose }: {
   </form>;
 }
 
-function BottleRow({ bottle }: { bottle: LiquorBottle }) {
+function BottleRow({ bottle, inline }: { bottle: LiquorBottle; inline?: boolean }) {
   const [correction, setCorrection] = useState<BottleCorrection | null>(null);
   const { openedAt, emptiedAt, removedAt, arrivedAt, stockPurchaseId, origin, costMinor } = bottle;
   const availableCorrections: BottleCorrection[] = [];
@@ -88,8 +89,7 @@ function BottleRow({ bottle }: { bottle: LiquorBottle }) {
           {correctionLabels[action]}
         </Button>)}
       </div>}
-    {bottle.history.length > 0 && <details>
-      <summary className="w-fit cursor-pointer">Flaskhistorik</summary>
+    {bottle.history.length > 0 && <Disclosure inline={inline} label="Flaskhistorik" summaryClassName="w-fit cursor-pointer">
       <ul className="mt-2 grid gap-2 border-l pl-3">
         {bottle.history.map(({ revision, action, previous, reason, recordedAt, recordedBy }) => <li key={revision} className="grid gap-1">
           <p><strong>{historyLabels[action]}</strong> · <BottleTime value={recordedAt} />{recordedBy && ` av ${recordedBy}`}</p>
@@ -101,11 +101,11 @@ function BottleRow({ bottle }: { bottle: LiquorBottle }) {
           {action === "set-cost" && <p className="text-muted-foreground">Tidigare inköpspris · {costLabel(previous.costMinor)}</p>}
         </li>)}
       </ul>
-    </details>}
+    </Disclosure>}
   </li>;
 }
 
-export function BottleHistory({ productId, bottleId }: { productId: string; bottleId?: string }) {
+export function BottleHistory({ productId, bottleId, inline }: { productId: string; bottleId?: string; inline?: boolean }) {
   const history = useQuery(liquorBottleHistoryQuery(productId));
   if (history.isPending) return <p role="status" className="text-sm text-muted-foreground">Läser in flaskor…</p>;
   if (history.isError) return <Alert variant="destructive">
@@ -120,7 +120,7 @@ export function BottleHistory({ productId, bottleId }: { productId: string; bott
       Ingångslager registrerat <BottleTime value={opening.recordedAt} /> av {opening.recordedBy}
     </p>}
     {bottles.length ? <ul aria-label="Flaskor" className="divide-y border-t text-sm">
-      {bottles.map((bottle) => <BottleRow key={bottle.id} bottle={bottle} />)}
+      {bottles.map((bottle) => <BottleRow key={bottle.id} bottle={bottle} inline={inline} />)}
     </ul> : <p className="text-sm text-muted-foreground">Inga flaskor registrerade.</p>}
   </>;
 }

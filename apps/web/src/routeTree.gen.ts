@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from "./routes/__root";
 import { Route as IndexRouteImport } from "./routes/index";
 import { Route as AdminRouteImport } from "./routes/admin";
+import { Route as AdminEventsRouteImport } from "./routes/admin.events";
 import { Route as AdminHistoryRouteImport } from "./routes/admin.history";
 import { Route as AdminInventoryRouteImport } from "./routes/admin.inventory";
 import { Route as AdminLiquorRouteImport } from "./routes/admin.liquor";
@@ -33,6 +34,11 @@ const AdminRoute = AdminRouteImport.update({
   id: "/admin",
   path: "/admin",
   getParentRoute: () => rootRouteImport,
+} as any);
+const AdminEventsRoute = AdminEventsRouteImport.update({
+  id: "/events",
+  path: "/events",
+  getParentRoute: () => AdminRoute,
 } as any);
 const AdminHistoryRoute = AdminHistoryRouteImport.update({
   id: "/history",
@@ -98,6 +104,7 @@ const AdminHistoryEventsRoute = AdminHistoryEventsRouteImport.update({
 export interface FileRoutesByFullPath {
   "/": typeof IndexRoute;
   "/admin": typeof AdminRouteWithChildren;
+  "/admin/events": typeof AdminEventsRoute;
   "/admin/history": typeof AdminHistoryRoute;
   "/admin/inventory": typeof AdminInventoryRoute;
   "/admin/liquor": typeof AdminLiquorRoute;
@@ -114,6 +121,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   "/": typeof IndexRoute;
   "/admin": typeof AdminRouteWithChildren;
+  "/admin/events": typeof AdminEventsRoute;
   "/admin/history": typeof AdminHistoryRoute;
   "/admin/inventory": typeof AdminInventoryRoute;
   "/admin/liquor": typeof AdminLiquorRoute;
@@ -131,6 +139,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport;
   "/": typeof IndexRoute;
   "/admin": typeof AdminRouteWithChildren;
+  "/admin/events": typeof AdminEventsRoute;
   "/admin/history": typeof AdminHistoryRoute;
   "/admin/inventory": typeof AdminInventoryRoute;
   "/admin/liquor": typeof AdminLiquorRoute;
@@ -149,6 +158,7 @@ export interface FileRouteTypes {
   fullPaths:
     | "/"
     | "/admin"
+    | "/admin/events"
     | "/admin/history"
     | "/admin/inventory"
     | "/admin/liquor"
@@ -165,6 +175,7 @@ export interface FileRouteTypes {
   to:
     | "/"
     | "/admin"
+    | "/admin/events"
     | "/admin/history"
     | "/admin/inventory"
     | "/admin/liquor"
@@ -181,6 +192,7 @@ export interface FileRouteTypes {
     | "__root__"
     | "/"
     | "/admin"
+    | "/admin/events"
     | "/admin/history"
     | "/admin/inventory"
     | "/admin/liquor"
@@ -215,6 +227,13 @@ declare module "@tanstack/react-router" {
       fullPath: "/admin";
       preLoaderRoute: typeof AdminRouteImport;
       parentRoute: typeof rootRouteImport;
+    };
+    "/admin/events": {
+      id: "/admin/events";
+      path: "/events";
+      fullPath: "/admin/events";
+      preLoaderRoute: typeof AdminEventsRouteImport;
+      parentRoute: typeof AdminRoute;
     };
     "/admin/history": {
       id: "/admin/history";
@@ -304,6 +323,7 @@ declare module "@tanstack/react-router" {
 }
 
 interface AdminRouteChildren {
+  AdminEventsRoute: typeof AdminEventsRoute;
   AdminHistoryRoute: typeof AdminHistoryRoute;
   AdminInventoryRoute: typeof AdminInventoryRoute;
   AdminLiquorRoute: typeof AdminLiquorRoute;
@@ -319,6 +339,7 @@ interface AdminRouteChildren {
 }
 
 const AdminRouteChildren: AdminRouteChildren = {
+  AdminEventsRoute: AdminEventsRoute,
   AdminHistoryRoute: AdminHistoryRoute,
   AdminInventoryRoute: AdminInventoryRoute,
   AdminLiquorRoute: AdminLiquorRoute,

@@ -16,6 +16,39 @@ export const historyEventKinds = [
   "bottle-open-reversed", "bottle-empty-restored",
 ] as const;
 
+export type HistoryEventKind = typeof historyEventKinds[number];
+
+export const historyEventLabels: Record<HistoryEventKind, string> = {
+  "stock-purchase": "Inköp",
+  "stock-count": "Inventering",
+  price: "Prisändring",
+  "bottle-arrival": "Flaska registrerad i lager",
+  "bottle-open": "Flaska öppnad",
+  "bottle-empty": "Flaska tömd",
+  "bottle-open-reversed": "Öppning ångrad",
+  "bottle-empty-restored": "Tömning ångrad",
+};
+
+export const liquorHistoryEventKinds = ["stock-purchase", "bottle-open", "bottle-empty"] as const;
+export const historyEventSearchLimit = 100;
+
+export function readHistoryEventKind(value: unknown) {
+  return historyEventKinds.find((kind) => kind === value);
+}
+
+export function readHistoryDate(value: unknown) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value < "0001-01-01") return;
+  const day = new Date(value);
+  if (!Number.isNaN(day.valueOf()) && day.toISOString().slice(0, 10) === value) return value;
+}
+
+export type HistoryEventFilters = {
+  kind?: HistoryEventKind;
+  from?: string;
+  through?: string;
+  q?: string;
+};
+
 export type HistoryEvent =
   | { kind: "stock-purchase" | "stock-count"; id: string }
   | {
@@ -56,6 +89,8 @@ export type DatedHistoryEvent = HistoryEvent & { at: string; actorName: string |
 
 export type HistoryEventPage = {
   events: DatedHistoryEvent[];
+  position?: number;
+  total?: number;
   older?: string;
   newer?: string;
 };

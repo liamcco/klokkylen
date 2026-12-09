@@ -26,7 +26,7 @@ export function InventoryHistorySection({ range, view }: { range: HistoryRange; 
     <header className="mb-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 id="inventory-history" className="text-xl font-semibold">Historik</h2>
-        <Link to="/admin/history/events" search={{ range, scope }} className={buttonVariants({ variant: "outline" })}>
+        <Link to="/admin/events" search={{ range, scope }} className={buttonVariants({ variant: "outline" })}>
           Öppna händelselogg
         </Link>
       </div>
@@ -73,7 +73,7 @@ export function InventoryHistorySection({ range, view }: { range: HistoryRange; 
         </div>
         {selected && <div className="flex flex-wrap items-center gap-2">
           <p role="status" className="text-sm">Vald tidpunkt: <time dateTime={selected.at}>{dateTime.format(new Date(selected.at))}</time></p>
-          <Link to="/admin/history/events" search={{ range, at: selected.at }}
+          <Link to="/admin/events" search={{ range, scope, at: selected.at }}
             className={buttonVariants({ size: "sm", className: "min-h-11" })}>
             Visa händelser vid tidpunkten
           </Link>

@@ -5,6 +5,7 @@ import { maxStockQuantity, type StockCountItem } from "@klokkylen/contracts/stoc
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { AppDialog } from "~/shared/ui/dialog";
 import { Button } from "~/shared/ui/button";
+import { Disclosure } from "~/shared/ui/disclosure";
 import { Input } from "~/shared/ui/input";
 import { Label } from "~/shared/ui/label";
 import { formatPrice, readOptionalDecimal } from "~/catalogue/format";
@@ -24,7 +25,7 @@ function CountTime({ value }: { value: string }) {
   return <time dateTime={value}>{dateTime.format(new Date(value))}</time>;
 }
 
-export function CountDetails({ id }: { id: string }) {
+export function CountDetails({ id, inline }: { id: string; inline?: boolean }) {
   const [editing, setEditing] = useState<StockCountItem | null>(null);
   const count = useQuery(stockCountQuery(id));
   const locked = count.data && isOutsideCorrectionWindow(count.data.countedAt);
@@ -78,8 +79,8 @@ export function CountDetails({ id }: { id: string }) {
               )}
               {item.note && <p className="break-words">{item.note}</p>}
               {item.corrections.length > 0 && (
-                <details className="text-muted-foreground">
-                  <summary className="w-fit cursor-pointer">Korrigeringshistorik ({item.corrections.length})</summary>
+                <Disclosure inline={inline} label={`Korrigeringshistorik (${item.corrections.length})`}
+                  className="text-muted-foreground" summaryClassName="w-fit cursor-pointer">
                   <ul className="mt-2 grid gap-2 border-l pl-3">
                     {item.corrections.map((correction, index) => {
                       const nextQuantity = item.corrections[index - 1]?.previousQuantity ?? item.quantity;
@@ -98,7 +99,7 @@ export function CountDetails({ id }: { id: string }) {
                       </li>;
                     })}
                   </ul>
-                </details>
+                </Disclosure>
               )}
             </li>
           ))}

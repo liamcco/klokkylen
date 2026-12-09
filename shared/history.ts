@@ -1,6 +1,6 @@
 import type { InventoryFigures, InventoryView } from "./valuation";
 
-export const historyRanges = ["7", "30", "90", "365", "all"] as const;
+export const historyRanges = ["24h", "7", "30", "90", "365", "all"] as const;
 export type HistoryRange = typeof historyRanges[number];
 
 export function readHistoryRange(value: unknown) {
@@ -8,7 +8,7 @@ export function readHistoryRange(value: unknown) {
 }
 
 export const historyRangeLabels: Record<HistoryRange, string> = {
-  "7": "7 dagar", "30": "30 dagar", "90": "90 dagar", "365": "365 dagar", all: "Hela perioden",
+  "24h": "24 h", "7": "7 dagar", "30": "30 dagar", "90": "90 dagar", "365": "365 dagar", all: "Hela perioden",
 };
 
 export const historyEventKinds = [
@@ -29,11 +29,17 @@ export const historyEventLabels: Record<HistoryEventKind, string> = {
   "bottle-empty-restored": "Tömning ångrad",
 };
 
-export const liquorHistoryEventKinds = ["stock-purchase", "bottle-open", "bottle-empty"] as const;
+export const liquorHistoryEventKinds = ["stock-purchase", "bottle-open", "bottle-empty", "price"] as const;
 export const historyEventSearchLimit = 100;
 
 export function readHistoryEventKind(value: unknown) {
   return historyEventKinds.find((kind) => kind === value);
+}
+
+export function readHistoryProductId(value: unknown) {
+  if (typeof value === "string" && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value)) {
+    return value.toLowerCase();
+  }
 }
 
 export function readHistoryDate(value: unknown) {
@@ -43,6 +49,7 @@ export function readHistoryDate(value: unknown) {
 }
 
 export type HistoryEventFilters = {
+  productId?: string;
   kind?: HistoryEventKind;
   from?: string;
   through?: string;

@@ -9,13 +9,15 @@ import { curveStepAfter } from "d3-shape";
 import { useId, useMemo } from "react";
 import type { HistoryPoint, InventoryHistory } from "@klokkylen/contracts/history";
 import type { InventoryFigures, InventoryView } from "@klokkylen/contracts/valuation";
-import { formatPrice } from "~/catalogue/format";
+import { formatPrice, formatPriceChange } from "~/catalogue/format";
 
 const oslo = "Europe/Oslo";
+const time = new Intl.DateTimeFormat("sv-SE", { hour: "numeric", minute: "2-digit", timeZone: oslo });
 const day = new Intl.DateTimeFormat("sv-SE", { month: "short", day: "numeric", timeZone: oslo });
 const month = new Intl.DateTimeFormat("sv-SE", { month: "short", year: "numeric", timeZone: oslo });
 const dateTime = new Intl.DateTimeFormat("sv-SE", { dateStyle: "medium", timeStyle: "short", timeZone: oslo });
 const count = new Intl.NumberFormat("sv-SE", { maximumFractionDigits: 2 });
+const signedCount = new Intl.NumberFormat("sv-SE", { maximumFractionDigits: 2, signDisplay: "exceptZero" });
 const compact = new Intl.NumberFormat("sv-SE", { notation: "compact", maximumFractionDigits: 1 });
 const stepAfter = d3Curve(curveStepAfter);
 const primary = "var(--primary)";
@@ -31,6 +33,7 @@ const charts = {
       { key: "sellingValueMinor", label: "Försäljningsvärde", color: secondary, dashed: true },
     ],
     format: formatPrice,
+    formatChange: formatPriceChange,
   },
   stock: {
     title: "Lagermängd",
@@ -39,12 +42,14 @@ const charts = {
       { key: "stockSize", label: "I lager", color: primary, dashed: false },
     ],
     format: count.format,
+    formatChange: signedCount.format,
   },
 } satisfies Record<string, {
   title: string;
   unit: string;
   series: { key: keyof InventoryFigures; label: string; color: string; dashed?: boolean }[];
   format: (value: number) => string;
+  formatChange: (value: number) => string;
 }>;
 
 export function HistoryChart({ kind, view, history, selected, onSelect }: {
@@ -55,9 +60,9 @@ export function HistoryChart({ kind, view, history, selected, onSelect }: {
   onSelect: (point: HistoryPoint) => void;
 }) {
   const heading = useId();
-  const { title, unit, series, format } = charts[kind];
+  const { title, unit, series, format, formatChange } = charts[kind];
   const displayedUnit = view === "liquor" && kind === "stock"
-    ? "Motsvarande 4 cl-snaps med 40 % alkohol"
+    ? "4 cl à 40%"
     : unit;
   const items = view === "cans" ? "drycker" : "flaskor";
   const definition = useMemo(() => {
@@ -65,7 +70,8 @@ export function HistoryChart({ kind, view, history, selected, onSelect }: {
     const x = (point: HistoryPoint) => new Date(point.at);
     const start = new Date(history.from);
     const end = new Date(history.through);
-    const spansMonths = end.valueOf() - start.valueOf() > 120 * 86_400_000;
+    const spanDays = (end.valueOf() - start.valueOf()) / 86_400_000;
+    const tickDate = spanDays <= 1 ? time : spanDays > 120 ? month : day;
     const max = points.reduce((highest, point) => Math.max(highest, ...series.map(({ key }) => point.inventory[view][key] ?? 0)), 1);
 
     const lines = series.map(({ key, color, dashed }) => decorative(lineY(points, {
@@ -98,7 +104,7 @@ export function HistoryChart({ kind, view, history, selected, onSelect }: {
       scales: {
         x: {
           scale: scaleUtc().domain([start.valueOf() === end.valueOf() ? new Date(end.valueOf() - 86_400_000) : start, end]),
-          axis: { ticks: { count: 3, format: (value) => (spansMonths ? month : day).format(value) } },
+          axis: { ticks: { count: 3, format: tickDate.format } },
         },
         y: {
           scale: scaleLinear().domain([0, max]),
@@ -149,12 +155,24 @@ export function HistoryChart({ kind, view, history, selected, onSelect }: {
   }, [history, kind, view, selected, series, format, items]);
 
   const displayed = (selected ?? history.points.at(-1))?.inventory[view];
+  const start = history.points[0]?.inventory[view];
+  const summary = selected ? "Värden vid vald händelse" : "Förändring under perioden";
+
+  function summaryValue(key: keyof InventoryFigures) {
+    const value = displayed?.[key];
+    if (value == null) return "Ej tillgängligt";
+    if (selected) return format(value);
+    const initial = start?.[key];
+    return initial == null ? "Ej tillgängligt" : formatChange(value - initial);
+  }
+
   return <section aria-labelledby={heading} className="min-w-0 rounded-xl border bg-card p-3 sm:p-4">
     <h3 id={heading} className="font-semibold">{title} <span className="text-sm font-normal text-muted-foreground">({displayedUnit})</span></h3>
-    <ul aria-live="polite" aria-atomic="true" aria-label={selected ? "Värden vid vald händelse" : "Senaste värden"} className="mt-1 flex flex-wrap gap-x-5 gap-y-1 text-sm">
+    <p className="mt-1 text-xs text-muted-foreground">{summary}</p>
+    <ul aria-live="polite" aria-atomic="true" aria-label={summary} className="mt-1 flex flex-wrap gap-x-5 gap-y-1 text-sm">
       {series.map(({ key, label, color, dashed }) => <li key={key} className="flex items-center gap-2">
         <span aria-hidden="true" className="w-4 border-t-2" style={{ borderColor: color, borderTopStyle: dashed ? "dashed" : "solid" }} />
-        {label}{displayed && <strong className="tabular-nums">{displayed[key] === null ? "Ej tillgängligt" : format(displayed[key])}</strong>}
+        {label}{displayed && <strong className="tabular-nums">{summaryValue(key)}</strong>}
       </li>)}
     </ul>
     {kind === "value" && history.points.some((point) => point.inventory[view].unknownCost > 0) && <p className="mt-1 flex items-center gap-2 text-sm text-muted-foreground">
@@ -163,12 +181,11 @@ export function HistoryChart({ kind, view, history, selected, onSelect }: {
         ? `Okänt inköpsvärde (${items}) ${count.format(displayed.unknownCost)}`
         : "Cirklar markerar okända inköpsvärden"}
     </p>}
-    {kind === "stock" && view === "liquor" && <p className="mt-1 text-sm text-muted-foreground">
-      Öppnade flaskor räknas med full volym tills de markeras som tömda.
-      {displayed && displayed.unknownMeasurements > 0 && ` Volym eller alkoholhalt saknas (flaskor): ${count.format(displayed.unknownMeasurements)}.`}
+    {kind === "stock" && view === "liquor" && displayed && displayed.unknownMeasurements > 0 && <p className="mt-1 text-sm text-muted-foreground">
+      Volym eller alkoholhalt saknas (flaskor): {count.format(displayed.unknownMeasurements)}.
     </p>}
     <Chart definition={definition} height={200} ariaLabel={title}
-      ariaDescription="Använd piltangenterna för att gå mellan ändringar. Tryck på Retur för att välja en tidpunkt och visa dess händelser."
+      ariaDescription="Använd piltangenterna för att gå mellan ändringar. Tryck på Retur för att visa värdena vid den valda tidpunkten."
       onSelect={(point) => { if (point) onSelect(point.datum); }}
       className="mt-2 [&_svg:focus-visible]:outline-2 [&_svg:focus-visible]:outline-ring" />
   </section>;

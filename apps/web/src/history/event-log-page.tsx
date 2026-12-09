@@ -4,6 +4,7 @@ import { ArrowUp, ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft } from "l
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { historyEventLabels, type DatedHistoryEvent, type HistoryEventPage } from "@klokkylen/contracts/history";
+import { productsQuery } from "~/catalogue/api";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button, buttonVariants } from "~/shared/ui/button";
 import { EventDetails, prefetchEventDetails } from "./event-details";
@@ -22,7 +23,12 @@ function eventKey(event: DatedHistoryEvent) {
 export function EventLogPage() {
   const search = eventRoute.useSearch();
   const navigate = eventRoute.useNavigate();
-  const { range, scope, q, kind, from, through, at, older, newer } = search;
+  const { range, scope, productId, q, kind, from, through, at, older, newer } = search;
+  const { data: product } = useQuery({
+    ...productsQuery,
+    enabled: Boolean(productId),
+    select: (catalogue) => catalogue.products.find(({ id }) => id === productId),
+  });
   const events = useQuery(historyEventsQuery(search));
   const searchKey = JSON.stringify(search);
   const list = useRef<HTMLUListElement>(null);
@@ -32,7 +38,7 @@ export function EventLogPage() {
   const page = latest && displayedPage ? displayedPage : events.data;
   const hasNewEvents = Boolean(latest && displayedPage && latest !== displayedPage);
   const hasCursor = Boolean(older || newer);
-  const filtered = Boolean(q || kind || from || through || at || range !== "all");
+  const filtered = Boolean(productId || q || kind || from || through || at || range !== "all");
 
   useLayoutEffect(() => {
     if (!latest || latest === displayedPage) return;
@@ -58,6 +64,7 @@ export function EventLogPage() {
   return <section aria-labelledby="event-log-title">
     <header className="mb-5">
       <h1 id="event-log-title">{scope === "liquor" ? "Händelselogg för sprit" : "Händelselogg"}</h1>
+      {productId && <p className="mt-1 font-medium wrap-anywhere">{product?.name ?? "Vald produkt"}</p>}
     </header>
     <EventLogFilters search={search} onChange={changeFilters} />
     {(at || filtered || scope) && <div className="mt-2 flex flex-wrap items-center gap-x-3 text-sm">
@@ -68,7 +75,7 @@ export function EventLogPage() {
       {scope && <Link to="/admin/events" search={{ ...search, scope: undefined, older: undefined, newer: undefined }}
         resetScroll={false} className={buttonVariants({ variant: "link", className: "px-0" })}>Visa alla lagerhändelser</Link>}
       {filtered && <Button variant="ghost" onClick={() => changeFilters({
-        range: "all", q: undefined, kind: undefined, from: undefined, through: undefined, at: undefined,
+        range: "all", productId: undefined, q: undefined, kind: undefined, from: undefined, through: undefined, at: undefined,
       })}>Rensa filter</Button>}
     </div>}
     <p role="status" className="sr-only">{hasNewEvents ? "Nya händelser finns att visa." : ""}</p>

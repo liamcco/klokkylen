@@ -23,7 +23,7 @@ export function FridgeShelf<Item extends { id: string }>({ name, items, perPage,
 
   return (
     <section className="fridge-shelf" aria-labelledby={headingId}>
-      <div className="flex min-h-8 items-center justify-between gap-2 px-1">
+      <div className="flex items-center justify-between gap-2 px-1">
         <h2 id={headingId} className="text-sm font-semibold">{name}</h2>
         {pageCount > 1 && (
           <div className="flex items-center gap-1">

@@ -1,4 +1,4 @@
-import { historyEventSearchLimit, readHistoryDate, readHistoryEventKind, readHistoryRange } from "@klokkylen/contracts/history";
+import { historyEventSearchLimit, readHistoryDate, readHistoryEventKind, readHistoryProductId, readHistoryRange } from "@klokkylen/contracts/history";
 import type { EventLogSearch } from "./api";
 
 export function readEventLogSearch(search: Record<string, unknown>, defaultRange: EventLogSearch["range"] = "all"): EventLogSearch {
@@ -9,6 +9,7 @@ export function readEventLogSearch(search: Record<string, unknown>, defaultRange
     range: readHistoryRange(String(search.range)) ?? defaultRange,
     at: typeof search.at === "string" && Number.isFinite(Date.parse(search.at)) ? search.at : undefined,
     scope: search.scope === "liquor" ? "liquor" : undefined,
+    productId: readHistoryProductId(search.productId),
     kind: readHistoryEventKind(search.kind),
     from,
     through: from && through && from > through ? undefined : through,

@@ -1,4 +1,4 @@
-import { keepPreviousData, queryOptions } from "@tanstack/react-query";
+import { queryOptions } from "@tanstack/react-query";
 import type { HistoryEventFilters, HistoryEventPage, HistoryRange, InventoryHistory } from "@klokkylen/contracts/history";
 import { apiRequest } from "~/shared/api";
 import { pageQueryRefresh } from "~/shared/page-query";
@@ -23,9 +23,10 @@ export function historyEventsQuery(search: EventLogSearch) {
     if (value !== undefined) params.set(key, value);
   }
   return queryOptions({
-    queryKey: [...historyEventsKey, search],
+    queryKey: [...historyEventsKey, search] as const,
     ...pageQueryRefresh,
-    placeholderData: keepPreviousData,
+    placeholderData: (previous: HistoryEventPage | undefined, query) =>
+      query?.queryKey[2].productId === search.productId ? previous : undefined,
     queryFn: ({ signal }) => apiRequest<HistoryEventPage>(`/history/events?${params}`, "Det gick inte att läsa in lagerhändelser.", { signal }),
   });
 }

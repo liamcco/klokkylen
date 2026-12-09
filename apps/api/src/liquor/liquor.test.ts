@@ -77,7 +77,7 @@ integrationTest("opening stock records individual known or unknown costs and sav
 
 integrationTest("keeps bottle history visible after a purchased bottle is emptied", async () => {
   const productId = await register();
-  expect(await counts(productId)).toMatchObject({ hasBottleHistory: false });
+  expect(await counts(productId)).toMatchObject({ hasBottleHistory: false, hasPastStock: false });
   await post("/stock-purchases", {
     arrivedAt: "2025-01-02T14:00:00.000Z",
     lines: [{ productId, quantity: 1, netAmountMinor: 10000 }],
@@ -86,7 +86,18 @@ integrationTest("keeps bottle history visible after a purchased bottle is emptie
   await post(`/liquor/${productId}/actions`, { action: "empty" });
 
   expect(await counts(productId)).toMatchObject({
-    opened: 0, unopened: 0, hasOpeningStock: false, hasBottleHistory: true,
+    opened: 0, unopened: 0, hasOpeningStock: false, hasBottleHistory: true, hasPastStock: true,
+  });
+  expect((await request(`/products/${productId}/status`, "PATCH", { active: false })).status).toBe(200);
+  expect(await counts(productId)).toMatchObject({ opened: 0, unopened: 0, hasPastStock: true });
+
+  const scheduledProductId = await register();
+  await post("/stock-purchases", {
+    arrivedAt: "2099-02-03T14:00:00Z",
+    lines: [{ productId: scheduledProductId, quantity: 1, netAmountMinor: 10000 }],
+  });
+  expect(await counts(scheduledProductId)).toMatchObject({
+    opened: 0, unopened: 0, hasBottleHistory: true, hasPastStock: false,
   });
 });
 

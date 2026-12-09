@@ -1,4 +1,5 @@
 import { sql, type SQLWrapper } from "drizzle-orm";
+import { defaultLiquorSellingPriceMinor } from "@klokkylen/contracts/catalogue";
 import type { products, sellingPrices } from "../db/schema";
 
 type PriceBasis = typeof sellingPrices.$inferSelect.priceBasis;
@@ -25,11 +26,18 @@ export function sellingPriceAt(productId: SQLWrapper, basis: PriceBasis | SQLWra
   )`;
 }
 
+export function liquorSellingPriceAt(productId: SQLWrapper, through: SQLWrapper) {
+  return sql<number>`coalesce(
+    ${sellingPriceAt(productId, priceBasisByProductKind.liquor, through)}, ${defaultLiquorSellingPriceMinor}
+  )`;
+}
+
 export function cataloguePriceAt(at: Date) {
   // Qualify the outer columns explicitly in nested SQL used by single-table Drizzle selects.
-  return sellingPriceAt(
-    sql`"products"."id"`,
-    cataloguePriceBasis(sql`"products"."kind"`),
-    sql`${at.toISOString()}::timestamptz`,
-  );
+  const productId = sql`"products"."id"`;
+  const through = sql`${at.toISOString()}::timestamptz`;
+  return sql<number | null>`case "products"."kind"
+    when 'liquor' then ${liquorSellingPriceAt(productId, through)}
+    when 'unit' then ${sellingPriceAt(productId, priceBasisByProductKind.unit, through)}
+  end`;
 }

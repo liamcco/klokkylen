@@ -146,46 +146,43 @@
     box-shadow: 0 0 10px #ffe98a;
   }
 
-  .liquor-drawer {
-    @apply rounded-[1.4rem] border-[3px] border-[#acc4d1] bg-[#d8e7ee] p-2.5 sm:p-3.5;
+  .liquor-compartment {
+    @apply grid min-h-56 min-w-0 sm:min-h-62;
   }
 
-  .liquor-drawer-front {
-    @apply relative flex cursor-pointer list-none items-center justify-between gap-2 rounded-lg border border-[#acc4d1] bg-[#e6eff3] px-3 pt-5 pb-2 text-sm font-semibold hover:bg-card;
+  .liquor-cover {
+    @apply flex flex-col items-center justify-center gap-2 rounded-xl border border-[#acc4d1] bg-[#e6eff3];
+    box-shadow: inset 0 1px 0 #fbfdfe, 0 2px 0 #acc4d1;
   }
 
-  .liquor-drawer-front::-webkit-details-marker {
-    display: none;
-  }
-
-  .liquor-drawer-handle {
-    @apply absolute top-2 left-1/2 h-1.5 w-14 -translate-x-1/2 rounded-full border border-[#819eaf] bg-[#acc4d1];
-  }
-
-  .liquor-drawer-interior {
-    @apply mt-2 rounded-xl bg-[#f8f0e5] p-2 sm:p-3;
+  .liquor-interior {
+    @apply min-w-0 rounded-xl bg-[#f8f0e5] p-2 sm:p-3;
     box-shadow: inset 0 2px 10px #66513b26;
   }
 
-  .liquor-drawer .fridge-tag {
+  .liquor-interior .fridge-tag {
     @apply border-t-[#b18258];
   }
 
-  .liquor-drawer .fridge-art {
+  .liquor-interior .fridge-art {
     @apply text-[#865432];
   }
 
-  .liquor-drawer .fridge-page::before {
+  .liquor-interior .fridge-page::before {
     @apply bg-[#c7a27e] shadow-[inset_0_-2px_0_#ab835c];
   }
 
-  .liquor-drawer .fridge-empty {
+  .liquor-interior .fridge-empty {
     @apply border-[#c7a27e];
   }
 
   .fridge-interior {
-    @apply grid gap-3 rounded-xl bg-card p-2 sm:p-3;
+    @apply grid gap-2 rounded-xl bg-card p-2 sm:p-3;
     box-shadow: inset 0 2px 10px #162e4010;
+  }
+
+  .fridge-interior .fridge-shelf {
+    @apply pb-2 last:pb-0;
   }
 
   .fridge-shelf {
@@ -233,7 +230,7 @@
   }
 
   .fridge-tag {
-    @apply mt-2 flex-1 rounded-b-md border border-t-2 border-t-primary/65 bg-white px-1.5 py-1.5 text-center text-xs leading-snug sm:px-2;
+    @apply mt-1.5 flex-1 rounded-b-md border border-t-2 border-t-primary/65 bg-white px-1 py-1 text-center text-xs leading-snug;
   }
 
   .fridge-empty {

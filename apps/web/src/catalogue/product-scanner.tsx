@@ -36,7 +36,7 @@ export function ProductScanner({ accepts, rejection, registerKind, onDone, onSca
   const pick = onScan ?? setProduct;
 
   return (
-    <AppDialog open onClose={onDone} title="Skanningsläge"
+    <AppDialog open onClose={onDone} title="Skanna"
       description="Rikta kameran mot streckkoden på burken eller flaskan.">
       {!catalogue.data ? (
         catalogue.isError ? <Alert variant="destructive">

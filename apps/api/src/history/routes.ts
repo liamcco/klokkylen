@@ -1,12 +1,12 @@
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { Hono } from "hono";
-import { historyEventSearchLimit, readHistoryDate, readHistoryEventKind, readHistoryRange } from "@klokkylen/contracts/history";
+import { historyEventSearchLimit, readHistoryDate, readHistoryEventKind, readHistoryProductId, readHistoryRange } from "@klokkylen/contracts/history";
 import { RequestError, readEventTime, readText, recordId } from "../http-input";
 import { historyEvents, inventoryHistory, type EventCursor } from "./queries";
 
 function rangeFrom(value = "30") {
   const range = readHistoryRange(value);
-  if (!range) throw new RequestError("Choose a history range of 7, 30, 90, or 365 days, or all time.");
+  if (!range) throw new RequestError("Choose a history range of 24 hours, 7, 30, 90, or 365 days, or all time.");
   return range;
 }
 
@@ -53,13 +53,18 @@ export function historyRoutes(db: PostgresJsDatabase | undefined) {
     const requestedKind = c.req.query("kind");
     const kind = readHistoryEventKind(requestedKind);
     if (requestedKind !== undefined && !kind) throw new RequestError("Choose a valid event type.");
+    const requestedProduct = c.req.query("productId");
+    const productId = readHistoryProductId(requestedProduct);
+    if (requestedProduct !== undefined && !productId) throw new RequestError("Choose a valid product.");
     const from = dateFrom(c.req.query("from"));
     const through = dateFrom(c.req.query("through"));
     if (from && through && from > through) throw new RequestError("Choose an end date on or after the start date.");
     const query = c.req.query("q")?.trim();
     const q = query ? readText(query, "Search", historyEventSearchLimit) : undefined;
     if (!db) return c.json({ error: "History database is unavailable." }, 503);
-    return c.json(await historyEvents(db, range, { at, older, newer, kind, from, through, q, liquorOnly: c.req.query("scope") === "liquor" }));
+    return c.json(await historyEvents(db, range, {
+      at, older, newer, kind, productId, from, through, q, liquorOnly: c.req.query("scope") === "liquor",
+    }));
   });
   routes.onError((error, c) => {
     if (error instanceof RequestError) return c.json({ error: error.message }, error.status);

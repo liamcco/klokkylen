@@ -118,4 +118,4 @@ Signing in to CSK Hub again after the Hub token behind a session expires. Admin 
 
 **Wish (Önskemål)**
 
-A member’s suggestion to buy a drink, submitted as a Systembolaget product link through **Önska en dryck**. The admin view groups wishes by product and counts distinct members.
+A member’s suggestion to buy a drink, submitted as a Systembolaget product link through **Önska dryck**. The admin view groups wishes by product and counts distinct members.

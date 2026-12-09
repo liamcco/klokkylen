@@ -11,8 +11,9 @@ import { wishRequest, wishesQuery } from "./api";
 export function WishDialog() {
   const [open, setOpen] = useState(false);
   return <>
-    <Button type="button" variant="outline" aria-haspopup="dialog" onClick={() => setOpen(true)}>Önska en dryck</Button>
-    <AppDialog open={open} onClose={() => setOpen(false)} title="Önska en dryck">
+    <Button type="button" size="sm" className="px-1.5 sm:px-3" variant="outline" aria-haspopup="dialog"
+      onClick={() => setOpen(true)}>Önska dryck</Button>
+    <AppDialog open={open} onClose={() => setOpen(false)} title="Önska dryck">
       {open && <WishForm />}
     </AppDialog>
   </>;

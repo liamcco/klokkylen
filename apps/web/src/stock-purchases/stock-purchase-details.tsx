@@ -8,6 +8,7 @@ import { ApiError } from "~/shared/api";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { AppDialog } from "~/shared/ui/dialog";
 import { Button } from "~/shared/ui/button";
+import { Disclosure } from "~/shared/ui/disclosure";
 import { formatPrice } from "~/catalogue/format";
 import { stockPurchaseQuery } from "./api";
 import { StockPurchaseForm } from "./stock-purchase-form";
@@ -73,7 +74,8 @@ function Receipt({ receipt, catalogue }: { receipt: StockPurchaseReceipt; catalo
   );
 }
 
-export function StockPurchaseDetails({ id, catalogue, onSave }: {
+export function StockPurchaseDetails({ id, catalogue, onSave, inline }: {
+  inline?: boolean;
   id: string;
   catalogue: ProductList;
   onSave?: (id: string, arrivedAt: string) => void;
@@ -99,15 +101,14 @@ export function StockPurchaseDetails({ id, catalogue, onSave }: {
           : <Button variant="outline" size="sm" className="min-h-10" aria-haspopup="dialog" onClick={() => setOriginal(stockPurchase)}>Korrigera inköp</Button>)}
       </div>
       <Receipt receipt={stockPurchase} catalogue={catalogue} />
-      {stockPurchase.audit.some(({ revision }) => revision > 1) && <details>
-        <summary className="cursor-pointer font-medium">Korrigeringar</summary>
+      {stockPurchase.audit.some(({ revision }) => revision > 1) && <Disclosure inline={inline} label="Korrigeringar" summaryClassName="cursor-pointer font-medium">
         <ul className="mt-2 grid gap-2 border-l pl-3">
           {stockPurchase.audit.filter(({ revision }) => revision > 1).map(({ revision, recordedAt, recordedBy, reason }) => <li key={revision}>
             <p>{reason}</p>
             <p className="text-muted-foreground"><StockPurchaseTime value={recordedAt} />{recordedBy && ` av ${recordedBy}`}</p>
           </li>)}
         </ul>
-      </details>}
+      </Disclosure>}
       <AppDialog open={original !== null} onClose={() => setOriginal(null)}
         title="Korrigera inköp" wide>
         {original && onSave && <StockPurchaseForm catalogue={catalogue} original={original}

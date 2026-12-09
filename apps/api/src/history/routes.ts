@@ -1,7 +1,7 @@
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { Hono } from "hono";
-import { historyEventKinds, readHistoryRange } from "@klokkylen/contracts/history";
-import { RequestError, readEventTime, recordId } from "../http-input";
+import { historyEventSearchLimit, readHistoryDate, readHistoryEventKind, readHistoryRange } from "@klokkylen/contracts/history";
+import { RequestError, readEventTime, readText, recordId } from "../http-input";
 import { historyEvents, inventoryHistory, type EventCursor } from "./queries";
 
 function rangeFrom(value = "30") {
@@ -22,9 +22,16 @@ function historyTime(value: string) {
 function readCursor(value: string | undefined): EventCursor | undefined {
   if (value === undefined) return undefined;
   const [at, kind, id, extra] = value.split(",");
-  const eventKind = historyEventKinds.find((option) => option === kind);
+  const eventKind = readHistoryEventKind(kind);
   if (!at || !eventKind || !id || extra !== undefined) throw new RequestError("Invalid event page.");
   return { at: historyTime(at), kind: eventKind, id: recordId(id) };
+}
+
+function dateFrom(value: string | undefined) {
+  if (value === undefined) return undefined;
+  const date = readHistoryDate(value);
+  if (!date) throw new RequestError("Enter a valid history date.");
+  return date;
 }
 
 export function historyRoutes(db: PostgresJsDatabase | undefined) {
@@ -43,8 +50,16 @@ export function historyRoutes(db: PostgresJsDatabase | undefined) {
     const older = readCursor(c.req.query("older"));
     const newer = readCursor(c.req.query("newer"));
     if (older && newer) throw new RequestError("Choose one event page.");
+    const requestedKind = c.req.query("kind");
+    const kind = readHistoryEventKind(requestedKind);
+    if (requestedKind !== undefined && !kind) throw new RequestError("Choose a valid event type.");
+    const from = dateFrom(c.req.query("from"));
+    const through = dateFrom(c.req.query("through"));
+    if (from && through && from > through) throw new RequestError("Choose an end date on or after the start date.");
+    const query = c.req.query("q")?.trim();
+    const q = query ? readText(query, "Search", historyEventSearchLimit) : undefined;
     if (!db) return c.json({ error: "History database is unavailable." }, 503);
-    return c.json(await historyEvents(db, range, { at, older, newer, liquorOnly: c.req.query("scope") === "liquor" }));
+    return c.json(await historyEvents(db, range, { at, older, newer, kind, from, through, q, liquorOnly: c.req.query("scope") === "liquor" }));
   });
   routes.onError((error, c) => {
     if (error instanceof RequestError) return c.json({ error: error.message }, error.status);

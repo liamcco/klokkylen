@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import type { DatedHistoryEvent, HistoryEventPage, HistoryRange, InventoryHistory } from "@klokkylen/contracts/history";
+import { historyEventKinds, historyEventLabels, type DatedHistoryEvent, type HistoryEventFilters, type HistoryEventPage, type HistoryRange, type InventoryHistory } from "@klokkylen/contracts/history";
 import { cataloguePriceBasis } from "../catalogue/pricing";
 import { stockAndValueAt } from "../valuation/queries";
 import { estimatedProfitBetween } from "./profit";
@@ -79,12 +79,12 @@ function cursorFor({ at, kind, id }: DatedHistoryEvent) {
 }
 
 export async function historyEvents(db: PostgresJsDatabase, range: HistoryRange, {
-  at, older, newer, liquorOnly,
-}: { at?: string; older?: EventCursor; newer?: EventCursor; liquorOnly?: boolean }): Promise<HistoryEventPage> {
+  at, older, newer, liquorOnly, kind, from, through, q,
+}: HistoryEventFilters & { at?: string; older?: EventCursor; newer?: EventCursor; liquorOnly?: boolean }): Promise<HistoryEventPage> {
   const cursor = older ?? newer;
   const direction = newer ? sql`asc` : sql`desc`;
   // Include kind and ID so simultaneous events can span multiple pages.
-  const edge = cursor ? sql`and (event.at, event.kind, event.id) ${newer ? sql`>` : sql`<`}
+  const edge = cursor ? sql`where (event.at, event.kind, event.id) ${newer ? sql`>` : sql`<`}
     (${cursor.at}::timestamptz, ${cursor.kind}, ${cursor.id}::uuid)` : sql``;
   const liquorFilter = liquorOnly ? sql`and (
     event.kind in ('bottle-open', 'bottle-empty')
@@ -94,46 +94,71 @@ export async function historyEvents(db: PostgresJsDatabase, range: HistoryRange,
       where line.stock_purchase_id = event.id and product.kind = 'liquor'
     ))
   )` : sql``;
-  const rows = await db.execute<DatedHistoryEvent>(sql`
-    select to_jsonb(page.at) as at, page.kind, page.id,
-      page.product_id as "productId", product.name as "productName", case page.kind
-        when 'stock-purchase' then (select actor_name from klokkylen.stock_purchases where id = page.id)
-        when 'stock-count' then (select actor_name from klokkylen.stock_counts where id = page.id)
-        when 'price' then (select actor_name from klokkylen.selling_prices where id = page.id)
-        when 'bottle-arrival' then (select actor_name from klokkylen.liquor_bottles where id = page.id)
+  const matchingKinds = q ? historyEventKinds.filter((kind) =>
+    historyEventLabels[kind].toLocaleLowerCase("sv-SE").includes(q.toLocaleLowerCase("sv-SE"))) : [];
+  const rows = await db.execute<DatedHistoryEvent & { position: number; total: number }>(sql`
+    with candidates as (
+      select event.*, product.name as "productName", case event.kind
+        when 'stock-purchase' then (select actor_name from klokkylen.stock_purchases where id = event.id)
+        when 'stock-count' then (select actor_name from klokkylen.stock_counts where id = event.id)
+        when 'price' then (select actor_name from klokkylen.selling_prices where id = event.id)
+        when 'bottle-arrival' then (select actor_name from klokkylen.liquor_bottles where id = event.id)
         else (
           select coalesce(audit.recorded_by, audit.actor_name) from klokkylen.liquor_bottle_history audit
-          where audit.bottle_id = page.id and case page.kind
+          where audit.bottle_id = event.id and case event.kind
             when 'bottle-open' then audit.action = 'open'
             when 'bottle-empty' then audit.action in ('empty', 'correct-emptying')
             when 'bottle-open-reversed' then audit.action = 'reverse-opening'
-              and (audit.previous->>'openedAt')::timestamptz = page.at
+              and (audit.previous->>'openedAt')::timestamptz = event.at
             when 'bottle-empty-restored' then audit.action = 'restore'
-              and (audit.previous->>'emptiedAt')::timestamptz = page.at
+              and (audit.previous->>'emptiedAt')::timestamptz = event.at
             else false end
           order by audit.revision desc limit 1
         )
       end as "actorName"
-    from (
-      select event.* from (${events}) event
+      from (${events}) event
+      left join klokkylen.products product on product.id = event.product_id
       where event.at <= statement_timestamp()
         ${at ? sql`and event.at = ${at}::timestamptz`
           : sql`and event.at >= coalesce(${rangeStart(range)}, '-infinity')`}
         ${liquorFilter}
-        ${edge}
-      order by event.at ${direction}, event.kind ${direction}, event.id ${direction}
-      limit ${pageSize + 1}
-    ) page
-    left join klokkylen.products product on product.id = page.product_id
-    order by page.at ${direction}, page.kind ${direction}, page.id ${direction}
+        ${kind ? sql`and event.kind = ${kind}` : sql``}
+        ${from ? sql`and event.at >= (${from}::date::timestamp at time zone 'Europe/Oslo')` : sql``}
+        ${through ? sql`and event.at < ((${through}::date + 1)::timestamp at time zone 'Europe/Oslo')` : sql``}
+    ), ranked as (
+      select event.*,
+        row_number() over (order by event.at desc, event.kind desc, event.id desc)::int as position,
+        count(*) over ()::int as total
+      from candidates event
+      ${q ? sql`where strpos(lower(event."productName"), lower(${q})) > 0
+        or strpos(lower(event."actorName"), lower(${q})) > 0
+        or event.kind = any(array[${sql.join(matchingKinds.map((kind) => sql`${kind}`), sql`, `)}]::text[])
+        or (event.kind = 'stock-count' and exists (
+          select 1 from klokkylen.stock_count_items item
+          join klokkylen.products product on product.id = item.product_id
+          where item.count_id = event.id and strpos(lower(product.name), lower(${q})) > 0
+        ))
+        or (event.kind = 'stock-purchase' and exists (
+          select 1 from klokkylen.stock_purchase_lines line
+          join klokkylen.products product on product.id = line.product_id
+          where line.stock_purchase_id = event.id and strpos(lower(product.name), lower(${q})) > 0
+        ))` : sql``}
+    )
+    select to_jsonb(event.at) as at, event.kind, event.id, event.product_id as "productId",
+      event."productName", event."actorName", event.position, event.total
+    from ranked event
+    ${edge}
+    order by event.at ${direction}, event.kind ${direction}, event.id ${direction}
+    limit ${pageSize}
   `);
   const page = rows.slice(0, pageSize);
   if (newer) page.reverse();
   const first = page[0];
   const last = page.at(-1);
   return {
-    events: page,
-    ...(first && (older || (newer && rows.length > pageSize)) && { newer: cursorFor(first) }),
-    ...(last && (newer || rows.length > pageSize) && { older: cursorFor(last) }),
+    events: page.map(({ position, total, ...event }) => event),
+    ...(first && { position: first.position, total: first.total }),
+    ...(first && first.position > 1 && { newer: cursorFor(first) }),
+    ...(last && last.position < last.total && { older: cursorFor(last) }),
   };
 }

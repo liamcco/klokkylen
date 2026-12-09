@@ -1,6 +1,6 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { useQuery } from "@tanstack/react-query";
-import { getRouteApi, Link, Outlet, useLocation, useMatchRoute, useRouter } from "@tanstack/react-router";
+import { getRouteApi, Link, Outlet, useLocation, useRouter } from "@tanstack/react-router";
 import { Menu, X } from "lucide-react";
 import { useEffect, useState, type MouseEvent } from "react";
 import { hubSignInHref, sessionQuery, signOut } from "~/auth/api";
@@ -23,11 +23,6 @@ const navActiveOptions = { exact: true, includeSearch: false };
 
 function AdminMenu({ name }: { name: string | null }) {
   const [open, setOpen] = useState(false);
-  const matchRoute = useMatchRoute();
-  const scope = useLocation({ select: (location) => location.search.scope });
-  const inEventLog = Boolean(matchRoute({ to: "/admin/history/events" }));
-  const liquorEventLog = inEventLog && scope === "liquor";
-
   function closeOnLinkClick(event: MouseEvent<HTMLAnchorElement>) {
     if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
       setOpen(false);
@@ -50,15 +45,17 @@ function AdminMenu({ name }: { name: string | null }) {
           </div>
           <nav aria-label="Huvudmeny" className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain p-3">
             {adminNavLinks.map(({ to, label }) => (
-              <Link key={to} to={to} activeOptions={navActiveOptions} className="nav-link" onClick={closeOnLinkClick}
-                inactiveProps={liquorEventLog && to === "/admin/liquor" ? { "aria-current": "location" } : undefined}>
+              <Link key={to} to={to} activeOptions={navActiveOptions} className="nav-link" onClick={closeOnLinkClick}>
                 {label}
               </Link>
             ))}
             <Link to="/admin/inventory" search={readInventorySearch} activeOptions={navActiveOptions}
-              className="nav-link" onClick={closeOnLinkClick}
-              inactiveProps={inEventLog && !liquorEventLog ? { "aria-current": "location" } : undefined}>
+              className="nav-link" onClick={closeOnLinkClick}>
               Lager
+            </Link>
+            <Link to="/admin/events" search={{ range: "all" }} activeOptions={navActiveOptions}
+              className="nav-link" onClick={closeOnLinkClick}>
+              Händelselogg
             </Link>
           </nav>
           <div className="shrink-0 border-t px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">

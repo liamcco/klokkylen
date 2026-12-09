@@ -20,7 +20,7 @@ function HistoryStockPurchase({ id }: { id: string }) {
   const catalogue = useQuery(productsQuery);
   if (catalogue.isPending) return <p role="status">Läser in inköp…</p>;
   if (catalogue.isError) return <RecordError message={catalogue.error.message} retry={() => void catalogue.refetch()} />;
-  return <StockPurchaseDetails id={id} catalogue={catalogue.data} />;
+  return <StockPurchaseDetails id={id} catalogue={catalogue.data} inline />;
 }
 
 function HistoryPrice({ id, productId }: { id: string; productId: string }) {
@@ -31,19 +31,19 @@ function HistoryPrice({ id, productId }: { id: string; productId: string }) {
   if (!entry) return <p role="status">Prisändringen kunde inte hittas.</p>;
   return <>
     <p><strong>{formatPrice(entry.amountMinor)}</strong> gäller från <time>{formatDate(entry.effectiveDate)}</time></p>
-    <PriceEntryAudit entry={entry} />
+    <PriceEntryAudit entry={entry} inline />
   </>;
 }
 
 export function EventDetails({ event }: { event: HistoryEvent }) {
   switch (event.kind) {
     case "stock-purchase": return <HistoryStockPurchase id={event.id} />;
-    case "stock-count": return <CountDetails id={event.id} />;
+    case "stock-count": return <CountDetails id={event.id} inline />;
     case "price": return <HistoryPrice id={event.id} productId={event.productId} />;
     case "bottle-arrival":
     case "bottle-open":
     case "bottle-empty":
     case "bottle-open-reversed":
-    case "bottle-empty-restored": return <BottleHistory productId={event.productId} bottleId={event.id} />;
+    case "bottle-empty-restored": return <BottleHistory productId={event.productId} bottleId={event.id} inline />;
   }
 }

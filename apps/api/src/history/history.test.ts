@@ -84,3 +84,43 @@ test.skipIf(!client)("filters the liquor event log before pagination and keeps m
   ]);
   expect(page.events.every(({ kind }) => ["stock-purchase", "bottle-open", "bottle-empty"].includes(kind))).toBe(true);
 });
+
+test.skipIf(!client)("searches and filters the entire event log before calculating page positions", async () => {
+  // Oslo advanced to summer time on this date. Its local day starts and ends at different UTC hours.
+  const from = "2026-03-29";
+  const first = "2026-03-28T23:00:00Z";
+  const last = "2026-03-29T21:59:59Z";
+  const actor = "Historiktest 100%";
+  await client!`insert into klokkylen.stock_counts (counted_at, actor_name)
+    select ${last}::timestamptz, ${actor} from generate_series(1, 25)`;
+  const [boundary] = await client!`insert into klokkylen.stock_counts (counted_at, actor_name)
+    values (${first}, ${actor}) returning id`;
+  await client!`insert into klokkylen.stock_counts (counted_at, actor_name)
+    values ('2026-03-28T22:59:59Z', ${actor}), ('2026-03-29T22:00:00Z', ${actor}), (${first}, 'Historiktest 100x')`;
+  await client!`insert into klokkylen.stock_purchases (arrived_at, returned_pant_minor, actor_name)
+    values (${last}, 0, ${actor})`;
+
+  async function events(filters: Record<string, string> = {}) {
+    const params = new URLSearchParams({ range: "all", kind: "stock-count", from, through: from, q: "100%", ...filters });
+    const response = await app.request(`/api/history/events?${params}`);
+    expect(response.status).toBe(200);
+    return response.json() as Promise<HistoryEventPage>;
+  }
+
+  const page = await events();
+  expect(page.events).toHaveLength(25);
+  expect(page.position).toBe(1);
+  expect(page.total).toBe(26);
+  expect(page.events.every((event) => event.kind === "stock-count" && event.actorName === actor)).toBe(true);
+
+  const older = await events({ older: page.older! });
+  expect(older.events.map(({ id }) => id)).toEqual([boundary!.id]);
+  expect(older.position).toBe(26);
+  expect(older.total).toBe(26);
+  expect(older.older).toBeUndefined();
+  expect(await events({ newer: older.newer! })).toEqual(page);
+
+  expect((await events({ kind: "stock-purchase", q: "INKÖP", at: last })).events.some((event) => event.actorName === actor)).toBe(true);
+  expect((await app.request("/api/history/events?from=2026-02-30")).status).toBe(400);
+  expect((await app.request("/api/history/events?from=2026-03-30&through=2026-03-29")).status).toBe(400);
+});

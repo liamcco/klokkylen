@@ -6,6 +6,7 @@ import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Field, FieldLabel } from "~/shared/ui/field";
 import { Textarea } from "~/shared/ui/textarea";
 import { Button } from "~/shared/ui/button";
+import { Disclosure } from "~/shared/ui/disclosure";
 import { catalogueRequest, jsonRequest, sellingPricesQuery } from "./api";
 import { PriceFields } from "./price-fields";
 import { formatDate, formatPrice, readPriceFields } from "./format";
@@ -97,12 +98,10 @@ export function PriceHistory({ id, today, kind, onSave }: {
   );
 }
 
-export function PriceEntryAudit({ entry }: { entry: PriceEntry }) {
+export function PriceEntryAudit({ entry, inline }: { entry: PriceEntry; inline?: boolean }) {
   return (
-    <details className="mt-1 text-sm">
-      <summary className="cursor-pointer text-muted-foreground">
-        {entry.corrections.length ? `Korrigeringar (${entry.corrections.length})` : "Postuppgifter"}
-      </summary>
+    <Disclosure inline={inline} className={inline ? "mt-3 text-sm" : "mt-1 text-sm"} summaryClassName="cursor-pointer text-muted-foreground"
+      label={entry.corrections.length ? `Korrigeringar (${entry.corrections.length})` : "Postuppgifter"}>
       <p className="mt-2">Registrerad {auditTime.format(new Date(entry.createdAt))}{entry.createdBy && ` av ${entry.createdBy}`}</p>
       {entry.corrections.map((correction) => (
         <div key={correction.revision} className="mt-2 border-l-2 border-border pl-3">
@@ -114,7 +113,7 @@ export function PriceEntryAudit({ entry }: { entry: PriceEntry }) {
           </p>
         </div>
       ))}
-    </details>
+    </Disclosure>
   );
 }
 

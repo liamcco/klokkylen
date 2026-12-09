@@ -1,11 +1,12 @@
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
+import { useForm } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { maxWishUrlLength } from "@klokkylen/contracts/wishes";
+import { maxWishUrlLength, parseSystembolagetProduct } from "@klokkylen/contracts/wishes";
 import { jsonRequest } from "~/shared/api";
 import { AppDialog } from "~/shared/ui/dialog";
 import { Button } from "~/shared/ui/button";
-import { Input } from "~/shared/ui/input";
-import { Label } from "~/shared/ui/label";
+import { Form } from "~/shared/ui/form";
+import { FormInput } from "~/shared/ui/form-field";
 import { wishRequest, wishesQuery } from "./api";
 
 export function WishDialog() {
@@ -20,28 +21,28 @@ export function WishDialog() {
 }
 
 function WishForm() {
-  const [productUrl, setProductUrl] = useState("");
   const queryClient = useQueryClient();
   const submit = useMutation({
     mutationFn: (productUrl: string) => wishRequest<{ saved: true }>("/submit", jsonRequest("POST", { productUrl })),
     onSuccess: async () => {
-      setProductUrl("");
       await queryClient.invalidateQueries({ queryKey: wishesQuery.queryKey });
     },
   });
 
-  function send(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    submit.mutate(productUrl);
-  }
+  const form = useForm({
+    defaultValues: { productUrl: "" },
+    onSubmit: ({ value, formApi }) => submit.mutate(value.productUrl, { onSuccess: () => formApi.reset() }),
+  });
 
-  return <form onSubmit={send} className="grid justify-items-start gap-3 pb-3">
-    <Label className="grid w-full gap-1.5">Produktlänk från Systembolaget
-      <Input type="url" inputMode="url" maxLength={maxWishUrlLength} required value={productUrl} disabled={submit.isPending}
-        onChange={(event) => { submit.reset(); setProductUrl(event.target.value); }} />
-    </Label>
+  return <Form submit={() => form.handleSubmit()} className="grid justify-items-start gap-3 pb-3">
+    <form.Field name="productUrl" listeners={{ onChange: () => submit.reset() }} validators={{ onSubmit: ({ value }) =>
+      parseSystembolagetProduct(value) ? undefined : "Ange en produktlänk från Systembolaget.",
+    }}>
+      {(field) => <FormInput field={field} label="Produktlänk från Systembolaget"
+        control={{ type: "url", inputMode: "url", maxLength: maxWishUrlLength, disabled: submit.isPending, "aria-required": true }} />}
+    </form.Field>
     {submit.isSuccess && <p role="status" className="text-sm text-primary">Önskemålet har skickats.</p>}
     {submit.isError && <p role="alert" className="text-sm text-destructive">{submit.error.message}</p>}
-    <Button type="submit" disabled={submit.isPending || !productUrl.trim()}>Skicka önskemål</Button>
-  </form>;
+    <Button type="submit" disabled={submit.isPending}>Skicka önskemål</Button>
+  </Form>;
 }

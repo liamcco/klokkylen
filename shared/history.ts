@@ -1,3 +1,4 @@
+import { maxProductTagLength, productTagKey } from "./catalogue";
 import type { InventoryFigures, InventoryView } from "./valuation";
 
 export const historyRanges = ["24h", "7", "30", "90", "365", "all"] as const;
@@ -29,7 +30,7 @@ export const historyEventLabels: Record<HistoryEventKind, string> = {
   "bottle-empty-restored": "Tömning ångrad",
 };
 
-export const liquorHistoryEventKinds = ["stock-purchase", "bottle-open", "bottle-empty", "price"] as const;
+export const liquorHistoryEventKinds = historyEventKinds.filter((kind) => kind !== "stock-count");
 export const historyEventSearchLimit = 100;
 
 export function readHistoryEventKind(value: unknown) {
@@ -55,12 +56,18 @@ export function readHistoryActor(value: unknown) {
   return readHistoryProductId(value);
 }
 
+export function readHistoryTag(value: unknown) {
+  if (typeof value !== "string" || /[\r\n\0]/.test(value) || value.trim().length > maxProductTagLength) return;
+  return productTagKey(value) || undefined;
+}
+
 export type HistoryActorOption = { value: string; label: string };
 
 export type HistoryEventFilters = {
   by?: string[];
   actions?: HistoryEventKind[];
   products?: string[];
+  tags?: string[];
   productId?: string;
   kind?: HistoryEventKind;
   from?: string;

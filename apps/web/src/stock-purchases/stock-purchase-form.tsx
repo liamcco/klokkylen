@@ -1,5 +1,6 @@
 import { Plus, ScanBarcode, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useForm, useStore } from "@tanstack/react-form";
+import { useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { maxStockQuantity } from "@klokkylen/contracts/stock-counts";
 import { defaultCanPantMinor, isStockPurchaseProduct, type StockPurchase } from "@klokkylen/contracts/stock-purchases";
@@ -8,18 +9,19 @@ import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
 import { DateTimeField } from "~/shared/ui/date-picker";
 import { AppDialog } from "~/shared/ui/dialog";
-import { Input } from "~/shared/ui/input";
-import { Label } from "~/shared/ui/label";
-import { Textarea } from "~/shared/ui/textarea";
-import { localDateTime, readLocalDateTime } from "~/shared/date-time";
+import { Form } from "~/shared/ui/form";
+import { FormInput, FormTextarea } from "~/shared/ui/form-field";
+import { decimal, requiredText, wholeNumber } from "~/shared/form-validation";
+import { localDateTime, readLocalDateTime, validateLocalDateTime } from "~/shared/date-time";
 import { formatPrice } from "~/catalogue/format";
-import { ProductScanner, ScannedProductActions } from "~/catalogue/product-scanner";
+import { ProductScanner } from "~/catalogue/product-scanner";
 import { RegisterScannedProduct } from "~/catalogue/register-scanned-product";
 import { DraftRenewal } from "~/auth/draft-renewal";
 import { useDraftGuard } from "~/stock-records/use-draft-guard";
 import { saveStockPurchaseOptions } from "./mutations";
-import { amountText, applyStockPurchaseScan, draftLine, findStockPurchaseScan, minorAmount, receiptAmounts, type LineDraft } from "./receipt-draft";
-import { StockPurchaseProductPicker } from "./stock-purchase-product-picker";
+import { amountText, applyStockPurchaseScan, draftLine, findStockPurchaseScan, receiptAmounts, receiptLine } from "./receipt-draft";
+import { ProductPicker } from "~/catalogue/product-picker";
+import { PurchaseLineEntry, purchasePriceError } from "./purchase-line-entry";
 
 export function StockPurchaseForm({ catalogue, original, initialLiquorBarcode, onCancel, onSave }: {
   catalogue: ProductList;
@@ -29,11 +31,11 @@ export function StockPurchaseForm({ catalogue, original, initialLiquorBarcode, o
   onSave: (id: string, arrivedAt: string) => void;
 }) {
   const queryClient = useQueryClient();
-  const { markDirty, markSaved } = useDraftGuard();
+  const { markDirty, markSaved, discardDialog } = useDraftGuard();
   const [initialArrival] = useState(() => original ? new Date(original.arrivedAt) : new Date());
-  const [lines, setLines] = useState(() => original?.lines.map(draftLine) ?? [draftLine()]);
-  const [receiptNote, setReceiptNote] = useState(original?.receiptNote ?? "");
-  const [reason, setReason] = useState("");
+  const [initialLines] = useState(() => original?.lines.map(draftLine) ?? []);
+  const addButton = useRef<HTMLButtonElement>(null);
+  const [adding, setAdding] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [liquorScan, setLiquorScan] = useState<{ barcode: string } | { product: Product } | null>(() => {
     if (!initialLiquorBarcode) return null;
@@ -41,58 +43,44 @@ export function StockPurchaseForm({ catalogue, original, initialLiquorBarcode, o
   });
   const closeLiquorScan = () => setLiquorScan(null);
 
-  function updateLine(key: string, changes: Partial<LineDraft>) {
-    markDirty();
-    setLines((current) => current.map((line) => line.key === key ? { ...line, ...changes } : line));
-  }
-
   const productsById = new Map(catalogue.products.map((product) => [product.id, product]));
   const stockPurchaseProducts = catalogue.products.filter(isStockPurchaseProduct);
+  const originalTotal = original?.receiptTotalMinor ?? null;
+  const save = useMutation(saveStockPurchaseOptions(queryClient, original?.id));
+  const form = useForm({
+    defaultValues: {
+      lines: initialLines,
+      arrival: localDateTime(initialArrival),
+      receiptNote: original?.receiptNote ?? "",
+      reason: "",
+    },
+    listeners: { onChange: markDirty },
+    onSubmit: ({ value }) => {
+      if (adding || !value.lines.length) return;
+      const arrivedAt = readLocalDateTime(value.arrival, "ankomsttid", initialArrival).toISOString();
+      const lines = value.lines.map((line) => receiptLine(line, productsById.get(line.productId)?.container === "can").submitted);
+      save.mutate({
+        arrivedAt, lines, receiptTotalMinor: originalTotal, receiptNote: value.receiptNote,
+        revision: original?.revision, reason: value.reason,
+      }, { onSuccess: ({ id }) => { markSaved(); onSave(id, arrivedAt); } });
+    },
+    onSubmitInvalid: ({ formApi, value }) => {
+      value.lines.forEach((line, index) => {
+        if (formApi.getFieldMeta(`lines[${index}].pantPerCan`)?.errors.length) {
+          const details = document.getElementById(`pant-${line.key}`);
+          if (details instanceof HTMLDetailsElement) details.open = true;
+        }
+      });
+    },
+  });
+  const lines = useStore(form.store, (state) => state.values.lines);
   const { amounts, totalPant, recorded } = receiptAmounts(lines.map((draft) => ({
     draft, isCan: productsById.get(draft.productId)?.container === "can",
   })));
-  const originalTotal = original?.receiptTotalMinor ?? null;
 
-  function chooseProduct(key: string, product: Product | undefined) {
-    updateLine(key, {
-      productId: product?.id ?? "",
-      unitPrice: amountText(product?.purchasePriceMinor),
-      pantPerCan: "",
-    });
-  }
-
-  const save = useMutation(saveStockPurchaseOptions(queryClient, original?.id));
-  const [inputError, setInputError] = useState<string | null>(null);
-
-  function submit(arrival: string) {
-    setInputError(null);
-    save.reset();
-    try {
-      const arrivedAt = readLocalDateTime(arrival, "ankomsttid", initialArrival).toISOString();
-      const lines = amounts.map(({ submitted }) => submitted);
-      if (lines.some(({ netAmountMinor }) => !Number.isFinite(netAmountMinor))) {
-        throw new Error("Ange inköpspris med högst två decimaler på varje rad.");
-      }
-      if (lines.some(({ netAmountMinor }) => netAmountMinor > maxStockQuantity)) {
-        throw new Error("Radbeloppet är för högt.");
-      }
-      if (!Number.isFinite(recorded)) {
-        throw new Error("Ange pant med högst två decimaler.");
-      }
-      if (lines.some(({ productId }) => !productId)) throw new Error("Välj en produkt på varje kvittorad.");
-      save.mutate({
-        arrivedAt, lines, receiptTotalMinor: originalTotal, receiptNote, revision: original?.revision, reason,
-      }, { onSuccess: ({ id }) => { markSaved(); onSave(id, arrivedAt); } });
-    } catch (error) {
-      if (error instanceof Error) setInputError(error.message);
-    }
-  }
-
-  function addLine() {
-    markDirty();
-    const line = draftLine();
-    setLines((current) => [...current, line]);
-    requestAnimationFrame(() => document.getElementById(`product-${line.key}`)?.focus());
+  function closeEntry() {
+    setAdding(false);
+    requestAnimationFrame(() => addButton.current?.focus());
   }
 
   function purchaseLineFields(product: Product, close: () => void) {
@@ -102,57 +90,54 @@ export function StockPurchaseForm({ catalogue, original, initialLiquorBarcode, o
       </Alert>;
     }
     const line = lines.find((draft) => draft.productId === product.id);
-    const atLimit = !line && lines.length >= 100;
-    return <form onChange={markDirty} className="mt-4 grid grid-cols-[minmax(5rem,1fr)_minmax(0,2fr)] items-end gap-x-3 gap-y-2" onSubmit={(event) => {
-      event.preventDefault();
-      const form = event.currentTarget;
-      const data = new FormData(form);
-      const quantity = String(data.get("quantity"));
-      const unitPrice = String(data.get("unitPrice"));
-      const amount = minorAmount(unitPrice);
-      const priceInput = form.elements.namedItem("unitPrice");
-      if (priceInput instanceof HTMLInputElement &&
-          (amount === null || !Number.isFinite(amount))) {
-        priceInput.setCustomValidity("Ange ett giltigt inköpspris med högst två decimaler.");
-        priceInput.reportValidity();
-        return;
-      }
-      const updated = applyStockPurchaseScan(lines, product.id, quantity, unitPrice);
-      if (updated) {
-        markDirty();
-        setLines(updated);
-        close();
-      }
-    }}>
-      <Label className="grid gap-2">Antal
-        <Input name="quantity" type="number" className="h-11 tabular-nums" inputMode="numeric" required
-          min={1} max={maxStockQuantity} defaultValue={line?.quantity ?? ""} />
-      </Label>
-      <Label className="grid gap-2">Inköpspris per {product.container === "can" ? "burk" : "flaska"} (SEK)
-        <Input name="unitPrice" inputMode="decimal" className="h-11 tabular-nums" required
-          defaultValue={line?.unitPrice ?? amountText(product.purchasePriceMinor)}
-          onChange={(event) => event.currentTarget.setCustomValidity("")} />
-      </Label>
-      {atLimit && <Alert variant="destructive" className="col-span-2">
-        <AlertTitle>Inköpet kan innehålla högst 100 kvittorader.</AlertTitle>
-      </Alert>}
-      <div className="col-span-2"><ScannedProductActions disabled={atLimit} /></div>
-    </form>;
+    return <PurchaseLineEntry product={product} line={line} atLimit={!line && lines.length >= 100}
+      onEdit={markDirty} onCancel={close} onSave={(product, quantity, unitPrice) => {
+        const updated = applyStockPurchaseScan(form.state.values.lines, product.id, quantity, unitPrice);
+        if (updated) {
+          markDirty();
+          form.setFieldValue("lines", updated);
+          close();
+        }
+      }} />;
   }
+
+  const arrivalField = <div className="max-w-xs">
+    <form.Field name="arrival" validators={{ onSubmit: ({ value }) => validateLocalDateTime(value, "ankomsttid", initialArrival) }}>
+      {(field) => <DateTimeField field={field} label="Ankom" />}
+    </form.Field>
+  </div>;
 
   return <>
     <DraftRenewal />
-    <form onChange={markDirty} onSubmit={(event) => {
-      event.preventDefault();
-      submit(String(new FormData(event.currentTarget).get("arrival")));
-    }}>
-      <fieldset disabled={save.isPending} className="grid min-w-0 gap-5">
-        <div className="max-w-xs">
-          <DateTimeField name="arrival" label="Ankom" defaultValue={localDateTime(initialArrival)} onEdit={markDirty} />
-        </div>
+    {discardDialog}
+    <div className="mb-4 grid gap-3">
+      <div className="flex flex-wrap gap-2 rounded-xl bg-muted/65 p-2">
+        <Button ref={addButton} type="button" className="h-11 flex-1" aria-expanded={adding}
+          disabled={save.isPending || (!adding && lines.length >= 100)}
+          onClick={() => adding ? closeEntry() : setAdding(true)}>
+          <Plus aria-hidden="true" /> Lägg till dryck
+        </Button>
+        <Button type="button" variant="outline" className="h-11 flex-1 bg-card" aria-haspopup="dialog"
+          disabled={save.isPending || adding} onClick={() => setScanning(true)}>
+          <ScanBarcode aria-hidden="true" /> Skanna
+        </Button>
+      </div>
+      {adding && <PurchaseLineEntry products={stockPurchaseProducts} onCancel={closeEntry}
+        onSave={(product, quantity, unitPrice) => {
+          if (form.state.values.lines.length >= 100) return;
+          markDirty();
+          form.pushFieldValue("lines", { ...draftLine(), productId: product.id, quantity, unitPrice });
+          closeEntry();
+        }} />}
+    </div>
+    <Form submit={() => form.handleSubmit()}>
+      <fieldset disabled={save.isPending || adding} className="grid min-w-0 gap-5">
         <fieldset className="min-w-0">
           <legend className="text-lg font-semibold tracking-tight">Kvittorader</legend>
-          <div className="mt-2 grid gap-3">
+          {!lines.length && !adding && <p className="mt-2 rounded-xl border border-dashed px-4 py-6 text-sm text-muted-foreground">
+            Lägg till dryckerna på kvittot.
+          </p>}
+          <div className={lines.length ? "mt-2 grid gap-3" : undefined}>
             {lines.map((line, index) => {
               const { submitted, pantMinor } = amounts[index]!;
               const net = submitted.netAmountMinor;
@@ -166,39 +151,52 @@ export function StockPurchaseForm({ catalogue, original, initialLiquorBarcode, o
                   <div className="overflow-hidden rounded-xl border">
                     <div className="flex min-h-11 items-center justify-between border-b bg-muted/55 px-3 sm:px-4">
                       <span aria-hidden="true" className="text-sm font-semibold">Rad {index + 1}</span>
-                      {lines.length > 1 && <Button type="button" variant="ghost" size="icon" className="size-10"
+                      <Button type="button" variant="ghost" size="icon" className="size-10"
                         aria-label={`Ta bort kvittorad ${index + 1}`}
                         onClick={() => {
                           markDirty();
-                          setLines((current) => current.filter(({ key }) => key !== line.key));
+                          void form.removeFieldValue("lines", index);
+                          requestAnimationFrame(() => addButton.current?.focus());
                         }}>
                         <Trash2 aria-hidden="true" />
-                      </Button>}
+                      </Button>
                     </div>
                     <div className="grid gap-3 p-3 sm:p-4">
-                      <StockPurchaseProductPicker id={`product-${line.key}`} products={options} productId={line.productId}
-                        disabled={save.isPending} onChange={(product) => chooseProduct(line.key, product ?? undefined)} />
-                      <div className="grid grid-cols-[minmax(5rem,1fr)_minmax(0,2fr)] items-end gap-3 sm:grid-cols-[8rem_minmax(0,1fr)]">
-                        <Label className="grid gap-2">Antal
-                          <Input type="number" className="h-11 tabular-nums" inputMode="numeric" required min={1} max={maxStockQuantity}
-                            value={line.quantity} onChange={(event) => updateLine(line.key, { quantity: event.target.value })} />
-                        </Label>
-                        <Label className="grid gap-2">Inköpspris per {unit} (SEK)
-                          <Input inputMode="decimal" className="h-11 tabular-nums" required value={line.unitPrice}
-                            onChange={(event) => updateLine(line.key, { unitPrice: event.target.value })} />
-                        </Label>
+                      <form.Field name={`lines[${index}].productId`}
+                        validators={{ onSubmit: ({ value }) => options.some(({ id }) => id === value) ? undefined : "Välj en produkt." }}>
+                        {(field) => <ProductPicker registerMissing id={`product-${line.key}`} products={options} field={field}
+                          disabled={save.isPending} onChange={(product) => {
+                            field.handleChange(product?.id ?? "");
+                            form.setFieldValue(`lines[${index}].unitPrice`, amountText(product?.purchasePriceMinor));
+                            form.setFieldValue(`lines[${index}].pantPerCan`, "");
+                          }} />}
+                      </form.Field>
+                      <div className="grid grid-cols-[minmax(5rem,1fr)_minmax(0,2fr)] items-start gap-3 sm:grid-cols-[8rem_minmax(0,1fr)]">
+                        <form.Field name={`lines[${index}].quantity`} validators={{ onSubmit: ({ value }) => wholeNumber(value, 1, maxStockQuantity) }}>
+                          {(field) => <FormInput field={field} label="Antal" control={{ className: "h-11 tabular-nums", inputMode: "numeric", "aria-required": true }} />}
+                        </form.Field>
+                        <form.Field name={`lines[${index}].unitPrice`} validators={{ onSubmit: ({ value, fieldApi }) => {
+                          const currentLine = fieldApi.form.state.values.lines[index]!;
+                          return purchasePriceError(value, currentLine.quantity, currentLine);
+                        } }}>
+                          {(field) => <FormInput field={field} label={`Inköpspris per ${unit} (SEK)`}
+                            control={{ inputMode: "decimal", className: "h-11 tabular-nums", "aria-required": true }} />}
+                        </form.Field>
                       </div>
                       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                        {product?.container === "can" && <details className="min-w-36 flex-1 text-sm open:basis-full">
+                        {product?.container === "can" && <details id={`pant-${line.key}`} className="min-w-36 flex-1 text-sm open:basis-full">
                           <summary className="w-fit cursor-pointer font-medium text-primary">
                             Pant
                           </summary>
                           <div className="mt-2 grid gap-3 sm:grid-cols-2">
-                            <Label className="grid gap-2">Pant per burk (SEK)
-                              <Input inputMode="decimal" className="h-11" placeholder={line.original?.productId === line.productId && line.original.pantMinor === null
-                                ? "Okänd" : amountText(defaultCanPantMinor)}
-                                value={line.pantPerCan} onChange={(event) => updateLine(line.key, { pantPerCan: event.target.value })} />
-                            </Label>
+                            <form.Field name={`lines[${index}].pantPerCan`} validators={{ onSubmit: ({ value }) =>
+                              decimal(value, { label: "pant per burk", max: maxStockQuantity / 100 }),
+                            }}>
+                              {(field) => <FormInput field={field} label="Pant per burk (SEK)" control={{
+                                inputMode: "decimal", className: "h-11", placeholder: line.original?.productId === line.productId &&
+                                  line.original.pantMinor === null ? "Okänd" : amountText(defaultCanPantMinor),
+                              }} />}
+                            </form.Field>
                           </div>
                         </details>}
                         <div className="flex flex-wrap gap-x-3 text-xs text-muted-foreground tabular-nums">
@@ -212,16 +210,8 @@ export function StockPurchaseForm({ catalogue, original, initialLiquorBarcode, o
               );
             })}
           </div>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <Button type="button" variant="outline" className="h-11 max-sm:flex-1" disabled={lines.length >= 100} onClick={addLine}>
-              <Plus aria-hidden="true" /> Lägg till kvittorad
-            </Button>
-            <Button type="button" variant="outline" className="h-11 max-sm:flex-1" aria-haspopup="dialog"
-              onClick={() => setScanning(true)}>
-              <ScanBarcode aria-hidden="true" /> Skanna
-            </Button>
-          </div>
         </fieldset>
+        {original && arrivalField}
         <fieldset className="grid min-w-0 gap-3">
           <legend className="mb-2 text-lg font-semibold tracking-tight">Kvittosumma</legend>
           <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 rounded-lg bg-muted/55 p-3 text-sm tabular-nums sm:max-w-md" aria-live="polite">
@@ -232,26 +222,27 @@ export function StockPurchaseForm({ catalogue, original, initialLiquorBarcode, o
               <dt>Skillnad mot kvittot</dt><dd className="text-right">{Number.isFinite(recorded) ? formatPrice(originalTotal - recorded) : "—"}</dd>
             </>}
           </dl>
-          <Label className="grid gap-2">Kvittoanteckning (valfri)
-            <Textarea maxLength={1000} value={receiptNote} onChange={(event) => setReceiptNote(event.target.value)} />
-          </Label>
+          <form.Field name="receiptNote">
+            {(field) => <FormTextarea field={field} label="Kvittoanteckning (valfri)" control={{ maxLength: 1000 }} />}
+          </form.Field>
         </fieldset>
-        {original && <Label className="grid gap-2">Orsak till korrigering
-          <Textarea required maxLength={1000} value={reason} onChange={(event) => setReason(event.target.value)} />
-        </Label>}
+        {!original && arrivalField}
+        {original && <form.Field name="reason" validators={{ onSubmit: ({ value }) => requiredText(value, "Ange en orsak till korrigeringen.") }}>
+          {(field) => <FormTextarea field={field} label="Orsak till korrigering" control={{ "aria-required": true, maxLength: 1000 }} />}
+        </form.Field>}
         <div className="dialog-actions">
-          {(inputError || save.error) && <Alert variant="destructive" className="w-full">
-            <AlertTitle>{inputError ?? save.error?.message}</AlertTitle>
+          {save.error && <Alert variant="destructive" className="w-full">
+            <AlertTitle>{save.error.message}</AlertTitle>
           </Alert>}
           <div className="mr-auto text-sm leading-tight tabular-nums max-[479px]:w-full" role="status">
             <span className="mr-2 text-muted-foreground sm:block">Beräknad kvittosumma</span>
             <strong>{Number.isFinite(recorded) ? formatPrice(recorded) : "—"}</strong>
           </div>
           <Button type="button" variant="outline" className="h-11" onClick={onCancel}>Avbryt</Button>
-          <Button type="submit" className="h-11">{save.isPending ? "Sparar…" : original ? "Spara korrigering" : "Spara inköp"}</Button>
+          <Button type="submit" className="h-11" disabled={!lines.length}>{save.isPending ? "Sparar…" : original ? "Spara korrigering" : "Spara inköp"}</Button>
         </div>
       </fieldset>
-    </form>
+    </Form>
     {scanning && <ProductScanner registerKind="unit" accepts={isStockPurchaseProduct}
       rejection={(product) => `${product.name} kan inte läggas till i ett inköp.`}
       onDone={() => setScanning(false)}>

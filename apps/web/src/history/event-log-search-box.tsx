@@ -2,25 +2,27 @@ import { Combobox } from "@base-ui/react/combobox";
 import { useQuery } from "@tanstack/react-query";
 import { LoaderCircle, Search, X } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { productTagKey } from "@klokkylen/contracts/catalogue";
 import {
   historyEventKinds, historyEventLabels, historyEventSearchLimit, liquorHistoryEventKinds,
   type HistoryEventKind,
 } from "@klokkylen/contracts/history";
-import { productsQuery } from "~/catalogue/api";
+import { productTagsQuery, productsQuery } from "~/catalogue/api";
 import { Badge } from "~/shared/ui/badge";
 import { Button } from "~/shared/ui/button";
 import { Input } from "~/shared/ui/input";
 import { historyActorsQuery, type EventLogSearch } from "./api";
 
-const filterLabels = { by: "Person", action: "Händelse", product: "Produkt" };
+const filterLabels = { by: "Person", action: "Händelse", product: "Produkt", tag: "Tagg", liquor: "Typ" };
 type Filter = keyof typeof filterLabels;
 type Option = { value: string; label: string };
 
 function readDraft(draft: string) {
-  const match = /(?:^|\s)(by|action|product):([\s\S]*)$/i.exec(draft);
+  const match = /(?:^|\s)(by|action|product|tag|liquor|liqour):([\s\S]*)$/i.exec(draft);
+  const prefix = match?.[1]?.toLowerCase();
   return match ? {
     q: draft.slice(0, match.index).trim().slice(0, historyEventSearchLimit) || undefined,
-    filter: match[1]!.toLowerCase() as Filter,
+    filter: (prefix === "liqour" ? "liquor" : prefix) as Filter,
     term: match[2]!.trim().toLocaleLowerCase("sv-SE"),
   } : { q: draft.trim().slice(0, historyEventSearchLimit) || undefined };
 }
@@ -35,24 +37,30 @@ export function EventLogSearchBox({ search, onChange, searching }: {
   const submittedQuery = useRef(search.q);
   const input = useRef<HTMLInputElement>(null);
   const { q, filter, term } = readDraft(draft);
-  const selected = {
+  const selected: Record<Filter, string[]> = {
     by: search.by ?? [],
     action: [...new Set([...(search.actions ?? []), ...(search.kind ? [search.kind] : [])])],
     product: [...new Set([...(search.products ?? []), ...(search.productId ? [search.productId] : [])])],
+    tag: search.tags ?? [],
+    liquor: search.scope ? [search.scope] : [],
   };
   const actors = useQuery({ ...historyActorsQuery, enabled: filter === "by" || selected.by.length > 0 });
   const catalogue = useQuery({ ...productsQuery, enabled: filter === "product" || selected.product.length > 0 });
+  const tags = useQuery({ ...productTagsQuery, enabled: filter === "tag" || selected.tag.length > 0 });
   const kinds = search.scope === "liquor" ? liquorHistoryEventKinds : historyEventKinds;
   const options: Record<Filter, Option[]> = {
     by: actors.data ?? [],
     action: kinds.map((value) => ({ value, label: historyEventLabels[value] })),
     product: catalogue.data?.products.map(({ id, name }) => ({ value: id, label: name })) ?? [],
+    tag: tags.data?.map((label) => ({ value: productTagKey(label), label })) ?? [],
+    liquor: [{ value: "liquor", label: "Sprit" }],
   };
   const matches = filter ? options[filter].filter(({ value, label }) =>
-    !(selected[filter] as string[]).includes(value) &&
-    (label.toLocaleLowerCase("sv-SE").includes(term!) || (filter === "action" && value.includes(term!)))) : [];
-  const loading = (filter === "by" && actors.isPending) || (filter === "product" && catalogue.isPending);
-  const optionsError = (filter === "by" && actors.isError) || (filter === "product" && catalogue.isError);
+    !selected[filter].includes(value) &&
+    (label.toLocaleLowerCase("sv-SE").includes(term!) ||
+      ((filter === "action" || filter === "liquor") && value.includes(term!)) ||
+      (filter === "liquor" && "liqour".includes(term!)))) : [];
+  const suggestions = filter === "by" ? actors : filter === "product" ? catalogue : filter === "tag" ? tags : undefined;
 
   useEffect(() => {
     if (search.q !== submittedQuery.current) {
@@ -77,6 +85,8 @@ export function EventLogSearchBox({ search, onChange, searching }: {
     if (filter === "by") onChange({ ...text, by: selection });
     if (filter === "action") onChange({ ...text, actions: selection as HistoryEventKind[] | undefined, kind: undefined });
     if (filter === "product") onChange({ ...text, products: selection, productId: undefined });
+    if (filter === "tag") onChange({ ...text, tags: selection });
+    if (filter === "liquor") onChange({ ...text, scope: selection ? "liquor" : undefined });
   }
 
   function select(option: Option | null) {
@@ -89,6 +99,7 @@ export function EventLogSearchBox({ search, onChange, searching }: {
 
   function chipLabel(filter: Filter, value: string) {
     if (filter === "action") return historyEventLabels[value as HistoryEventKind];
+    if (filter === "tag") return options.tag.find((option) => option.value === value)?.label ?? value;
     return options[filter].find((option) => option.value === value)?.label ??
       (filter === "product" ? "Vald produkt" : value.startsWith("name:") ? value.slice(5) : "Vald person");
   }
@@ -119,7 +130,7 @@ export function EventLogSearchBox({ search, onChange, searching }: {
         <Combobox.Positioner sideOffset={4} className="z-30 w-(--anchor-width) max-w-(--available-width)">
           <Combobox.Popup className="rounded-lg border bg-card text-sm shadow-md">
             <Combobox.Empty className="px-3 py-2 text-muted-foreground">
-              {loading ? "Läser in förslag…" : optionsError ? "Det gick inte att läsa in förslag." : "Inga matchande förslag."}
+              {suggestions?.isPending ? "Läser in förslag…" : suggestions?.isError ? "Det gick inte att läsa in förslag." : "Inga matchande förslag."}
             </Combobox.Empty>
             <Combobox.List className="max-h-[min(16rem,var(--available-height))] overflow-y-auto overscroll-contain p-1 empty:hidden">
               {(option: Option) => <Combobox.Item key={option.value} value={option}
@@ -132,7 +143,7 @@ export function EventLogSearchBox({ search, onChange, searching }: {
       </Combobox.Portal>
     </Combobox.Root>
     <p id="event-log-search-hint" className="mt-1.5 text-xs text-muted-foreground">
-      Filtrera med <code>by:</code>, <code>action:</code> eller <code>product:</code>
+      <code>by:</code> | <code>action:</code> | <code>product:</code> | <code>tag:</code> | <code>liquor:</code>
     </p>
     {Object.values(selected).some((values) => values.length > 0) && <ul aria-label="Aktiva sökfilter" className="mt-2 flex flex-wrap gap-1.5">
       {(Object.keys(selected) as Filter[]).flatMap((filter) => selected[filter].map((value) => {

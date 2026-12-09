@@ -1,28 +1,26 @@
-import { useState, type FormEvent } from "react";
+import { useForm, useStore } from "@tanstack/react-form";
 import { maxLiquorBottlesPerEntry } from "@klokkylen/contracts/liquor";
+import { maxStockQuantity } from "@klokkylen/contracts/stock-counts";
 import { readOptionalDecimal } from "~/catalogue/format";
-import { localDateTime, readLocalDateTime } from "~/shared/date-time";
+import { localDateTime, readLocalDateTime, validateLocalDateTime } from "~/shared/date-time";
+import { decimal, wholeNumber } from "~/shared/form-validation";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
 import { DateTimeField } from "~/shared/ui/date-picker";
-import { Input } from "~/shared/ui/input";
+import { Form } from "~/shared/ui/form";
+import { FormInput, type StringField } from "~/shared/ui/form-field";
 import { Label } from "~/shared/ui/label";
-import { Textarea } from "~/shared/ui/textarea";
 import { useLiquorSave } from "./api";
 
-export function readCost(value: FormDataEntryValue | null) {
-  const cost = readOptionalDecimal(String(value ?? ""), "a purchase cost", 2);
+export const bottleCostError = (value: string) => decimal(value, { label: "ett inköpspris", max: maxStockQuantity / 100 });
+
+export function readCost(value: string) {
+  const cost = readOptionalDecimal(value, "ett inköpspris", 2);
   return cost === null ? null : Math.round(cost * 100);
 }
 
-export function BottleCostField({ costMinor = null, label = "Inköpspris (SEK)", name = "cost" }: {
-  costMinor?: number | null;
-  label?: string;
-  name?: string;
-}) {
-  return <Label className="grid gap-2">{label}
-    <Input name={name} inputMode="decimal" placeholder="Okänt" defaultValue={costMinor === null ? "" : (costMinor / 100).toFixed(2)} />
-  </Label>;
+export function BottleCostField({ field, label = "Inköpspris (SEK)" }: { field: StringField; label?: string }) {
+  return <FormInput field={field} label={label} control={{ inputMode: "decimal", placeholder: "Okänt" }} />;
 }
 
 export function LiquorStockForm({ id, opening = false, onClose, onSave }: {
@@ -32,88 +30,107 @@ export function LiquorStockForm({ id, opening = false, onClose, onSave }: {
   onSave: () => void;
 }) {
   const save = useLiquorSave(`/${id}/${opening ? "opening-stock" : "stock-count"}`, onSave);
-  const [opened, setOpened] = useState("0");
-  const [unopened, setUnopened] = useState("0");
-  const [individual, setIndividual] = useState(false);
+  const form = useForm({
+    defaultValues: { opened: "0", unopened: "0", individual: false, cost: "", costs: {} as Record<string, string> },
+    validators: {
+      onSubmit: ({ value }) => {
+        const quantity = Number(value.opened) + Number(value.unopened);
+        if (quantity > maxLiquorBottlesPerEntry) {
+          return { fields: { unopened: `Ange högst ${maxLiquorBottlesPerEntry} flaskor totalt.` } };
+        }
+        if (!opening && quantity === 0 && value.opened.trim() && value.unopened.trim()) {
+          return { fields: { unopened: "Ange minst en flaska du hittade." } };
+        }
+      },
+    },
+    onSubmit: ({ value }) => {
+      const opened = Number(value.opened);
+      const unopened = Number(value.unopened);
+      save.mutate(() => ({
+        opened, unopened,
+        ...(value.individual ? {
+          costsMinor: [
+            ...Array.from({ length: opened }, (_, index) => readCost(value.costs[`opened-${index}`] ?? "")),
+            ...Array.from({ length: unopened }, (_, index) => readCost(value.costs[`unopened-${index}`] ?? "")),
+          ],
+        } : { costMinor: readCost(value.cost) }),
+      }));
+    },
+  });
+  const opened = useStore(form.store, (state) => state.values.opened);
+  const unopened = useStore(form.store, (state) => state.values.unopened);
+  const individual = useStore(form.store, (state) => state.values.individual);
   const quantity = Number(opened) + Number(unopened);
-  const validQuantities = [opened, unopened].every((value) => /^\d+$/.test(value)) && quantity <= maxLiquorBottlesPerEntry;
-  return <form onSubmit={(event) => {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    save.mutate(() => ({
-      opened: Number(opened), unopened: Number(unopened),
-      ...(individual ? { costsMinor: data.getAll("bottleCost").map(readCost) } : { costMinor: readCost(data.get("cost")) }),
-    }));
-  }}>
+  const quantityError = (value: string) => wholeNumber(value, 0, maxLiquorBottlesPerEntry);
+  const validQuantities = !quantityError(opened) && !quantityError(unopened) && quantity <= maxLiquorBottlesPerEntry;
+  const individualBottles = individual && validQuantities ? [
+    ...Array.from({ length: Number(opened) }, (_, index) => ({ key: `opened-${index}`, label: `Öppnad flaska ${index + 1}` })),
+    ...Array.from({ length: Number(unopened) }, (_, index) => ({ key: `unopened-${index}`, label: `Oöppnad flaska ${index + 1}` })),
+  ] : [];
+
+  return <Form submit={() => form.handleSubmit()}>
     <fieldset disabled={save.isPending} className="grid min-w-0 gap-3">
       <legend className="mb-2 font-medium">{opening ? "Registrera ingångslager" : "Flaskor du hittade"}</legend>
       <div className="grid gap-3 sm:grid-cols-3">
-        <Label className="grid gap-2">Öppnade flaskor
-          <Input type="number" min={0} max={maxLiquorBottlesPerEntry} required value={opened} onChange={(event) => setOpened(event.target.value)} />
-        </Label>
-        <Label className="grid gap-2">Oöppnade flaskor
-          <Input type="number" min={0} max={maxLiquorBottlesPerEntry} required value={unopened} onChange={(event) => setUnopened(event.target.value)} />
-        </Label>
-        {!individual && <BottleCostField label="Inköpspris per flaska (SEK)" />}
+        {(["opened", "unopened"] as const).map((name) => <form.Field key={name} name={name}
+          validators={{ onSubmit: ({ value }) => quantityError(value) }}>
+          {(field) => <FormInput field={field} label={name === "opened" ? "Öppnade flaskor" : "Oöppnade flaskor"}
+            control={{ inputMode: "numeric", "aria-required": true }} />}
+        </form.Field>)}
+        {!individual && <form.Field name="cost" validators={{ onSubmit: ({ value }) => bottleCostError(value) }}>
+          {(field) => <BottleCostField field={field} label="Inköpspris per flaska (SEK)" />}
+        </form.Field>}
       </div>
-      {validQuantities && quantity > 1 && <Label className="flex w-fit items-center gap-2">
-        <input type="checkbox" checked={individual} onChange={(event) => setIndividual(event.target.checked)} />
-        Set purchase costs individually
-      </Label>}
-      {individual && validQuantities && <div className="grid gap-3 sm:grid-cols-2">
-        {([
-          ["Öppnad", Number(opened)], ["Oöppnad", Number(unopened)],
-        ] as const).map(([state, count]) =>
-          Array.from({ length: count }, (_, index) => <BottleCostField key={`${state}-${index}`} name="bottleCost"
-            label={`${state} bottle ${index + 1} purchase cost (SEK)`} />))}
+      {validQuantities && quantity > 1 && <form.Field name="individual">
+        {(field) => <Label className="flex w-fit items-center gap-2">
+          <input type="checkbox" checked={field.state.value} onChange={(event) => field.handleChange(event.target.checked)} />
+          Ange inköpspris per flaska
+        </Label>}
+      </form.Field>}
+      {individualBottles.length > 0 && <div className="grid gap-3 sm:grid-cols-2">
+        {individualBottles.map(({ key, label }) => <form.Field key={key} name={`costs.${key}`} defaultValue=""
+          validators={{ onSubmit: ({ value }) => bottleCostError(value) }}>
+          {(field) => <BottleCostField field={field} label={`${label}, inköpspris (SEK)`} />}
+        </form.Field>)}
       </div>}
-      <FormActions label={opening ? "Spara ingångslager" : "Spara inventering"} save={save} onClose={onClose}
-        disabled={!validQuantities || (!opening && quantity === 0)} />
+      <FormActions label={opening ? "Spara ingångslager" : "Spara inventering"} save={save} onClose={onClose} />
     </fieldset>
-  </form>;
+  </Form>;
 }
 
-export function EmptyingTimeField({ initial }: { initial: Date }) {
-  return <DateTimeField name="emptiedAt" label="Tömdes" defaultValue={localDateTime(initial)} />;
-}
-
-export function readEmptyingTime(data: FormData, initial: Date) {
-  return readLocalDateTime(String(data.get("emptiedAt")), "emptying time", initial).toISOString();
+export function readEmptyingTime(value: string, initial: Date) {
+  return readLocalDateTime(value, "tömningstid", initial).toISOString();
 }
 
 export function EmptyForm({ initial, onSubmit, onClose, save }: {
   initial: Date;
-  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+  onSubmit: (emptiedAt: string) => void;
   onClose: () => void;
   save: SaveState;
 }) {
-  return <form onSubmit={onSubmit}>
+  const form = useForm({
+    defaultValues: { emptiedAt: localDateTime(initial) },
+    onSubmit: ({ value }) => onSubmit(readEmptyingTime(value.emptiedAt, initial)),
+  });
+
+  return <Form submit={() => form.handleSubmit()}>
     <fieldset disabled={save.isPending} className="grid gap-3">
-      <EmptyingTimeField initial={initial} />
+      <form.Field name="emptiedAt" validators={{ onSubmit: ({ value }) => validateLocalDateTime(value, "tömningstid", initial) }}>
+        {(field) => <DateTimeField field={field} label="Tömdes" />}
+      </form.Field>
       <FormActions label="Töm flaska" save={save} onClose={onClose} />
     </fieldset>
-  </form>;
+  </Form>;
 }
 
 type SaveState = { error: Error | null; isPending: boolean };
 
-export function FormActions({ label, save, onClose, disabled = false }: {
-  label: string;
-  save: SaveState;
-  onClose: () => void;
-  disabled?: boolean;
-}) {
+export function FormActions({ label, save, onClose }: { label: string; save: SaveState; onClose: () => void }) {
   return <>
     {save.error && <Alert variant="destructive"><AlertTitle>{save.error.message}</AlertTitle></Alert>}
     <div className="flex flex-wrap gap-2">
-      <Button type="submit" disabled={disabled}>{save.isPending ? "Sparar…" : label}</Button>
+      <Button type="submit">{save.isPending ? "Sparar…" : label}</Button>
       <Button type="button" variant="outline" onClick={onClose}>Avbryt</Button>
     </div>
   </>;
-}
-
-export function CorrectionReason() {
-  return <Label className="grid gap-2">Orsak till korrigering
-    <Textarea name="reason" required maxLength={1000} />
-  </Label>;
 }

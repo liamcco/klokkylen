@@ -1,3 +1,4 @@
+import { useForm } from "@tanstack/react-form";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isOutsideCorrectionWindow } from "@klokkylen/contracts/corrections";
@@ -7,8 +8,9 @@ import { Badge } from "~/shared/ui/badge";
 import { AppDialog } from "~/shared/ui/dialog";
 import { Button } from "~/shared/ui/button";
 import { Disclosure } from "~/shared/ui/disclosure";
-import { Input } from "~/shared/ui/input";
-import { Label } from "~/shared/ui/label";
+import { Form } from "~/shared/ui/form";
+import { FormInput } from "~/shared/ui/form-field";
+import { decimal, wholeNumber } from "~/shared/form-validation";
 import { formatPrice, readOptionalDecimal } from "~/catalogue/format";
 import { ApiError } from "~/shared/api";
 import { DraftRenewal } from "~/auth/draft-renewal";
@@ -128,62 +130,51 @@ function CountItemStockDetails({ id, item, hideQuantity }: { id: string; item: S
 
 function CorrectionForm({ id, original, close }: { id: string; original: StockCountItem; close: () => void }) {
   const queryClient = useQueryClient();
-  const { markDirty, markSaved } = useDraftGuard();
+  const { markDirty, markSaved, discardDialog } = useDraftGuard();
   const save = useMutation(correctStockCountOptions(queryClient));
-  const [inputError, setInputError] = useState<string | null>(null);
-
-  function submit(data: FormData) {
-    setInputError(null);
-    save.reset();
-    try {
-      const cost = data.get("openingUnitCost");
-      const amount = typeof cost === "string" ? readOptionalDecimal(cost, "inköpspris per enhet", 2) : null;
-      const amountMinor = amount === null ? null : Math.round(amount * 100);
-      if (amountMinor !== null && amountMinor > maxStockQuantity) {
-        throw new Error("Inköpspriset per enhet är för högt.");
-      }
+  const canEditCost = original.openingCostCountId === id ||
+    (original.previousCountedAt === null && original.openingCostCountId === null);
+  const form = useForm({
+    defaultValues: {
+      quantity: String(original.quantity),
+      openingUnitCost: original.openingUnitCostMinor === null ? "" : String(original.openingUnitCostMinor / 100),
+    },
+    listeners: { onChange: markDirty },
+    onSubmit: ({ value }) => {
+      const amount = canEditCost ? readOptionalDecimal(value.openingUnitCost, "ett inköpspris per enhet", 2) : null;
       save.mutate({
         id,
         productId: original.productId,
         body: {
-          quantity: Number(data.get("quantity")),
+          quantity: Number(value.quantity),
           revision: original.revision,
-          openingUnitCostMinor: cost === null ? undefined : amountMinor,
+          openingUnitCostMinor: canEditCost ? (amount === null ? null : Math.round(amount * 100)) : undefined,
         },
       }, { onSuccess: () => { markSaved(); close(); } });
-    } catch (error) {
-      setInputError((error as Error).message);
-    }
-  }
+    },
+  });
 
   return (
-    <form onChange={markDirty} onSubmit={(event) => {
-      event.preventDefault();
-      submit(new FormData(event.currentTarget));
-    }}>
+    <Form submit={() => form.handleSubmit()}>
       <DraftRenewal />
+      {discardDialog}
       <fieldset disabled={save.isPending} className="grid min-w-0 gap-3">
-        <Label className="grid gap-2">
-          Korrigerat antal
-          <Input name="quantity" className="w-28" type="number" min={0} max={maxStockQuantity} step={1}
-            inputMode="numeric" defaultValue={original.quantity} required />
-        </Label>
-        {(original.openingCostCountId === id ||
-          (original.previousCountedAt === null && original.openingCostCountId === null)) && (
-          <Label className="grid gap-2">
-            Inköpspris per enhet (SEK, valfritt)
-            <Input name="openingUnitCost" className="w-40" inputMode="decimal"
-              defaultValue={original.openingUnitCostMinor === null ? "" : String(original.openingUnitCostMinor / 100)} />
-          </Label>
-        )}
+        <form.Field name="quantity" validators={{ onSubmit: ({ value }) => wholeNumber(value, 0, maxStockQuantity) }}>
+          {(field) => <FormInput field={field} label="Korrigerat antal" control={{ className: "w-28", inputMode: "numeric", "aria-required": true }} />}
+        </form.Field>
+        {canEditCost && <form.Field name="openingUnitCost" validators={{ onSubmit: ({ value }) =>
+          decimal(value, { label: "ett inköpspris per enhet", max: maxStockQuantity / 100 }),
+        }}>
+          {(field) => <FormInput field={field} label="Inköpspris per enhet (SEK, valfritt)" control={{ className: "w-40", inputMode: "decimal" }} />}
+        </form.Field>}
         <div className="dialog-actions mt-2">
-          {(inputError || save.error) && <Alert variant="destructive" className="w-full">
-            <AlertTitle>{inputError ?? save.error?.message}</AlertTitle>
+          {save.error && <Alert variant="destructive" className="w-full">
+            <AlertTitle>{save.error.message}</AlertTitle>
           </Alert>}
           <Button type="button" variant="outline" className="h-11" onClick={close}>Avbryt</Button>
           <Button type="submit" className="h-11" disabled={save.isPending}>{save.isPending ? "Sparar…" : "Spara korrigering"}</Button>
         </div>
       </fieldset>
-    </form>
+    </Form>
   );
 }

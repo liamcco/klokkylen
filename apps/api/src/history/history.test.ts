@@ -1,5 +1,6 @@
 import { afterAll, expect, test } from "bun:test";
 import postgres from "postgres";
+import { liquorHistoryEventKinds } from "@klokkylen/contracts/history";
 import type { HistoryActorOption, HistoryEventPage, InventoryHistory } from "@klokkylen/contracts/history";
 import { createApp } from "../app";
 import { memberTestApp } from "../auth/member-test-app";
@@ -75,7 +76,7 @@ test.skipIf(!client)("uses a rolling 24-hour range for charts and events", async
   expect((await week.json() as HistoryEventPage).events.map(({ id }) => id)).toEqual([within!.id, outside!.id]);
 });
 
-test.skipIf(!client)("filters the liquor event log before pagination and keeps mixed purchases", async () => {
+test.skipIf(!client)("filters events by liquor and catalogue tags before pagination", async () => {
   const at = new Date(Date.now() - 2 * 86_400_000).toISOString();
   const openedAt = new Date(Date.now() - 2 * 86_400_000 + 1000).toISOString();
   const emptiedAt = new Date(Date.now() - 2 * 86_400_000 + 2000).toISOString();
@@ -83,6 +84,10 @@ test.skipIf(!client)("filters the liquor event log before pagination and keeps m
     values ('History beer', 'unit', 'beer', 'can') returning id`;
   const [liquor] = await client!`insert into klokkylen.products (name, kind)
     values ('History liquor', 'liquor') returning id`;
+  await client!`insert into klokkylen.tags (key, name)
+    values ('history lager', 'History Lager'), ('history sprit', 'History Sprit')`;
+  await client!`insert into klokkylen.product_tags (product_id, tag_key)
+    values (${beer!.id}, 'history lager'), (${liquor!.id}, 'history sprit')`;
   const [mixed, beerOnly] = await client!`insert into klokkylen.stock_purchases (arrived_at, returned_pant_minor)
     values (${at}, 0), (${at}, 0) returning id`;
   const [line] = await client!`insert into klokkylen.stock_purchase_lines
@@ -94,19 +99,29 @@ test.skipIf(!client)("filters the liquor event log before pagination and keeps m
     values (${liquor!.id}, ${mixed!.id}, ${line!.id}, ${at}, ${openedAt}, ${emptiedAt}) returning id`;
   const [arrival] = await client!`insert into klokkylen.liquor_bottles (product_id, arrived_at)
     values (${liquor!.id}, ${at}) returning id`;
-  await client!`insert into klokkylen.stock_counts (counted_at)
-    select ${at}::timestamptz from generate_series(1, 26)`;
+  const [count] = await client!`insert into klokkylen.stock_counts (counted_at)
+    select ${at}::timestamptz from generate_series(1, 26) returning id`;
+  await client!`insert into klokkylen.stock_count_items (count_id, product_id, quantity)
+    values (${count!.id}, ${beer!.id}, 1)`;
 
-  const exact = await app.request("/api/history/events?" + new URLSearchParams({ scope: "liquor", at }));
-  expect(exact.status).toBe(200);
-  expect((await exact.json() as HistoryEventPage).events).toMatchObject([{ kind: "stock-purchase", id: mixed!.id }]);
+  async function eventIdsAt(filters: Record<string, string>) {
+    const response = await app.request("/api/history/events?" + new URLSearchParams({ at, ...filters }));
+    expect(response.status).toBe(200);
+    return (await response.json() as HistoryEventPage).events.map(({ id }) => id).sort();
+  }
+
+  expect(await eventIdsAt({ scope: "liquor" })).toEqual([mixed!.id, arrival!.id].sort());
+  expect(await eventIdsAt({ tags: "History Lager" })).toEqual([mixed!.id, beerOnly!.id, count!.id].sort());
+  expect(await eventIdsAt({ scope: "liquor", tags: "history lager" })).toEqual([]);
+  expect(await eventIdsAt({ scope: "liquor", tags: "history sprit" })).toEqual([mixed!.id, arrival!.id].sort());
   const scoped = await app.request("/api/history/events?scope=liquor&range=7");
   expect(scoped.status).toBe(200);
   const page = await scoped.json() as HistoryEventPage;
   expect(page.events.filter((event) => event.id === bottle!.id)).toMatchObject([
     { kind: "bottle-empty" }, { kind: "bottle-open" },
   ]);
-  expect(page.events.every(({ kind }) => ["stock-purchase", "bottle-open", "bottle-empty"].includes(kind))).toBe(true);
+  expect(page.events.some(({ kind, id }) => kind === "bottle-arrival" && id === arrival!.id)).toBe(true);
+  expect(page.events.every(({ kind }) => liquorHistoryEventKinds.some((liquorKind) => liquorKind === kind))).toBe(true);
 
   const [otherLiquor] = await client!`insert into klokkylen.products (name, kind)
     values ('History liquor reserve', 'liquor') returning id`;
@@ -136,6 +151,11 @@ test.skipIf(!client)("filters the liquor event log before pagination and keeps m
     { kind: "bottle-empty-restored", id: bottle!.id },
     { kind: "price", id: price!.id },
   ]));
+  const taggedLiquor = await app.request("/api/history/events?" + new URLSearchParams({
+    range: "all", scope: "liquor", tags: "History Sprit",
+  }));
+  expect(taggedLiquor.status).toBe(200);
+  expect(await taggedLiquor.json()).toEqual(productPage);
   expect((await app.request("/api/history/events?productId=invalid")).status).toBe(400);
 });
 

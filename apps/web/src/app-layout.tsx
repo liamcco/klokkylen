@@ -21,7 +21,7 @@ const adminNavLinks = [
   { to: "/admin/reports", label: "Rapporter" },
   { to: "/admin/wishlist", label: "Önskemål" },
   { to: "/admin/liquor", label: "Sprit" },
-  { to: "/admin/inventory", label: "Lager", search: readInventorySearch },
+  { to: "/admin/inventory", label: "Lager", search: (search: Record<string, unknown>) => readInventorySearch({ view: search.view }) },
   { to: "/admin/events", label: "Händelselogg", search: { range: "all" } },
 ] as const;
 const navActiveOptions = { exact: true, includeSearch: false };

@@ -125,35 +125,34 @@ export async function historyActors(db: PostgresJsDatabase): Promise<HistoryActo
 }
 
 export async function historyEvents(db: PostgresJsDatabase, range: HistoryRange, {
-  at, older, newer, liquorOnly, kind, productId, by = [], actions = [], products = [], from, through, q,
+  at, older, newer, liquorOnly, kind, productId, by = [], actions = [], products = [], tags = [], from, through, q,
 }: HistoryEventFilters & { at?: string; older?: EventCursor; newer?: EventCursor; liquorOnly?: boolean }): Promise<HistoryEventPage> {
   const cursor = older ?? newer;
   const direction = newer ? sql`asc` : sql`desc`;
   // Include kind and ID so simultaneous events can span multiple pages.
   const edge = cursor ? sql`where (event.at, event.kind, event.id) ${newer ? sql`>` : sql`<`}
     (${cursor.at}::timestamptz, ${cursor.kind}, ${cursor.id}::uuid)` : sql``;
-  const liquorFilter = liquorOnly ? sql`and (
-    event.kind in ('bottle-open', 'bottle-empty')
-    or (event.kind = 'price' and product.kind = 'liquor')
-    or (event.kind = 'stock-purchase' and exists (
-      select 1 from klokkylen.stock_purchase_lines line
-      join klokkylen.products product on product.id = line.product_id
-      where line.stock_purchase_id = event.id and product.kind = 'liquor'
-    ))
-  )` : sql``;
   const productIds = productId ? [...products, productId] : products;
   const kinds = kind ? [...actions, kind] : actions;
-  const productMatch = sql`any(array[${sql.join(productIds.map((id) => sql`${id}`), sql`, `)}]::uuid[])`;
-  const productFilter = productIds.length ? sql`and (
-    event.product_id = ${productMatch}
-    or (event.kind = 'stock-purchase' and exists (
-      select 1 from klokkylen.stock_purchase_lines line
-      where line.stock_purchase_id = event.id and line.product_id = ${productMatch}
-    ))
-    or (event.kind = 'stock-count' and exists (
-      select 1 from klokkylen.stock_count_items item
-      where item.count_id = event.id and item.product_id = ${productMatch}
-    ))
+  const productFilter = (productIds.length || tags.length || liquorOnly) ? sql`and exists (
+    select 1 from (
+      select event.product_id where event.product_id is not null
+      union all
+      select line.product_id from klokkylen.stock_purchase_lines line
+      where event.kind = 'stock-purchase' and line.stock_purchase_id = event.id
+      union all
+      select item.product_id from klokkylen.stock_count_items item
+      where event.kind = 'stock-count' and item.count_id = event.id
+    ) matched(product_id)
+    where true
+      ${productIds.length ? sql`and matched.product_id = any(array[${sql.join(productIds.map((id) => sql`${id}`), sql`, `)}]::uuid[])` : sql``}
+      ${liquorOnly ? sql`and exists (
+        select 1 from klokkylen.products liquor where liquor.id = matched.product_id and liquor.kind = 'liquor'
+      )` : sql``}
+      ${tags.length ? sql`and exists (
+        select 1 from klokkylen.product_tags tag
+        where tag.product_id = matched.product_id and tag.tag_key = any(array[${sql.join(tags.map((tag) => sql`${tag}`), sql`, `)}]::text[])
+      )` : sql``}
   )` : sql``;
   const actorIds = by.filter((value) => !value.startsWith("name:"));
   const legacyNames = by.filter((value) => value.startsWith("name:")).map((value) => value.slice(5));
@@ -174,7 +173,6 @@ export async function historyEvents(db: PostgresJsDatabase, range: HistoryRange,
       where event.at <= statement_timestamp()
         ${at ? sql`and event.at = ${at}::timestamptz`
           : sql`and event.at >= coalesce(${rangeStart(range)}, '-infinity')`}
-        ${liquorFilter}
         ${productFilter}
         ${kinds.length ? sql`and event.kind = any(array[${sql.join(kinds.map((kind) => sql`${kind}`), sql`, `)}]::text[])` : sql``}
         ${actorFilter}

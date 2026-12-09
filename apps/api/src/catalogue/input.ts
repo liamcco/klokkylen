@@ -1,17 +1,11 @@
-import { containers, maxProductDescriptionLength, maxProductImageUrlLength, maxProductTagLength, maxProductTags, maxProductUrlLength, productImageSource, productKinds, productTagKey, shelves } from "@klokkylen/contracts/catalogue";
+import { containers, maxProductDescriptionLength, maxProductImageUrlLength, maxProductTagLength, maxProductTags, maxProductUrlLength, matchesProductImageSource, productImageSource, productKinds, productTagKey, shelves } from "@klokkylen/contracts/catalogue";
 import { maxStockQuantity } from "@klokkylen/contracts/stock-counts";
 import type { Price, ProductDetails } from "@klokkylen/contracts/catalogue";
 
-import { openFoodFactsImagePrefix } from "./open-food-facts";
 import { RequestError, readText } from "../http-input";
 
 function isOneOf<T>(values: readonly T[], value: unknown): value is T {
   return values.some((option) => option === value);
-}
-
-function isSystembolagetCdnImage(url: URL | null) {
-  return url?.origin === "https://product-cdn.systembolaget.se" && !url.username && !url.password &&
-    /^\/productimages\/(\d+)\/\1_\d+\.webp$/.test(url.pathname);
 }
 
 function readImageUrl(value: unknown, source: ReturnType<typeof productImageSource>) {
@@ -21,13 +15,7 @@ function readImageUrl(value: unknown, source: ReturnType<typeof productImageSour
   if (!url || url.protocol !== "https:" || url.username || url.password) {
     throw new RequestError("Enter a direct HTTPS image URL.");
   }
-  const valid = source === "ICA"
-    ? url.origin === "https://assets.icanet.se" && url.pathname.startsWith("/images/") && url.pathname.length > 8
-    : isSystembolagetCdnImage(url) || (
-      url.origin === "https://www.systembolaget.se" && /^\/_next\/image\/?$/.test(url.pathname) &&
-      isSystembolagetCdnImage(URL.parse(url.searchParams.get("url") ?? ""))
-    );
-  if (!valid && !(url.href.startsWith(openFoodFactsImagePrefix) && url.pathname.length > 16)) {
+  if (!matchesProductImageSource(url, source)) {
     throw new RequestError(`Ange en direkt bildlänk från ${source} eller Open Food Facts.`);
   }
   return url.href;

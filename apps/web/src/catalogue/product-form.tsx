@@ -1,20 +1,32 @@
-import { useState } from "react";
-import type { FormEvent } from "react";
+import { useForm, useStore } from "@tanstack/react-form";
 import { useMutation } from "@tanstack/react-query";
-import { containers, maxProductDescriptionLength, maxProductImageUrlLength, maxProductUrlLength, productImageSource, shelves } from "@klokkylen/contracts/catalogue";
+import { containers, maxProductDescriptionLength, maxProductImageUrlLength, maxProductUrlLength, matchesProductImageSource, productImageSource, shelves } from "@klokkylen/contracts/catalogue";
 import type { Product, ProductDetails } from "@klokkylen/contracts/catalogue";
+import { maxStockQuantity } from "@klokkylen/contracts/stock-counts";
+import { decimal, requiredText } from "~/shared/form-validation";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
-import { Field, FieldDescription, FieldLabel, FieldLegend, FieldSet } from "~/shared/ui/field";
-import { Input } from "~/shared/ui/input";
+import { FieldDescription } from "~/shared/ui/field";
+import { Form } from "~/shared/ui/form";
+import { FormField, FormInput, FormTextarea } from "~/shared/ui/form-field";
 import { NativeSelect, NativeSelectOption } from "~/shared/ui/native-select";
-import { Textarea } from "~/shared/ui/textarea";
 import { Separator } from "~/shared/ui/separator";
 import { catalogueRequest, jsonRequest } from "./api";
 import { BarcodeField, barcodeProblem } from "./barcode-field";
 import { readOptionalDecimal, readPriceFields, shelfLabels } from "./format";
-import { PriceFields } from "./price-fields";
+import { SellingPriceInput, sellingPriceError } from "./price-fields";
 import { TagField } from "./tag-field";
+
+function urlError(value: string, imageSource?: ReturnType<typeof productImageSource>) {
+  if (!value.trim()) return;
+  const url = URL.parse(value.trim());
+  if (!url || url.username || url.password || (url.protocol !== "https:" && (imageSource || url.protocol !== "http:"))) {
+    return imageSource ? "Ange en direkt bildlänk med HTTPS." : "Ange en giltig produktlänk med HTTPS eller HTTP.";
+  }
+  if (imageSource && !matchesProductImageSource(url, imageSource)) {
+    return `Ange en direkt bildlänk från ${imageSource} eller Open Food Facts.`;
+  }
+}
 
 export function ProductForm({ product, draft, today, refresh, onSave, onCancel }: {
   product?: Product;
@@ -26,175 +38,167 @@ export function ProductForm({ product, draft, today, refresh, onSave, onCancel }
   onCancel: () => void;
 }) {
   const initial = product ?? draft;
-  const [kind, setKind] = useState<ProductDetails["kind"]>(initial?.kind ?? "unit");
-  const [shelf, setShelf] = useState<ProductDetails["shelf"]>(initial?.shelf ?? null);
-  const [abv, setAbv] = useState(initial?.alcoholByVolume?.toString() ?? "");
-  const [barcodes, setBarcodes] = useState(initial?.barcodes ?? []);
-  const [tags, setTags] = useState(initial?.tags ?? []);
-  const [barcodeDraft, setBarcodeDraft] = useState("");
-  const [barcodeError, setBarcodeError] = useState("");
-  const isUnit = kind === "unit";
-  const hasAlcohol = Number(abv.trim().replace(",", ".")) > 0;
-
+  const initialShelf: NonNullable<ProductDetails["shelf"]> | "" = initial?.shelf ?? "";
+  const defaultValues = {
+    name: initial?.name ?? "",
+    description: initial?.description ?? "",
+    kind: initial?.kind ?? "unit",
+    shelf: initialShelf,
+    container: initial?.container ?? "can",
+    volume: initial?.volumeMl == null ? "" : String(initial.volumeMl / 10),
+    abv: initial?.alcoholByVolume?.toString() ?? "",
+    purchasePrice: initial?.purchasePriceMinor == null ? "" : (initial.purchasePriceMinor / 100).toFixed(2),
+    imageUrl: initial?.imageUrl ?? "",
+    productUrl: initial?.productUrl ?? "",
+    barcodes: initial?.barcodes ?? [],
+    barcodeDraft: "",
+    tags: initial?.tags ?? [],
+    amount: "",
+  };
   const save = useMutation({
-    mutationFn: ({ data, barcodes }: { data: FormData; barcodes: string[] }) => {
-      const volumeCl = readOptionalDecimal(String(data.get("volume")), "drink volume", 1);
-      const defaultPurchasePrice = readOptionalDecimal(String(data.get("purchasePrice")), "ett inköpspris", 2);
+    mutationFn: (data: typeof defaultValues) => {
+      const isUnit = data.kind === "unit";
+      const volumeCl = readOptionalDecimal(data.volume, "dryckens volym", 1);
+      const defaultPurchasePrice = readOptionalDecimal(data.purchasePrice, "ett inköpspris", 2);
       const defaultPurchasePriceMinor = defaultPurchasePrice === null ? null : Math.round(defaultPurchasePrice * 100);
+      const barcode = data.barcodeDraft.trim();
       const details: Omit<ProductDetails, "purchasePriceMinor"> & { purchasePriceMinor?: number | null } = {
-        name: String(data.get("name")),
-        description: String(data.get("description")).trim() || null,
-        kind,
-        shelf: isUnit ? shelf : null,
-        container: isUnit ? data.get("container") as ProductDetails["container"] : null,
+        name: data.name,
+        description: data.description.trim() || null,
+        kind: data.kind,
+        shelf: isUnit ? data.shelf || null : null,
+        container: isUnit ? data.container : null,
         volumeMl: volumeCl === null ? null : Math.round(volumeCl * 10),
-        alcoholByVolume: readOptionalDecimal(abv, "ABV", 2),
-        imageUrl: String(data.get("imageUrl")).trim() || null,
-        productUrl: String(data.get("productUrl")).trim() || null,
-        barcodes,
-        tags,
+        alcoholByVolume: readOptionalDecimal(data.abv, "en alkoholhalt", 2),
+        imageUrl: data.imageUrl.trim() || null,
+        productUrl: data.productUrl.trim() || null,
+        barcodes: barcode ? [...data.barcodes, barcode] : data.barcodes,
+        tags: data.tags,
         purchasePriceMinor: defaultPurchasePriceMinor === product?.purchasePriceMinor ? undefined : defaultPurchasePriceMinor,
       };
       return product
         ? catalogueRequest<{ id: string }>("/" + product.id, jsonRequest("PUT", details))
-        : catalogueRequest<{ id: string }>("", jsonRequest("POST", { ...details, initialPrice: isUnit ? readPriceFields(data) : undefined }));
+        : catalogueRequest<{ id: string }>("", jsonRequest("POST", {
+          ...details,
+          initialPrice: isUnit ? readPriceFields({ amount: data.amount, effectiveDate: today }) : undefined,
+        }));
     },
     onSuccess: ({ id }) => refresh(id),
   });
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const barcode = barcodeDraft.trim();
-    const problem = barcode ? barcodeProblem(barcode, barcodes) : "";
-    setBarcodeError(problem);
-    if (problem) {
-      event.currentTarget.querySelector<HTMLInputElement>("#barcode")?.focus();
-      return;
-    }
-    save.mutate({
-      data: new FormData(event.currentTarget),
-      barcodes: barcode ? [...barcodes, barcode] : barcodes,
-    }, { onSuccess: ({ id }) => onSave(id) });
-  }
+  const form = useForm({
+    defaultValues,
+    onSubmit: ({ value }) => save.mutate(value, { onSuccess: ({ id }) => onSave(id) }),
+  });
+  const kind = useStore(form.store, (state) => state.values.kind);
+  const shelf = useStore(form.store, (state) => state.values.shelf);
+  const abv = useStore(form.store, (state) => state.values.abv);
+  const isUnit = kind === "unit";
+  const hasAlcohol = Number(abv.trim().replace(",", ".")) > 0;
+  const imageSource = productImageSource(kind, hasAlcohol ? 1 : null);
 
   return (
-    <form onSubmit={submit}>
+    <Form submit={() => form.handleSubmit()}>
       <fieldset disabled={save.isPending} className="grid min-w-0 gap-5">
         <div className="grid gap-4">
-          <Field>
-            <FieldLabel htmlFor="product-name">Namn</FieldLabel>
-            <Input id="product-name" name="name" required maxLength={160} defaultValue={initial?.name} />
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="product-description">Beskrivning (valfri)</FieldLabel>
-            <Textarea id="product-description" name="description" rows={2} maxLength={maxProductDescriptionLength}
-              defaultValue={initial?.description ?? ""} />
-          </Field>
+          <form.Field name="name" validators={{ onSubmit: ({ value }) => requiredText(value, "Ange ett produktnamn.") }}>
+            {(field) => <FormInput field={field} label="Namn" control={{ maxLength: 160, "aria-required": true }} />}
+          </form.Field>
+          <form.Field name="description">
+            {(field) => <FormTextarea field={field} label="Beskrivning (valfri)" control={{ rows: 2, maxLength: maxProductDescriptionLength }} />}
+          </form.Field>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field>
-              <FieldLabel htmlFor="kind">Typ</FieldLabel>
-              <NativeSelect id="kind" className="w-full" value={kind} onChange={(event) => setKind(event.target.value as ProductDetails["kind"])}>
-                <NativeSelectOption value="unit">Säljs per burk eller flaska</NativeSelectOption>
-                <NativeSelectOption value="liquor">Sprit</NativeSelectOption>
-              </NativeSelect>
-            </Field>
-            {isUnit && (
-              <Field>
-                <FieldLabel htmlFor="container">Förpackning</FieldLabel>
-                <NativeSelect id="container" name="container" className="w-full" defaultValue={initial?.container ?? "can"}>
-                  {containers.map((item) => (
-                    <NativeSelectOption key={item} value={item}>{item === "can" ? "Burk" : "Flaska"}</NativeSelectOption>
-                  ))}
-                </NativeSelect>
-              </Field>
-            )}
+            <form.Field name="kind">
+              {(field) => <FormField field={field} label="Typ">
+                {(control) => <NativeSelect {...control} className="w-full" value={field.state.value} onBlur={field.handleBlur}
+                  onChange={(event) => field.handleChange(event.target.value as ProductDetails["kind"])}>
+                  <NativeSelectOption value="unit">Säljs per burk eller flaska</NativeSelectOption>
+                  <NativeSelectOption value="liquor">Sprit</NativeSelectOption>
+                </NativeSelect>}
+              </FormField>}
+            </form.Field>
+            {isUnit && <form.Field name="container">
+              {(field) => <FormField field={field} label="Förpackning">
+                {(control) => <NativeSelect {...control} className="w-full" value={field.state.value} onBlur={field.handleBlur}
+                  onChange={(event) => field.handleChange(event.target.value as NonNullable<ProductDetails["container"]>)}>
+                  {containers.map((item) => <NativeSelectOption key={item} value={item}>{item === "can" ? "Burk" : "Flaska"}</NativeSelectOption>)}
+                </NativeSelect>}
+              </FormField>}
+            </form.Field>}
           </div>
           <div className="grid grid-cols-2 gap-4">
-            <Field>
-              <FieldLabel htmlFor="volume">Volym (cl)</FieldLabel>
-              <Input id="volume" name="volume" inputMode="decimal" placeholder="33"
-                defaultValue={initial?.volumeMl == null ? "" : initial.volumeMl / 10} />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="abv">Alkoholhalt (%)</FieldLabel>
-              <Input id="abv" inputMode="decimal" placeholder="4.5" value={abv}
-                required={isUnit && shelf === "alcohol-free"}
-                aria-describedby={isUnit && shelf === "alcohol-free" ? "shelf-hint" : undefined}
-                onChange={(event) => {
-                  const value = event.target.value;
-                  setAbv(value);
-                  if (shelf === "alcohol-free" && Number(value.trim().replace(",", ".")) > 0) {
-                    setShelf(null);
-                  }
-                }}
-              />
-            </Field>
+            <form.Field name="volume" validators={{ onSubmit: ({ value }) =>
+              decimal(value, { label: "en volym i cl", places: 1, min: 0.1, max: 214748364.7 }),
+            }}>
+              {(field) => <FormInput field={field} label="Volym (cl)" control={{ inputMode: "decimal", placeholder: "33" }} />}
+            </form.Field>
+            <form.Field name="abv" validators={{ onSubmit: ({ value }) =>
+              decimal(value, { label: "en alkoholhalt mellan 0 och 100 %", max: 100, required: isUnit && shelf === "alcohol-free" }),
+            }} listeners={{ onChange: ({ value }) => {
+              if (shelf === "alcohol-free" && Number(value.trim().replace(",", ".")) > 0) form.setFieldValue("shelf", "");
+            } }}>
+              {(field) => <FormInput field={field} label="Alkoholhalt (%)"
+                descriptionId={isUnit && shelf === "alcohol-free" ? "shelf-hint" : undefined}
+                control={{ inputMode: "decimal", placeholder: "4.5", "aria-required": isUnit && shelf === "alcohol-free" }} />}
+            </form.Field>
           </div>
-          {isUnit && (
-            <Field>
-              <FieldLabel htmlFor="shelf">Hyllplan</FieldLabel>
-              <NativeSelect
-                id="shelf"
-                className="w-full"
-                required
-                value={shelf ?? ""}
-                aria-describedby={hasAlcohol || shelf === "alcohol-free" ? "shelf-hint" : undefined}
-                onChange={(event) => setShelf(event.target.value as ProductDetails["shelf"])}
-              >
-                <NativeSelectOption value="" disabled>Välj hyllplan</NativeSelectOption>
-                {shelves.map((item) => (
-                  <NativeSelectOption key={item} value={item} disabled={item === "alcohol-free" && hasAlcohol}>
+          {isUnit && <form.Field name="shelf" validators={{ onSubmit: ({ value }) => requiredText(value, "Välj ett hyllplan.") }}>
+            {(field) => <FormField field={field} label="Hyllplan" descriptionId={hasAlcohol || shelf === "alcohol-free" ? "shelf-hint" : undefined}>
+              {(control) => <>
+                <NativeSelect {...control} className="w-full" value={field.state.value} aria-required onBlur={field.handleBlur}
+                  onChange={(event) => field.handleChange(event.target.value as typeof shelf)}>
+                  <NativeSelectOption value="" disabled>Välj hyllplan</NativeSelectOption>
+                  {shelves.map((item) => <NativeSelectOption key={item} value={item} disabled={item === "alcohol-free" && hasAlcohol}>
                     {shelfLabels[item]}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
-              {(hasAlcohol || shelf === "alcohol-free") && (
-                <FieldDescription id="shelf-hint">Hyllplanet Alkoholfritt kräver 0 % alkohol.</FieldDescription>
-              )}
-            </Field>
-          )}
-          <Field>
-            <FieldLabel htmlFor="purchase-price">Förvalt inköpspris per burk eller flaska exkl. pant (valfritt, SEK)</FieldLabel>
-            <Input id="purchase-price" name="purchasePrice" inputMode="decimal"
-              defaultValue={initial?.purchasePriceMinor == null ? "" : (initial.purchasePriceMinor / 100).toFixed(2)} />
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="product-image-url">Bildlänk (valfri)</FieldLabel>
-            <Input id="product-image-url" name="imageUrl" type="url" maxLength={maxProductImageUrlLength}
-              defaultValue={initial?.imageUrl ?? ""} aria-describedby="product-image-hint" />
-            <FieldDescription id="product-image-hint">Klistra in en direkt bildlänk från {productImageSource(kind, hasAlcohol ? 1 : null)} eller Open Food Facts.</FieldDescription>
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="product-url">Produktlänk (valfri)</FieldLabel>
-            <Input id="product-url" name="productUrl" type="url" maxLength={maxProductUrlLength}
-              defaultValue={initial?.productUrl ?? ""} />
-          </Field>
-          <TagField tags={tags} onChange={setTags} disabled={save.isPending} />
+                  </NativeSelectOption>)}
+                </NativeSelect>
+                {(hasAlcohol || shelf === "alcohol-free") &&
+                  <FieldDescription id="shelf-hint">Hyllplanet Alkoholfritt kräver 0 % alkohol.</FieldDescription>}
+              </>}
+            </FormField>}
+          </form.Field>}
+          <form.Field name="purchasePrice" validators={{ onSubmit: ({ value }) =>
+            decimal(value, { label: "ett inköpspris", max: maxStockQuantity / 100 }),
+          }}>
+            {(field) => <FormInput field={field} label="Inköpspris (SEK)"
+              control={{ inputMode: "decimal" }} />}
+          </form.Field>
+          <form.Field name="imageUrl" validators={{ onSubmit: ({ value }) =>
+            value === product?.imageUrl && imageSource === productImageSource(product.kind, product.alcoholByVolume)
+              ? undefined : urlError(value, imageSource),
+          }}>
+            {(field) => <FormInput field={field} label="Bildlänk (valfri)" descriptionId="product-image-hint"
+              control={{ type: "url", maxLength: maxProductImageUrlLength }}
+              description={<FieldDescription id="product-image-hint">Klistra in en direkt bildlänk från {imageSource} eller Open Food Facts.</FieldDescription>} />}
+          </form.Field>
+          <form.Field name="productUrl" validators={{ onSubmit: ({ value }) => urlError(value) }}>
+            {(field) => <FormInput field={field} label="Produktlänk (valfri)" control={{ type: "url", maxLength: maxProductUrlLength }} />}
+          </form.Field>
+          <form.Field name="tags">
+            {(field) => <TagField tags={field.state.value} onChange={field.handleChange} disabled={save.isPending} />}
+          </form.Field>
         </div>
         <Separator />
-        <BarcodeField
-          barcodes={barcodes}
-          draft={barcodeDraft}
-          error={barcodeError}
-          onChange={setBarcodes}
-          onDraft={setBarcodeDraft}
-          onError={setBarcodeError}
-        />
-        {!product && isUnit && (
-          <>
-            <Separator />
-            <FieldSet>
-              <FieldLegend>Första försäljningspriset</FieldLegend>
-              <PriceFields today={today} />
-            </FieldSet>
-          </>
-        )}
+        <form.Field name="barcodes">
+          {(barcodes) => <form.Field name="barcodeDraft" validators={{ onSubmit: ({ value }): string | undefined =>
+            value.trim() ? barcodeProblem(value.trim(), barcodes.state.value) || undefined : undefined,
+          }}>
+            {(field) => <BarcodeField barcodes={barcodes.state.value} draft={field.state.value}
+              error={field.state.meta.errors[0] ?? ""} onChange={barcodes.handleChange}
+              onDraft={field.handleChange} onError={(error) => field.setErrorMap({ onSubmit: error || undefined })} />}
+          </form.Field>}
+        </form.Field>
+        {!product && isUnit && <>
+          <Separator />
+          <form.Field name="amount" validators={{ onSubmit: ({ value }) => sellingPriceError(value) }}>
+            {(field) => <SellingPriceInput field={field} />}
+          </form.Field>
+        </>}
         {save.error && <Alert variant="destructive"><AlertTitle>{save.error.message}</AlertTitle></Alert>}
         <div className="dialog-actions">
           <Button type="button" variant="outline" onClick={onCancel}>Avbryt</Button>
           <Button type="submit">{product ? "Spara uppgifter" : "Skapa produkt"}</Button>
         </div>
       </fieldset>
-    </form>
+    </Form>
   );
 }

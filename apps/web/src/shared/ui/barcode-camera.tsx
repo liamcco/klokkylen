@@ -1,6 +1,6 @@
 import { Toast } from "@base-ui/react/toast";
 import type { IScannerControls } from "@zxing/browser";
-import { CircleAlert, X } from "lucide-react";
+import { CircleAlert, LoaderCircle, X } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
@@ -39,14 +39,38 @@ function CameraPreview({ onFrame }: CameraProps) {
     const { signal } = scan;
     let stream: MediaStream | undefined;
     let controls: IScannerControls | undefined;
+    let firstFrame: number | undefined;
 
-    function stop() {
+    const stop = () => {
       scan.abort();
       controls?.stop();
+      if (firstFrame !== undefined) {
+        preview.cancelVideoFrameCallback(firstFrame);
+        firstFrame = undefined;
+      }
       stream?.getTracks().forEach((track) => track.stop());
-    }
+      if (preview.srcObject === stream) preview.srcObject = null;
+    };
 
     const session = { signal, stop, showError };
+
+    async function playPreview(preview: HTMLVideoElement) {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: "environment" } },
+        audio: false,
+      });
+      if (signal.aborted) {
+        stop();
+        return;
+      }
+
+      firstFrame = preview.requestVideoFrameCallback?.(() => {
+        firstFrame = undefined;
+        if (!signal.aborted) setReady(true);
+      });
+      preview.srcObject = stream;
+      await preview.play();
+    }
 
     async function start(preview: HTMLVideoElement) {
       if (!navigator.mediaDevices?.getUserMedia) {
@@ -54,18 +78,15 @@ function CameraPreview({ onFrame }: CameraProps) {
         return;
       }
       try {
-        const { BrowserMultiFormatReader } = await import("@zxing/browser");
+        const [, { BrowserMultiFormatReader }] = await Promise.all([
+          playPreview(preview),
+          import("@zxing/browser"),
+        ]);
         if (signal.aborted) return;
-        stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: "environment" } },
-          audio: false,
-        });
-        if (signal.aborted) {
-          stop();
-          return;
-        }
-        controls = await new BrowserMultiFormatReader().decodeFromStream(stream, preview, (result) => {
+        controls = new BrowserMultiFormatReader().scan(preview, (result) => {
           if (!signal.aborted) handleFrame(result?.getText().trim() || undefined, session);
+        }, (error) => {
+          if (error) stop();
         });
         if (signal.aborted) controls.stop();
       } catch (error) {
@@ -77,7 +98,10 @@ function CameraPreview({ onFrame }: CameraProps) {
       }
     }
 
-    void start(preview);
+    // Let React finish the development cleanup before asking for camera access.
+    queueMicrotask(() => {
+      if (!signal.aborted) void start(preview);
+    });
     return stop;
   }, []);
 
@@ -86,13 +110,19 @@ function CameraPreview({ onFrame }: CameraProps) {
       {cameraError ? (
         <Alert variant="destructive"><AlertTitle>{cameraError}</AlertTitle></Alert>
       ) : (
-        <div className="relative grid aspect-square max-h-[65dvh] place-items-center overflow-hidden rounded-xl bg-black">
-          <video ref={video} autoPlay muted playsInline onPlaying={() => setReady(true)}
-            className="absolute inset-0 size-full object-contain" />
+        <div className="relative mx-auto grid aspect-[3/4] w-full max-w-[48.75dvh] place-items-center overflow-hidden rounded-xl bg-muted">
+          <video ref={video} autoPlay muted playsInline
+            onPlaying={(event) => {
+              if (!event.currentTarget.requestVideoFrameCallback) setReady(true);
+            }}
+            className="absolute inset-0 size-full object-cover" />
           {ready ? (
             <div aria-hidden="true" className="pointer-events-none relative h-1/4 w-3/4 rounded-xl border-2 border-white/90 shadow-sm" />
           ) : (
-            <p role="status" className="relative px-4 text-center text-sm text-white">Startar kameran…</p>
+            <div role="status" className="absolute inset-0 grid place-content-center justify-items-center gap-3 bg-muted p-4 text-center text-sm text-muted-foreground">
+              <LoaderCircle aria-hidden="true" className="size-7 motion-safe:animate-spin" />
+              <span>Startar kameran…</span>
+            </div>
           )}
           <Toast.Viewport className="absolute inset-x-3 bottom-3 z-10">
             {toasts.map((toast) => (

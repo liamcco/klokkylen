@@ -12,7 +12,7 @@ import { NativeSelect, NativeSelectOption } from "~/shared/ui/native-select";
 import { ProductScanner } from "~/catalogue/product-scanner";
 import { ProductArt } from "~/fridge/drink-art";
 import { liquorProductsQuery, useLiquorSave } from "./api";
-import { EmptyForm, LiquorStockForm, readEmptyingTime } from "./forms";
+import { EmptyForm, LiquorStockForm } from "./forms";
 import { formatBottleCount } from "./format";
 
 function BottleCounts({ opened, unopened }: Pick<LiquorProduct, "opened" | "unopened">) {
@@ -80,11 +80,8 @@ function LiquorDetail({ product, onClose }: { product: LiquorProduct; onClose: (
         <LiquorHistoryLink productId={id} />
       </div>}
       {emptyingStart && <div className="border-t pt-3">
-        <EmptyForm initial={emptyingStart} save={save} onClose={closeEmptyForm} onSubmit={(event) => {
-          event.preventDefault();
-          const data = new FormData(event.currentTarget);
-          save.mutate(() => ({ action: "empty", emptiedAt: readEmptyingTime(data, emptyingStart) }));
-        }} />
+        <EmptyForm initial={emptyingStart} save={save} onClose={closeEmptyForm} onSubmit={(emptiedAt) =>
+          save.mutate(() => ({ action: "empty", emptiedAt }))} />
       </div>}
       {!emptyingStart && save.error && <Alert variant="destructive"><AlertTitle>{save.error.message}</AlertTitle></Alert>}
     </div>

@@ -1,6 +1,5 @@
-import { Dialog } from "@base-ui/react/dialog";
 import { useQuery } from "@tanstack/react-query";
-import { useRef, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import type { Product, ProductDetails } from "@klokkylen/contracts/catalogue";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { BarcodeCamera } from "~/shared/ui/barcode-camera";
@@ -25,6 +24,7 @@ export function ProductScanner({ accepts, rejection, registerKind, onDone, onSca
   /** The form for a scanned product. Call `close` to go back to scanning. */
   children?: (product: Product, close: () => void) => ReactNode;
 }) {
+  const productTitle = useId();
   const done = useRef<HTMLButtonElement>(null);
   const [product, setProduct] = useState<Product | null>(null);
   const [unknownBarcode, setUnknownBarcode] = useState<string | null>(null);
@@ -44,7 +44,7 @@ export function ProductScanner({ accepts, rejection, registerKind, onDone, onSca
           <Button type="button" variant="link" onClick={() => void catalogue.refetch()}>Försök igen</Button>
         </Alert>
           : <p role="status" className="text-sm text-muted-foreground">Läser in produktkatalogen…</p>
-      ) : <BarcodeCamera onFrame={(barcode, { showError }) => {
+      ) : <BarcodeCamera compact={Boolean(children)} onFrame={(barcode, { showError }) => {
         // Wait for two missed frames before accepting the same code again.
         if (!barcode) {
           if (missedFrame.current) lastBarcode.current = undefined;
@@ -68,7 +68,15 @@ export function ProductScanner({ accepts, rejection, registerKind, onDone, onSca
         }
       }} />}
       {notice && <Alert variant="destructive" className="mt-3"><AlertTitle>{notice}</AlertTitle></Alert>}
-      <div className="dialog-actions">
+      {product && <section aria-labelledby={productTitle} className="my-4 rounded-xl border bg-card p-4">
+        <h2 id={productTitle} className="text-lg font-semibold wrap-anywhere">{product.name}</h2>
+        {measurements && <p className="text-sm text-muted-foreground">{measurements}</p>}
+        {children?.(product, () => {
+          setProduct(null);
+          requestAnimationFrame(() => done.current?.focus());
+        })}
+      </section>}
+      <div className={children ? "dialog-actions border-t-0" : "dialog-actions"}>
         <Button ref={done} type="button" className="h-11" onClick={onDone}>Klar</Button>
       </div>
 
@@ -79,34 +87,6 @@ export function ProductScanner({ accepts, rejection, registerKind, onDone, onSca
           if (accepts(registered)) pick(registered);
           else setNotice(rejection(registered));
         }} />}
-
-      <Dialog.Root open={Boolean(product)} disablePointerDismissal onOpenChange={(open) => {
-        if (!open) setProduct(null);
-      }}>
-        <Dialog.Portal>
-          <Dialog.Backdrop className="fixed inset-0 z-50 bg-foreground/55" />
-          <Dialog.Popup finalFocus={done}
-            className="fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-sm -translate-1/2 overflow-y-auto rounded-2xl border bg-card p-4 shadow-xl outline-none sm:p-5">
-            {product && <>
-              <Dialog.Title className="text-lg font-semibold wrap-anywhere">{product.name}</Dialog.Title>
-              {measurements && <Dialog.Description className="mt-1 text-sm text-muted-foreground">
-                {measurements}
-              </Dialog.Description>}
-              {children?.(product, () => setProduct(null))}
-            </>}
-          </Dialog.Popup>
-        </Dialog.Portal>
-      </Dialog.Root>
     </AppDialog>
-  );
-}
-
-/** Cancel and submit buttons for a scanned product's form. */
-export function ScannedProductActions({ disabled = false }: { disabled?: boolean }) {
-  return (
-    <div className="mt-2 flex flex-wrap justify-end gap-2">
-      <Dialog.Close render={<Button type="button" variant="outline" className="h-11" />}>Avbryt</Dialog.Close>
-      <Button type="submit" className="h-11" disabled={disabled}>Spara och fortsätt</Button>
-    </div>
   );
 }

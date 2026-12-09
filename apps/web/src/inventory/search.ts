@@ -2,6 +2,6 @@ import { readHistoryRange, type HistoryRange } from "@klokkylen/contracts/histor
 import type { InventoryView } from "@klokkylen/contracts/valuation";
 
 export const readInventorySearch = (search: Record<string, unknown>): { range: HistoryRange; view: InventoryView } => ({
-  range: readHistoryRange(String(search.range)) ?? "30",
+  range: readHistoryRange(String(search.range)) ?? "7",
   view: search.view === "liquor" ? "liquor" : "cans",
 });

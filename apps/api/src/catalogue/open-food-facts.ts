@@ -1,6 +1,5 @@
-import type { BarcodeSuggestion } from "@klokkylen/contracts/catalogue";
+import { openFoodFactsImagePrefix, type BarcodeSuggestion } from "@klokkylen/contracts/catalogue";
 
-export const openFoodFactsImagePrefix = "https://images.openfoodfacts.org/images/products/";
 const fields = "product_name,quantity,product_quantity,product_quantity_unit,nutriments,image_front_url,packaging_tags,categories_tags";
 const millilitres: Record<string, number> = { ml: 1, cl: 10, l: 1000 };
 

@@ -11,3 +11,11 @@ export function readLocalDateTime(value: string, label: string, initial?: Date) 
   }
   return date;
 }
+
+export function validateLocalDateTime(value: string, label: string, initial?: Date) {
+  try {
+    readLocalDateTime(value, label, initial);
+  } catch (error) {
+    return (error as Error).message;
+  }
+}

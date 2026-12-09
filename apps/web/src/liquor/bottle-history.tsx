@@ -1,12 +1,18 @@
+import { useForm } from "@tanstack/react-form";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import type { BottleCorrection, LiquorBottle } from "@klokkylen/contracts/liquor";
 import { formatPrice } from "~/catalogue/format";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
+import { localDateTime, validateLocalDateTime } from "~/shared/date-time";
+import { requiredText } from "~/shared/form-validation";
+import { DateTimeField } from "~/shared/ui/date-picker";
+import { Form } from "~/shared/ui/form";
+import { FormTextarea } from "~/shared/ui/form-field";
 import { Disclosure } from "~/shared/ui/disclosure";
 import { liquorBottleHistoryQuery, useLiquorSave } from "./api";
-import { BottleCostField, CorrectionReason, EmptyingTimeField, FormActions, readCost, readEmptyingTime } from "./forms";
+import { bottleCostError, BottleCostField, FormActions, readCost, readEmptyingTime } from "./forms";
 
 const dateTime = new Intl.DateTimeFormat("sv-SE", { dateStyle: "medium", timeStyle: "medium", timeZone: "Europe/Oslo" });
 
@@ -42,25 +48,36 @@ function BottleCorrectionForm({ action, bottle, onClose }: {
 }) {
   const save = useLiquorSave(`/bottles/${bottle.id}/corrections`, onClose);
   const previousEmptying = bottle.emptiedAt ? new Date(bottle.emptiedAt) : null;
-  return <form onSubmit={(event) => {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    save.mutate(() => ({
+  const form = useForm({
+    defaultValues: {
+      reason: "",
+      emptiedAt: previousEmptying ? localDateTime(previousEmptying) : "",
+      cost: bottle.costMinor === null ? "" : (bottle.costMinor / 100).toFixed(2),
+    },
+    onSubmit: ({ value }) => save.mutate(() => ({
       action,
-      reason: data.get("reason"),
+      reason: value.reason,
       revision: bottle.revision,
-      emptiedAt: action === "correct-emptying" && previousEmptying ? readEmptyingTime(data, previousEmptying) : undefined,
-      costMinor: action === "set-cost" ? readCost(data.get("cost")) : undefined,
-    }));
-  }}>
+      emptiedAt: action === "correct-emptying" && previousEmptying ? readEmptyingTime(value.emptiedAt, previousEmptying) : undefined,
+      costMinor: action === "set-cost" ? readCost(value.cost) : undefined,
+    })),
+  });
+  return <Form submit={() => form.handleSubmit()}>
     <fieldset disabled={save.isPending} className="grid min-w-0 gap-3">
       <legend className="mb-2 font-medium">{correctionLabels[action]}</legend>
-      {action === "correct-emptying" && previousEmptying && <EmptyingTimeField initial={previousEmptying} />}
-      {action === "set-cost" && <BottleCostField costMinor={bottle.costMinor} />}
-      <CorrectionReason />
+      {action === "correct-emptying" && previousEmptying && <form.Field name="emptiedAt"
+        validators={{ onSubmit: ({ value }) => validateLocalDateTime(value, "tömningstid", previousEmptying) }}>
+        {(field) => <DateTimeField field={field} label="Tömdes" />}
+      </form.Field>}
+      {action === "set-cost" && <form.Field name="cost" validators={{ onSubmit: ({ value }) => bottleCostError(value) }}>
+        {(field) => <BottleCostField field={field} />}
+      </form.Field>}
+      <form.Field name="reason" validators={{ onSubmit: ({ value }) => requiredText(value, "Ange en orsak till korrigeringen.") }}>
+        {(field) => <FormTextarea field={field} label="Orsak till korrigering" control={{ "aria-required": true, maxLength: 1000 }} />}
+      </form.Field>
       <FormActions label="Spara korrigering" save={save} onClose={onClose} />
     </fieldset>
-  </form>;
+  </Form>;
 }
 
 function BottleRow({ bottle, inline }: { bottle: LiquorBottle; inline?: boolean }) {

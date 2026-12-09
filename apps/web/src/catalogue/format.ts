@@ -21,15 +21,15 @@ export function readOptionalDecimal(value: string, label: string, decimalPlaces:
   return Number(decimal);
 }
 
-export function readPriceFields(data: FormData): Price {
-  const amount = String(data.get("amount")).trim().replace(",", ".");
+export function readPriceFields({ amount: value, effectiveDate }: { amount: string; effectiveDate: string }): Price {
+  const amount = value.trim().replace(",", ".");
   if (!/^\d+(\.\d{1,2})?$/.test(amount)) {
     throw new Error("Ange ett försäljningspris med högst två decimaler.");
   }
   const [whole, fraction = ""] = amount.split(".");
   return {
     amountMinor: Number(whole) * 100 + Number(fraction.padEnd(2, "0")),
-    effectiveDate: String(data.get("effectiveDate")),
+    effectiveDate,
   };
 }
 

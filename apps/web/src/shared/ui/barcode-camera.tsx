@@ -4,6 +4,7 @@ import { CircleAlert, X } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
+import { cn } from "~/shared/utils";
 
 const previewAspectRatio = 3 / 4;
 // The live crop can change shortly after playback begins, even without a resize event.
@@ -63,17 +64,18 @@ type ScanSession = {
 
 type CameraProps = {
   onFrame: (barcode: string | undefined, session: ScanSession) => void;
+  compact?: boolean;
 };
 
-export function BarcodeCamera({ onFrame }: CameraProps) {
+export function BarcodeCamera(props: CameraProps) {
   return (
     <Toast.Provider limit={1}>
-      <CameraPreview onFrame={onFrame} />
+      <CameraPreview {...props} />
     </Toast.Provider>
   );
 }
 
-function CameraPreview({ onFrame }: CameraProps) {
+function CameraPreview({ onFrame, compact }: CameraProps) {
   const video = useRef<HTMLVideoElement>(null);
   const [cameraError, setCameraError] = useState("");
   const [ready, setReady] = useState(false);
@@ -153,28 +155,36 @@ function CameraPreview({ onFrame }: CameraProps) {
   }, []);
 
   return (
-    <div className="pb-5">
+    <div className={compact ? undefined : "pb-5"}>
       {cameraError ? (
         <Alert variant="destructive"><AlertTitle>{cameraError}</AlertTitle></Alert>
       ) : (
-        <div style={{ aspectRatio: previewAspectRatio }}
-          className="relative mx-auto grid w-full max-w-[48.75dvh] place-items-center overflow-hidden rounded-xl bg-muted">
+        <div style={compact ? undefined : { aspectRatio: previewAspectRatio }}
+          className={cn(
+            "relative mx-auto grid w-full place-items-center overflow-hidden rounded-xl bg-muted",
+            compact ? "h-[min(33dvh,16rem)]" : "max-w-[48.75dvh]",
+          )}>
           <video ref={video} autoPlay muted playsInline
             onResize={(event) => {
               const aspectRatio = getVideoAspectRatio(event.currentTarget);
               if (aspectRatio !== undefined) setVideoAspectRatio(aspectRatio);
             }}
-            style={{
+            style={compact ? undefined : {
               aspectRatio: videoAspectRatio ?? previewAspectRatio,
               width: fitHeight ? "auto" : "100%",
               height: fitHeight ? "100%" : "auto",
             }}
-            className="absolute top-1/2 left-1/2 max-w-none -translate-1/2" />
+            className={compact
+              ? "absolute inset-0 size-full object-cover"
+              : "absolute top-1/2 left-1/2 max-w-none -translate-1/2"} />
           {ready ? (
-            <div aria-hidden="true" className="pointer-events-none relative h-1/4 w-3/4 rounded-xl border-2 border-white/90 shadow-sm" />
+            <div aria-hidden="true" className={cn("pointer-events-none relative w-3/4 rounded-xl border-2 border-white/90 shadow-sm",
+              compact ? "h-2/5" : "h-1/4")} />
           ) : (
-            <div role="status" className="absolute inset-0 grid place-content-center justify-items-center gap-4 bg-muted p-4 text-center font-semibold text-foreground">
-              <div aria-hidden="true" className="camera-loading-art relative grid aspect-square place-items-center overflow-hidden rounded-[28%] bg-card/65">
+            <div role="status" className={cn("absolute inset-0 grid place-content-center justify-items-center bg-muted p-4 text-center font-semibold text-foreground",
+              compact ? "gap-2" : "gap-4")}>
+              <div aria-hidden="true" className={cn("camera-loading-art relative grid aspect-square place-items-center overflow-hidden rounded-[28%] bg-card/65",
+                compact && "max-w-[min(8rem,18dvh)]")}>
                 <div className="absolute inset-[11%] grid grid-cols-2 grid-rows-2 text-primary">
                   <span className="size-1/3 self-start justify-self-start rounded-tl-lg border-t-2 border-l-2 border-current" />
                   <span className="size-1/3 self-start justify-self-end rounded-tr-lg border-t-2 border-r-2 border-current" />

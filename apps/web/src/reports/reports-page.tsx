@@ -1,11 +1,13 @@
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
+import { useForm } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { PendingEmptyReport } from "@klokkylen/contracts/stock-counts";
 import { maxStockQuantity } from "@klokkylen/contracts/stock-counts";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
-import { Input } from "~/shared/ui/input";
-import { Label } from "~/shared/ui/label";
+import { Form } from "~/shared/ui/form";
+import { FormInput } from "~/shared/ui/form-field";
+import { wholeNumber } from "~/shared/form-validation";
 import { pendingReportsQuery } from "./api";
 import { resolveReportOptions } from "./mutations";
 
@@ -16,7 +18,6 @@ export function ReportsPage() {
   return <>
     <header className="mb-5 border-b pb-4">
       <h1>Rapporter</h1>
-      <p className="mt-2 text-sm text-muted-foreground">Kontrollera hur många som finns kvar i kylen och reservlagret.</p>
     </header>
     {reports.isPending && <p role="status" className="text-sm text-muted-foreground">Läser in rapporter…</p>}
     {reports.isError && <Alert variant="destructive">
@@ -35,11 +36,10 @@ function ReportRow({ report }: { report: PendingEmptyReport }) {
   const queryClient = useQueryClient();
   const resolve = useMutation(resolveReportOptions(queryClient, report.id));
 
-  function deny(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const quantity = Number(new FormData(event.currentTarget).get("quantity"));
-    resolve.mutate({ decision: "denied", quantity });
-  }
+  const form = useForm({
+    defaultValues: { quantity: "" },
+    onSubmit: ({ value }) => resolve.mutate({ decision: "denied", quantity: Number(value.quantity) }),
+  });
 
   return <li className="grid gap-3 py-4">
     <div className="flex flex-wrap items-start justify-between gap-3">
@@ -55,14 +55,14 @@ function ReportRow({ report }: { report: PendingEmptyReport }) {
         <Button type="button" variant="outline" disabled={resolve.isPending} onClick={() => setDenying(true)}>Ange antal kvar</Button>
       </div>}
     </div>
-    {denying && <form onSubmit={deny} className="flex flex-wrap items-end gap-2">
-      <Label className="grid gap-1.5" htmlFor={`quantity-${report.id}`}>Antal kvar
-        <Input id={`quantity-${report.id}`} name="quantity" type="number" className="w-28"
-          min={1} max={maxStockQuantity} step={1} required autoFocus />
-      </Label>
-      <Button type="submit" disabled={resolve.isPending}>Spara antal</Button>
-      <Button type="button" variant="ghost" disabled={resolve.isPending} onClick={() => setDenying(false)}>Avbryt</Button>
-    </form>}
+    {denying && <Form submit={() => form.handleSubmit()} className="flex flex-wrap items-start gap-2">
+      <form.Field name="quantity" validators={{ onSubmit: ({ value }) => wholeNumber(value, 1, maxStockQuantity) }}>
+        {(field) => <FormInput field={field} label="Antal kvar" className="w-auto gap-1.5" id={`quantity-${report.id}`}
+          control={{ className: "w-28", inputMode: "numeric", "aria-required": true, autoFocus: true, disabled: resolve.isPending }} />}
+      </form.Field>
+      <Button type="submit" className="mt-5" disabled={resolve.isPending}>Spara antal</Button>
+      <Button type="button" variant="ghost" className="mt-5" disabled={resolve.isPending} onClick={() => { form.reset(); setDenying(false); }}>Avbryt</Button>
+    </Form>}
     {resolve.isError && <p role="alert" className="text-sm text-destructive">{resolve.error.message}</p>}
   </li>;
 }

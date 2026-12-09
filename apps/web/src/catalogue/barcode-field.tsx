@@ -1,7 +1,7 @@
 import { useRef } from "react";
 import { Barcode, Plus, X } from "lucide-react";
 import { Button } from "~/shared/ui/button";
-import { Field, FieldDescription, FieldError, FieldLabel } from "~/shared/ui/field";
+import { Field, FieldError, FieldLabel } from "~/shared/ui/field";
 import { Input } from "~/shared/ui/input";
 
 export function barcodeProblem(barcode: string, barcodes: string[]) {
@@ -44,7 +44,7 @@ export function BarcodeField({ barcodes, draft, error, onDraft, onError, onChang
           inputMode="numeric"
           autoComplete="off"
           value={draft}
-          aria-describedby={error ? "barcode-hint barcode-error" : "barcode-hint"}
+          aria-describedby={error ? "barcode-error" : undefined}
           aria-invalid={Boolean(error)}
           onChange={(event) => {
             onDraft(event.target.value);
@@ -68,7 +68,6 @@ export function BarcodeField({ barcodes, draft, error, onDraft, onError, onChang
           Add
         </Button>
       </div>
-      <FieldDescription id="barcode-hint">Valfritt. Lägg till varje streckkod separat.</FieldDescription>
       {error && <FieldError id="barcode-error">{error}</FieldError>}
       {barcodes.length > 0 && (
         <ul aria-label="Tillagda streckkoder" className="divide-y rounded-md border">

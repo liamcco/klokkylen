@@ -1,6 +1,6 @@
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { Hono } from "hono";
-import { historyEventSearchLimit, readHistoryActor, readHistoryDate, readHistoryEventKind, readHistoryProductId, readHistoryRange } from "@klokkylen/contracts/history";
+import { historyEventSearchLimit, readHistoryActor, readHistoryDate, readHistoryEventKind, readHistoryProductId, readHistoryRange, readHistoryTag } from "@klokkylen/contracts/history";
 import { RequestError, readEventTime, readText, recordId } from "../http-input";
 import { historyActors, historyEvents, inventoryHistory, type EventCursor } from "./queries";
 
@@ -80,6 +80,7 @@ export function historyRoutes(db: PostgresJsDatabase | undefined) {
       by: readFilters(c.req.queries("by"), readHistoryActor, "person"),
       actions: readFilters(c.req.queries("actions"), readHistoryEventKind, "event type"),
       products: readFilters(c.req.queries("products"), readHistoryProductId, "product"),
+      tags: readFilters(c.req.queries("tags"), readHistoryTag, "tag"),
       liquorOnly: c.req.query("scope") === "liquor",
     }));
   });

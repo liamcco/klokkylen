@@ -5,7 +5,7 @@ import { X } from "lucide-react";
 import { maxProductTagLength, maxProductTags, productTagKey } from "@klokkylen/contracts/catalogue";
 import { Badge } from "~/shared/ui/badge";
 import { Button } from "~/shared/ui/button";
-import { Field, FieldDescription, FieldLabel } from "~/shared/ui/field";
+import { Field, FieldLabel } from "~/shared/ui/field";
 import { Input } from "~/shared/ui/input";
 import { productTagsQuery } from "./api";
 
@@ -60,7 +60,7 @@ export function TagField({ tags, onChange, disabled }: {
         }}
       >
         <Combobox.Input render={<Input />} id="product-tags" maxLength={maxProductTagLength}
-          placeholder="Sök efter eller skapa en tagg" aria-describedby="product-tags-hint" />
+          placeholder="Sök efter eller skapa en tagg" />
         <Combobox.Portal>
           <Combobox.Positioner sideOffset={4} className="z-20 w-(--anchor-width) max-w-(--available-width)">
             <Combobox.Popup className="rounded-lg border bg-card text-sm shadow-md">
@@ -79,9 +79,6 @@ export function TagField({ tags, onChange, disabled }: {
           </Combobox.Positioner>
         </Combobox.Portal>
       </Combobox.Root>
-      <FieldDescription id="product-tags-hint">
-        {atLimit ? `Högst ${maxProductTags} taggar per produkt.` : "Välj ett förslag eller skapa en tagg och spara sedan produkten."}
-      </FieldDescription>
       {catalogue.isError && (
         <p role="status" className="text-sm text-muted-foreground">
           Det gick inte att läsa in taggförslag.{" "}

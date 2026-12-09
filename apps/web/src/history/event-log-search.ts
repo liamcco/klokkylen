@@ -1,4 +1,4 @@
-import { historyEventSearchLimit, readHistoryActor, readHistoryDate, readHistoryEventKind, readHistoryProductId, readHistoryRange } from "@klokkylen/contracts/history";
+import { historyEventSearchLimit, readHistoryActor, readHistoryDate, readHistoryEventKind, readHistoryProductId, readHistoryRange, readHistoryTag } from "@klokkylen/contracts/history";
 import type { EventLogSearch } from "./api";
 
 function readSelections<T>(value: unknown, read: (value: unknown) => T | undefined) {
@@ -20,6 +20,7 @@ export function readEventLogSearch(search: Record<string, unknown>, defaultRange
     by: readSelections(search.by, readHistoryActor),
     actions: readSelections(search.actions, readHistoryEventKind),
     products: readSelections(search.products, readHistoryProductId),
+    tags: readSelections(search.tags, readHistoryTag),
     from,
     through: from && through && from > through ? undefined : through,
     q: typeof search.q === "string" ? search.q.replaceAll("\0", "").trim().slice(0, historyEventSearchLimit) || undefined : undefined,

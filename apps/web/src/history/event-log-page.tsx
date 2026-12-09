@@ -22,7 +22,7 @@ function eventKey(event: DatedHistoryEvent) {
 export function EventLogPage() {
   const search = eventRoute.useSearch();
   const navigate = eventRoute.useNavigate();
-  const { range, scope, productId, q, kind, by, actions, products, from, through, at, older, newer } = search;
+  const { range, scope, productId, q, kind, by, actions, products, tags, from, through, at, older, newer } = search;
   const [filterReset, setFilterReset] = useState(0);
   const events = useQuery(historyEventsQuery(search));
   const searchKey = JSON.stringify(search);
@@ -33,7 +33,8 @@ export function EventLogPage() {
   const page = latest && displayedPage ? displayedPage : events.data;
   const hasNewEvents = Boolean(latest && displayedPage && latest !== displayedPage);
   const hasCursor = Boolean(older || newer);
-  const filtered = Boolean(productId || q || kind || by?.length || actions?.length || products?.length || from || through || at || range !== "all");
+  const filtered = Boolean(productId || q || kind || by?.length || actions?.length || products?.length || tags?.length ||
+    scope || from || through || at || range !== "all");
 
   useLayoutEffect(() => {
     if (!latest || latest === displayedPage) return;
@@ -61,20 +62,18 @@ export function EventLogPage() {
       <h1 id="event-log-title">{scope === "liquor" ? "Händelselogg för sprit" : "Händelselogg"}</h1>
     </header>
     <EventLogFilters key={filterReset} search={search} onChange={changeFilters} searching={events.isPlaceholderData} />
-    {(at || filtered || scope) && <div className="mt-2 flex flex-wrap items-center gap-x-3 text-sm">
+    {filtered && <div className="mt-2 flex flex-wrap items-center gap-x-3 text-sm">
       {at && <div className="flex flex-wrap items-center gap-x-2 text-muted-foreground">
         <p>Vald tidpunkt <time dateTime={at}>{osloDate.format(new Date(at))} kl. {osloTime.format(new Date(at))}</time></p>
         <Button variant="link" onClick={() => changeFilters({ at: undefined })}>Visa hela perioden</Button>
       </div>}
-      {scope && <Link to="/admin/events" search={{ ...search, scope: undefined, older: undefined, newer: undefined }}
-        resetScroll={false} className={buttonVariants({ variant: "link", className: "px-0" })}>Visa alla lagerhändelser</Link>}
-      {filtered && <Button variant="ghost" onClick={() => {
+      <Button variant="ghost" onClick={() => {
         setFilterReset((count) => count + 1);
         changeFilters({
           range: "all", productId: undefined, q: undefined, kind: undefined, from: undefined, through: undefined, at: undefined,
-          by: undefined, actions: undefined, products: undefined,
+          by: undefined, actions: undefined, products: undefined, tags: undefined, scope: undefined,
         });
-      }}>Rensa filter</Button>}
+      }}>Rensa filter</Button>
     </div>}
     <p role="status" className="sr-only">{hasNewEvents ? "Nya händelser finns att visa." : ""}</p>
     {hasNewEvents && <div className="sticky top-16 z-10 flex h-0 justify-center">

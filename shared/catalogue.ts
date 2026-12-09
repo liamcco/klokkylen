@@ -32,6 +32,23 @@ export function productImageSource(kind: ProductDetails["kind"], alcoholByVolume
   return kind === "liquor" || (alcoholByVolume ?? 0) > 0 ? "Systembolaget" : "ICA";
 }
 
+export const openFoodFactsImagePrefix = "https://images.openfoodfacts.org/images/products/";
+
+function isSystembolagetCdnImage(url: URL | null) {
+  return url?.origin === "https://product-cdn.systembolaget.se" && !url.username && !url.password &&
+    /^\/productimages\/(\d+)\/\1_\d+\.webp$/.test(url.pathname);
+}
+
+export function matchesProductImageSource(url: URL, source: ReturnType<typeof productImageSource>) {
+  const valid = source === "ICA"
+    ? url.origin === "https://assets.icanet.se" && url.pathname.startsWith("/images/") && url.pathname.length > 8
+    : isSystembolagetCdnImage(url) || (
+      url.origin === "https://www.systembolaget.se" && /^\/_next\/image\/?$/.test(url.pathname) &&
+      isSystembolagetCdnImage(URL.parse(url.searchParams.get("url") ?? ""))
+    );
+  return valid || (url.href.startsWith(openFoodFactsImagePrefix) && url.pathname.length > 16);
+}
+
 export type Product = ProductDetails & {
   id: string;
   active: boolean;

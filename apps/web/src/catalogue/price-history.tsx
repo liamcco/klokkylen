@@ -1,14 +1,15 @@
 import { useState } from "react";
-import type { FormEvent } from "react";
+import { useForm } from "@tanstack/react-form";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { defaultLiquorSellingPriceMinor } from "@klokkylen/contracts/catalogue";
 import type { PriceEntry, Product } from "@klokkylen/contracts/catalogue";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
-import { Field, FieldLabel } from "~/shared/ui/field";
-import { Textarea } from "~/shared/ui/textarea";
+import { Form } from "~/shared/ui/form";
+import { FormTextarea } from "~/shared/ui/form-field";
+import { requiredText } from "~/shared/form-validation";
 import { Button } from "~/shared/ui/button";
 import { catalogueRequest, jsonRequest, sellingPricesQuery } from "./api";
-import { PriceFields } from "./price-fields";
+import { PriceFields, sellingPriceError } from "./price-fields";
 import { formatDate, formatPrice, readPriceFields } from "./format";
 
 const auditDay = new Intl.DateTimeFormat("sv-SE", {
@@ -150,39 +151,42 @@ function PriceForm({ path, today, label, entry, onSave, onCancel }: {
   onSave: () => Promise<void>;
   onCancel: () => void;
 }) {
+  const defaultValues = {
+    amount: entry ? (entry.amountMinor / 100).toFixed(2) : "",
+    effectiveDate: entry?.effectiveDate ?? today,
+    reason: "",
+  };
   const save = useMutation({
-    mutationFn: (data: FormData) => {
+    mutationFn: (data: typeof defaultValues) => {
       const price = readPriceFields(data);
       if (!entry) return catalogueRequest(path, jsonRequest("POST", price));
       return catalogueRequest(`${path}/${entry.id}/corrections`, jsonRequest("POST", {
         ...price,
         revision: entry.revision,
-        reason: data.get("reason"),
+        reason: data.reason,
       }));
     },
     onSuccess: onSave,
   });
 
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    save.mutate(new FormData(event.currentTarget));
-  }
+  const form = useForm({ defaultValues, onSubmit: ({ value }) => save.mutate(value) });
 
   return (
-    <form className="mt-3 grid gap-3 rounded-md border border-border/60 bg-background p-3" onSubmit={submit}>
+    <Form className="mt-3 grid gap-3 rounded-md border border-border/60 bg-background p-3" submit={() => form.handleSubmit()}>
       <h4 className="font-semibold">{entry ? `Korrigera pris från ${formatDate(entry.effectiveDate)}` : "Prisändring"}</h4>
-      <PriceFields today={today} price={entry} label={label} />
-      {entry && (
-        <Field>
-          <FieldLabel htmlFor="correction-reason">Orsak till korrigering</FieldLabel>
-          <Textarea id="correction-reason" name="reason" required maxLength={1000} rows={2} />
-        </Field>
-      )}
+      <form.Field name="amount" validators={{ onSubmit: ({ value }) => sellingPriceError(value) }}>
+        {(amount) => <form.Field name="effectiveDate">
+          {(date) => <PriceFields amount={amount} date={date} defaultDate={defaultValues.effectiveDate} editing={Boolean(entry)} label={label} />}
+        </form.Field>}
+      </form.Field>
+      {entry && <form.Field name="reason" validators={{ onSubmit: ({ value }) => requiredText(value, "Ange en orsak till korrigeringen.") }}>
+        {(field) => <FormTextarea field={field} label="Orsak till korrigering" control={{ "aria-required": true, maxLength: 1000, rows: 2 }} />}
+      </form.Field>}
       {save.error && <Alert variant="destructive"><AlertTitle>{save.error.message}</AlertTitle></Alert>}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" size="sm" disabled={save.isPending}>{entry ? "Spara korrigering" : "Spara pris"}</Button>
         <Button type="button" size="sm" variant="outline" onClick={onCancel} disabled={save.isPending}>Avbryt</Button>
       </div>
-    </form>
+    </Form>
   );
 }

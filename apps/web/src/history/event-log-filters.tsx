@@ -1,3 +1,4 @@
+import { useForm, useStore } from "@tanstack/react-form";
 import { CalendarDays, ChevronDown } from "lucide-react";
 import { useState } from "react";
 import {
@@ -6,7 +7,8 @@ import {
 import { formatDate } from "~/catalogue/format";
 import { Button } from "~/shared/ui/button";
 import { DatePicker } from "~/shared/ui/date-picker";
-import { Label } from "~/shared/ui/label";
+import { Form } from "~/shared/ui/form";
+import { FormField } from "~/shared/ui/form-field";
 import { NativeSelect, NativeSelectOption } from "~/shared/ui/native-select";
 import { Popover, PopoverContent, PopoverTrigger } from "~/shared/ui/popover";
 import type { EventLogSearch } from "./api";
@@ -35,10 +37,17 @@ function dateLabel({ from, through, range }: DateFilter) {
 function EventDates({ filter: { range, from, through }, onChange }: { filter: DateFilter; onChange: (value: DateFilter) => void }) {
   const filter = { range, from, through };
   const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState<DateFilter>(filter);
+  const form = useForm({
+    defaultValues: { range, from: from ?? "", through: through ?? "" },
+    onSubmit: ({ value }) => {
+      setOpen(false);
+      onChange({ range: value.range, from: value.from || undefined, through: value.through || undefined });
+    },
+  });
+  const dates = useStore(form.store, (state) => state.values);
 
   return <Popover open={open} onOpenChange={(next) => {
-    if (next) setDraft(filter);
+    if (next) form.reset({ range, from: from ?? "", through: through ?? "" });
     setOpen(next);
   }}>
     <PopoverTrigger render={<Button type="button" variant="outline" className="h-11 justify-between bg-card px-3"
@@ -48,31 +57,38 @@ function EventDates({ filter: { range, from, through }, onChange }: { filter: Da
       <ChevronDown aria-hidden="true" className="text-muted-foreground" />
     </PopoverTrigger>
     <PopoverContent align="end" aria-label="Filtrera efter datum" className="w-72 max-w-[calc(100vw-2rem)] border bg-card text-foreground">
-      <form className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3" onSubmit={(event) => {
-        event.preventDefault();
-        setOpen(false);
-        onChange(draft);
-      }}>
-        <Label className="grid min-w-0 gap-1.5">
-          Period
-          <NativeSelect value={draft.range} className="w-full" onChange={(event) => {
-            setDraft({ range: readHistoryRange(event.target.value) ?? "all" });
-          }}>
-            {historyRanges.map((range) => <NativeSelectOption key={range} value={range}>
-              {range === "all" ? "Alla datum" : `Senaste ${historyRangeLabels[range]}`}
-            </NativeSelectOption>)}
-          </NativeSelect>
-        </Label>
-        <div className="grid min-w-0 gap-1.5">
-          <Label htmlFor="event-log-from">Från datum</Label>
-          <DatePicker id="event-log-from" value={draft.from} placeholder="Välj datum" max={draft.through}
-            onChange={(from) => setDraft({ ...draft, range: "all", from })} />
-        </div>
-        <div className="grid min-w-0 gap-1.5">
-          <Label htmlFor="event-log-through">Till datum</Label>
-          <DatePicker id="event-log-through" value={draft.through} placeholder="Välj datum" min={draft.from}
-            onChange={(through) => setDraft({ ...draft, range: "all", through })} />
-        </div>
+      <Form className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3" submit={() => form.handleSubmit()}>
+        <form.Field name="range">
+          {(field) => <FormField field={field} label="Period" className="min-w-0 gap-1.5">
+            {(control) => <NativeSelect {...control} value={field.state.value} className="w-full" onChange={(event) => {
+              field.handleChange(readHistoryRange(event.target.value) ?? "all");
+              form.setFieldValue("from", "");
+              form.setFieldValue("through", "");
+            }}>
+              {historyRanges.map((range) => <NativeSelectOption key={range} value={range}>
+                {range === "all" ? "Alla datum" : `Senaste ${historyRangeLabels[range]}`}
+              </NativeSelectOption>)}
+            </NativeSelect>}
+          </FormField>}
+        </form.Field>
+        <form.Field name="from">
+          {(field) => <FormField field={field} label="Från datum" className="min-w-0 gap-1.5">
+            {(control) => <DatePicker {...control} value={field.state.value} placeholder="Välj datum" max={dates.through}
+              onChange={(from) => {
+                field.handleChange(from);
+                form.setFieldValue("range", "all");
+              }} />}
+          </FormField>}
+        </form.Field>
+        <form.Field name="through">
+          {(field) => <FormField field={field} label="Till datum" className="min-w-0 gap-1.5">
+            {(control) => <DatePicker {...control} value={field.state.value} placeholder="Välj datum" min={dates.from}
+              onChange={(through) => {
+                field.handleChange(through);
+                form.setFieldValue("range", "all");
+              }} />}
+          </FormField>}
+        </form.Field>
         <div className="flex justify-between gap-2">
           <Button type="button" variant="ghost" onClick={() => {
             setOpen(false);
@@ -80,7 +96,7 @@ function EventDates({ filter: { range, from, through }, onChange }: { filter: Da
           }}>Rensa datum</Button>
           <Button type="submit">Visa händelser</Button>
         </div>
-      </form>
+      </Form>
     </PopoverContent>
   </Popover>;
 }

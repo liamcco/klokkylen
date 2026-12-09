@@ -30,7 +30,7 @@ function latestObservation(productId: SQLWrapper, cutoff: SQLWrapper) {
     select item.quantity, observation.counted_at
     from klokkylen.stock_count_items item
     join klokkylen.stock_counts observation on observation.id = item.count_id
-    where item.product_id = ${productId} and ${cutoff}
+    where item.product_id = ${productId} and observation.withdrawn_at is null and ${cutoff}
     order by ${sql.join(observationOrder.map((column) => sql`${column} desc`), sql`, `)}
     limit 1
   `;
@@ -93,7 +93,7 @@ export function reconciledCounts(productIds: SQLWrapper, from: SQLWrapper, throu
         lag(observation.counted_at) over chronological as previous_at
       from klokkylen.stock_count_items item
       join klokkylen.stock_counts observation on observation.id = item.count_id
-      where item.product_id in (${productIds})
+      where item.product_id in (${productIds}) and observation.withdrawn_at is null
         ${through ? sql`and observation.counted_at <= ${through}` : sql``}
       window chronological as (partition by item.product_id order by ${sql.join(observationOrder, sql`, `)})
     )

@@ -32,7 +32,7 @@ Update `apps/api/src/db/schema.ts` and run `bun run db:generate --name=<migratio
 
 Open **Produktkatalog** from the home page or go to `/admin/products`. Price corrections record the prior amount and date, the reason, who made the correction, and the save time.
 
-Open **Inventeringar och inköp** from the home page or go to `/admin/stock-records`. Choose **Ny inventering** to record a count or **Registrera inköp** to record drinks CSK bought for stock at Klok. Open any record to see the details and make corrections within the 30-day window.
+Open **Inventeringar och inköp** from the home page or go to `/admin/stock-records`. Choose **Ny inventering** to record a count or **Registrera inköp** to record drinks CSK bought for stock at Klok. Admins who choose **Ny inventering** or **Gå med i inventering** at the same time share one draft. After finishing it, any admin can choose **Ångra slutförande** within two minutes to reopen the draft. Open any record to see the details and make corrections within the 30-day window.
 
 Open **Lager** from the home page or go to `/admin/inventory` to see **Aktuellt lagervärde** and **Historik**.
 

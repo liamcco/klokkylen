@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "55600e0e-9af5-43ef-be4a-f65def2d6f3b",
+  "prevIds": [
+    "e4d224ad-a7b9-4cfc-8d3f-5c0cf5dc17e3"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "klokkylen",
+        "stock_counts",
+        "withdrawn_at"
+      ],
+      "writes": [
+        "s|col|klokkylen.stock_counts.withdrawn_at",
+        "n|col|klokkylen.stock_counts.withdrawn_at",
+        "e|col|klokkylen.stock_counts.withdrawn_at"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.stock_counts",
+        "n|sch|klokkylen"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "stock_counts",
+        "name": "withdrawn_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

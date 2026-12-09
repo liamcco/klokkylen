@@ -1,0 +1,219 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "e4d224ad-a7b9-4cfc-8d3f-5c0cf5dc17e3",
+  "prevIds": [
+    "9837538d-daf0-4015-94c8-cc06311c8d39"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "stock_count_draft"
+      ],
+      "writes": [
+        "s|tbl|klokkylen.stock_count_draft",
+        "n|tbl|klokkylen.stock_count_draft",
+        "e|tbl|klokkylen.stock_count_draft",
+        "n|rel|klokkylen.stock_count_draft",
+        "n|type|klokkylen.stock_count_draft",
+        "n|rel|klokkylen.stock_count_draft_pkey"
+      ],
+      "reads": [
+        "n|sch|klokkylen"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "stock_count_draft"
+      ],
+      "writes": [
+        "s|fk|klokkylen.stock_count_draft.stock_count_draft_count_id_stock_counts_id_fkey",
+        "n|fk|klokkylen.stock_count_draft.stock_count_draft_count_id_stock_counts_id_fkey",
+        "e|fk|klokkylen.stock_count_draft.stock_count_draft_count_id_stock_counts_id_fkey",
+        "n|con|klokkylen.stock_count_draft.stock_count_draft_count_id_stock_counts_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.stock_count_draft",
+        "n|sch|klokkylen",
+        "n|tbl|klokkylen.stock_counts",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.stock_count_draft.count_id",
+        "n|col|klokkylen.stock_counts.id",
+        "e|uniqueness|klokkylen.stock_counts.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "name": "stock_count_draft",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "stock_count_draft",
+        "name": "slot",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "1",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "stock_count_draft",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "gen_random_uuid()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "stock_count_draft",
+        "name": "opened_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "stock_count_draft",
+        "name": "revision",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "stock_count_draft",
+        "name": "items",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'[]'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "stock_count_draft",
+        "name": "editors",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'{}'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "stock_count_draft",
+        "name": "count_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "stock_count_draft",
+        "name": "stock_count_draft_count_id_stock_counts_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "count_id"
+        ],
+        "schemaTo": "klokkylen",
+        "tableTo": "stock_counts",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "stock_count_draft",
+        "name": "stock_count_draft_pkey",
+        "columns": [
+          "slot"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "stock_count_draft",
+        "name": "stock_count_draft_single_slot",
+        "value": "\"slot\" = 1",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

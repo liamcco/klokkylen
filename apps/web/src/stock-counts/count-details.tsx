@@ -15,7 +15,7 @@ import { formatPrice, readOptionalDecimal } from "~/catalogue/format";
 import { ApiError } from "~/shared/api";
 import { DraftRenewal } from "~/auth/draft-renewal";
 import { useDraftGuard } from "~/stock-records/use-draft-guard";
-import { stockCountQuery } from "./api";
+import { stockCountDraftQuery, stockCountQuery } from "./api";
 import { correctStockCountOptions } from "./mutations";
 
 const dateTime = new Intl.DateTimeFormat("sv-SE", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Oslo" });
@@ -32,6 +32,9 @@ export function CountDetails({ id, inline }: { id: string; inline?: boolean }) {
   const [editing, setEditing] = useState<StockCountItem | null>(null);
   const count = useQuery(stockCountQuery(id));
   const locked = count.data && isOutsideCorrectionWindow(count.data.countedAt);
+  const { data: draft } = useQuery(stockCountDraftQuery);
+  const undoAvailable = draft?.state === "finished" && draft.countId === id &&
+    draft.undoUntil !== null && Date.parse(draft.undoUntil) > Date.now();
   const report = count.data?.report;
   const resolvingItem = report && count.data?.items.find((item) => item.productId === report.productId);
 
@@ -58,7 +61,7 @@ export function CountDetails({ id, inline }: { id: string; inline?: boolean }) {
             <li key={item.productId} className="grid gap-2 py-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="break-words font-semibold">{item.productName}</h3>
-                {!locked && <Button type="button" variant="outline" size="sm" className="min-h-10" aria-haspopup="dialog" onClick={() => setEditing(item)}>
+                {!locked && !undoAvailable && <Button type="button" variant="outline" size="sm" className="min-h-10" aria-haspopup="dialog" onClick={() => setEditing(item)}>
                   Korrigera antal<span className="sr-only"> för {item.productName}</span>
                 </Button>}
               </div>

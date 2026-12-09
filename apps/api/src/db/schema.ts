@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import { boolean, check, date, foreignKey, index, integer, jsonb, numeric, pgSchema, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { containers, productKinds, shelves } from "@klokkylen/contracts/catalogue";
 
+import type { StockCountDraftItem } from "@klokkylen/contracts/stock-counts";
 import type { StoredBottleAction, StoredBottleState } from "../liquor/storage";
 import type { StoredInventorySnapshot, StoredReceipt } from "../stock-purchases/storage";
 
@@ -96,7 +97,20 @@ export const stockCounts = klokkylen.table("stock_counts", {
   accountId: uuid("account_id").references(() => accounts.id),
   actorName: text("actor_name"),
   savedAt: timestamp("saved_at", { withTimezone: true }).notNull().defaultNow(),
+  withdrawnAt: timestamp("withdrawn_at", { withTimezone: true }),
 });
+
+export const stockCountDrafts = klokkylen.table("stock_count_draft", {
+  slot: integer().primaryKey().default(1),
+  id: uuid().defaultRandom().notNull(),
+  openedAt: timestamp("opened_at", { withTimezone: true }).notNull(),
+  revision: integer().notNull().default(0),
+  items: jsonb().$type<StockCountDraftItem[]>().notNull().default([]),
+  editors: jsonb().$type<Record<string, { accountId: string | null; seenAt: number }>>().notNull().default({}),
+  countId: uuid("count_id").references(() => stockCounts.id),
+}, (table) => [
+  check("stock_count_draft_single_slot", sql`${table.slot} = 1`),
+]);
 
 export const stockCountItems = klokkylen.table("stock_count_items", {
   countId: uuid("count_id").notNull().references(() => stockCounts.id),

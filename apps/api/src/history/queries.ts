@@ -34,7 +34,9 @@ const events = sql`
 `;
 
 function rangeStart(range: HistoryRange) {
-  return range === "all" ? sql`null::timestamptz` : sql`statement_timestamp() - ${Number(range)} * interval '24 hours'`;
+  if (range === "all") return sql`null::timestamptz`;
+  const hours = range === "24h" ? 24 : Number(range) * 24;
+  return sql`statement_timestamp() - ${hours} * interval '1 hour'`;
 }
 
 export async function inventoryHistory(db: PostgresJsDatabase, range: HistoryRange): Promise<InventoryHistory> {

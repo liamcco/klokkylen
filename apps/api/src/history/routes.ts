@@ -6,7 +6,7 @@ import { historyEvents, inventoryHistory, type EventCursor } from "./queries";
 
 function rangeFrom(value = "30") {
   const range = readHistoryRange(value);
-  if (!range) throw new RequestError("Choose a history range of 7, 30, 90, or 365 days, or all time.");
+  if (!range) throw new RequestError("Choose a history range of 24 hours, 7, 30, 90, or 365 days, or all time.");
   return range;
 }
 

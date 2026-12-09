@@ -52,6 +52,28 @@ test.skipIf(!client)("paginates simultaneous events in both directions and match
   expect((await app.request("/api/history/events?older=invalid")).status).toBe(400);
 });
 
+test.skipIf(!client)("uses a rolling 24-hour range for charts and events", async () => {
+  const [within] = await client!`insert into klokkylen.stock_counts (counted_at, actor_name)
+    values (now() - interval '23 hours', '24-hour test') returning id`;
+  const [outside] = await client!`insert into klokkylen.stock_counts (counted_at, actor_name)
+    values (now() - interval '25 hours', '24-hour test') returning id`;
+
+  const response = await app.request("/api/history?range=24h");
+  expect(response.status).toBe(200);
+  const chart = await response.json() as InventoryHistory;
+  expect(Date.parse(chart.through) - Date.parse(chart.from)).toBe(24 * 60 * 60 * 1000);
+  expect(chart.points.at(0)?.at).toBe(chart.from);
+  expect(chart.points.at(-1)?.at).toBe(chart.through);
+
+  const events = await app.request("/api/history/events?range=24h&q=24-hour%20test");
+  expect(events.status).toBe(200);
+  const page = await events.json() as HistoryEventPage;
+  expect(page.events.map(({ id }) => id)).toEqual([within!.id]);
+
+  const week = await app.request("/api/history/events?range=7&q=24-hour%20test");
+  expect((await week.json() as HistoryEventPage).events.map(({ id }) => id)).toEqual([within!.id, outside!.id]);
+});
+
 test.skipIf(!client)("filters the liquor event log before pagination and keeps mixed purchases", async () => {
   const at = new Date(Date.now() - 2 * 86_400_000).toISOString();
   const openedAt = new Date(Date.now() - 2 * 86_400_000 + 1000).toISOString();

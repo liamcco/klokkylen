@@ -1,6 +1,6 @@
 import type { InventoryFigures, InventoryView } from "./valuation";
 
-export const historyRanges = ["7", "30", "90", "365", "all"] as const;
+export const historyRanges = ["24h", "7", "30", "90", "365", "all"] as const;
 export type HistoryRange = typeof historyRanges[number];
 
 export function readHistoryRange(value: unknown) {
@@ -8,7 +8,7 @@ export function readHistoryRange(value: unknown) {
 }
 
 export const historyRangeLabels: Record<HistoryRange, string> = {
-  "7": "7 dagar", "30": "30 dagar", "90": "90 dagar", "365": "365 dagar", all: "Hela perioden",
+  "24h": "24 h", "7": "7 dagar", "30": "30 dagar", "90": "90 dagar", "365": "365 dagar", all: "Hela perioden",
 };
 
 export const historyEventKinds = [

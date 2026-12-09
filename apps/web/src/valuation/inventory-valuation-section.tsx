@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
-import type { InventoryValuation, InventoryView } from "../../../../shared/valuation";
+import type { InventoryValuation, InventoryView } from "@klokkylen/contracts/valuation";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
-import { formatPrice } from "../catalogue/format";
+import { formatPrice } from "~/catalogue/format";
 import { valuationQuery } from "./api";
 
 const count = new Intl.NumberFormat("sv-SE");

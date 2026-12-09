@@ -1,6 +1,6 @@
 import { afterAll, expect, test } from "bun:test";
 import postgres from "postgres";
-import type { WishGroup } from "../../../../shared/wishes";
+import type { WishGroup } from "@klokkylen/contracts/wishes";
 import { memberTestApp } from "../auth/member-test-app";
 
 const url = process.env.CATALOGUE_TEST_DATABASE_URL;

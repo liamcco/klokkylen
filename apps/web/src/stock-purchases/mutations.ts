@@ -1,0 +1,29 @@
+import { mutationOptions, type QueryClient } from "@tanstack/react-query";
+import { liquorProductsQuery } from "~/liquor/api";
+import { refreshInventory } from "~/inventory/cache";
+import { jsonRequest } from "~/shared/api";
+import type { receiptLine } from "./receipt-draft";
+import { stockPurchaseRequest, stockPurchasesQuery } from "./api";
+
+type StockPurchaseBody = {
+  arrivedAt: string;
+  lines: ReturnType<typeof receiptLine>["submitted"][];
+  receiptTotalMinor: number | null;
+  receiptNote: string;
+  revision?: number;
+  reason: string;
+};
+
+export function saveStockPurchaseOptions(queryClient: QueryClient, id?: string) {
+  return mutationOptions({
+    mutationFn: (body: StockPurchaseBody) =>
+      stockPurchaseRequest<{ id: string }>(id ? `/${id}/corrections` : "", jsonRequest("POST", body)),
+    onSuccess: async () => {
+      await Promise.all([
+        refreshInventory(queryClient),
+        queryClient.invalidateQueries({ queryKey: liquorProductsQuery.queryKey }),
+        queryClient.invalidateQueries({ queryKey: stockPurchasesQuery.queryKey }),
+      ]);
+    },
+  });
+}

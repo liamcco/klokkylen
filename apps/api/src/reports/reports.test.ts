@@ -1,7 +1,7 @@
 import { afterAll, expect, test } from "bun:test";
 import postgres from "postgres";
-import type { FridgeDrink } from "../../../../shared/catalogue";
-import type { PendingEmptyReport } from "../../../../shared/stock-counts";
+import type { FridgeDrink } from "@klokkylen/contracts/catalogue";
+import type { PendingEmptyReport } from "@klokkylen/contracts/stock-counts";
 import { memberTestApp, testDrink } from "../auth/member-test-app";
 
 const url = process.env.CATALOGUE_TEST_DATABASE_URL;

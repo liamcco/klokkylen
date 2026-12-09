@@ -1,8 +1,8 @@
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import { stockPurchaseUnits } from "../../../../shared/stock-purchases";
+import { stockPurchaseUnits } from "@klokkylen/contracts/stock-purchases";
 import { liquorBottles, stockPurchaseLines } from "../db/schema";
-import { RequestError } from "../http-input";
+import { StockPurchaseError } from "../stock-purchases/errors";
 import { updateBottle } from "./bottles";
 
 export async function reconcileStockPurchaseBottles(
@@ -19,13 +19,13 @@ export async function reconcileStockPurchaseBottles(
   const reduction = Math.max(0, current.length - quantity);
   const removable = current.filter((bottle) => !bottle.openedAt && !bottle.emptiedAt);
   if (removable.length < reduction) {
-    throw new RequestError("This correction removes bottles with activity. Resolve the opening or emptying in Liquor before removing them.", 409);
+    throw new StockPurchaseError("This correction removes bottles with activity. Resolve the opening or emptying in Liquor before removing them.", 409);
   }
   const removed = removable.slice(0, reduction);
   const removedIds = new Set(removed.map(({ id }) => id));
   const kept = current.filter(({ id }) => !removedIds.has(id));
   if (kept.some((bottle) => (bottle.openedAt && bottle.openedAt < arrivedAt) || (bottle.emptiedAt && bottle.emptiedAt < arrivedAt))) {
-    throw new RequestError("The corrected arrival is after a bottle was opened or emptied. Resolve that activity in Liquor first.", 409);
+    throw new StockPurchaseError("The corrected arrival is after a bottle was opened or emptied. Resolve that activity in Liquor first.", 409);
   }
 
   const untouched = removed.filter(({ revision }) => revision === 0).map(({ id }) => id);

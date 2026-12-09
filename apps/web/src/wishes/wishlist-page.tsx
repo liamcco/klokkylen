@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { WishGroup } from "../../../../shared/wishes";
+import type { WishGroup } from "@klokkylen/contracts/wishes";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
 import { wishRequest, wishesQuery } from "./api";

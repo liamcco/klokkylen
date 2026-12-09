@@ -1,5 +1,7 @@
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
-import type { LiquorProduct } from "../../../../shared/liquor";
+import type { LiquorProduct } from "@klokkylen/contracts/liquor";
+import { historyQueryKey } from "~/history/api";
+import { valuationQuery } from "~/valuation/api";
 import { apiRequest, jsonRequest } from "~/shared/api";
 
 export function liquorRequest<T>(path: string, init?: RequestInit) {
@@ -17,9 +19,9 @@ export function useLiquorSave(path: string, onSave: () => void) {
     mutationFn: (body: () => object) => liquorRequest<{ id: string }>(path, jsonRequest("POST", body())),
     onSuccess: async () => {
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["liquor"] }),
-        queryClient.invalidateQueries({ queryKey: ["history"] }),
-        queryClient.invalidateQueries({ queryKey: ["valuation"] }),
+        queryClient.invalidateQueries({ queryKey: liquorProductsQuery.queryKey }),
+        queryClient.invalidateQueries({ queryKey: historyQueryKey }),
+        queryClient.invalidateQueries({ queryKey: valuationQuery.queryKey }),
       ]);
       onSave();
     },

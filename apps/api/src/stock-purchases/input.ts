@@ -1,6 +1,7 @@
-import { stockPurchaseUnits } from "../../../../shared/stock-purchases";
-import { maxStockQuantity } from "../../../../shared/stock-counts";
+import { stockPurchaseUnits } from "@klokkylen/contracts/stock-purchases";
+import { maxStockQuantity } from "@klokkylen/contracts/stock-counts";
 import { RequestError, readEventTime, readObject, readText, recordId } from "../http-input";
+import type { StockPurchaseDraft } from "./save";
 
 function wholeNumber(value: unknown, label: string, minimum: number, maximum = maxStockQuantity) {
   if (typeof value !== "number" || !Number.isInteger(value) || value < minimum || value > maximum) {
@@ -13,7 +14,7 @@ function note(value: unknown, label: string) {
   return value == null || (typeof value === "string" && !value.trim()) ? null : readText(value, label, 1000);
 }
 
-export function readStockPurchase(body: Record<string, unknown>) {
+export function readStockPurchase(body: Record<string, unknown>): StockPurchaseDraft {
   const arrivedAt = readEventTime(body.arrivedAt, "arrival time");
   if (!Array.isArray(body.lines) || !body.lines.length || body.lines.length > 100) {
     throw new RequestError("Enter between 1 and 100 receipt lines.");
@@ -34,7 +35,11 @@ export function readStockPurchase(body: Record<string, unknown>) {
     if (purchasePriceMinor !== undefined && purchasePriceMinor * units !== netAmountMinor) {
       throw new RequestError("Radbeloppet måste stämma med antal enheter och inköpspris.");
     }
+    if (line.keepRecordedPant !== undefined && typeof line.keepRecordedPant !== "boolean") {
+      throw new RequestError("Choose whether to keep the recorded pant.");
+    }
     return {
+      keepRecordedPant: line.keepRecordedPant === true,
       id: typeof line.id === "string" ? recordId(line.id) : line.id === null ? null : undefined,
       productId: recordId(line.productId),
       quantity,

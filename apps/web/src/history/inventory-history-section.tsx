@@ -1,11 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { historyRangeLabels, historyRanges, type HistoryRange } from "../../../../shared/history";
-import type { InventoryView } from "../../../../shared/valuation";
+import { historyRangeLabels, historyRanges, type HistoryRange } from "@klokkylen/contracts/history";
+import type { InventoryView } from "@klokkylen/contracts/valuation";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button, buttonVariants } from "~/shared/ui/button";
-import { formatPrice } from "../catalogue/format";
+import { formatPrice } from "~/catalogue/format";
 import { inventoryHistoryQuery } from "./api";
 import { HistoryChart } from "./history-chart";
 

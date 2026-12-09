@@ -1,5 +1,5 @@
 import { queryOptions } from "@tanstack/react-query";
-import type { WishGroup } from "../../../../shared/wishes";
+import type { WishGroup } from "@klokkylen/contracts/wishes";
 import { apiRequest } from "~/shared/api";
 
 export function wishRequest<T>(path: string, init?: RequestInit) {

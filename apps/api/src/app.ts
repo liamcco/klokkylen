@@ -1,3 +1,5 @@
+import { stockCountPaths } from "@klokkylen/contracts/stock-counts";
+
 import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { Hono } from "hono";
@@ -32,7 +34,7 @@ export function createApp(client: ReturnType<typeof postgres> | undefined, { res
   }));
 
   app.route("/products", catalogueRoutes(db));
-  app.route("/stock-counts", stockCountRoutes(db));
+  app.route(stockCountPaths.base, stockCountRoutes(db));
   app.route("/reports", reportRoutes(db));
   app.route("/wishes", wishRoutes(db));
   app.route("/stock-purchases", stockPurchaseRoutes(db));

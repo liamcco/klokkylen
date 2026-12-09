@@ -1,18 +1,23 @@
 import { useId, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ScanBarcode, Search } from "lucide-react";
-import { maxStockQuantity, needsZeroCheck, type StockCountSummary, type ZeroCheckDrink } from "../../../../shared/stock-counts";
+import { maxStockQuantity, needsZeroCheck, type SaveStockCountBody, type ZeroCheckDrink } from "@klokkylen/contracts/stock-counts";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
 import { Input } from "~/shared/ui/input";
 import { Label } from "~/shared/ui/label";
-import { jsonRequest } from "~/shared/api";
 import { localDateTime, readLocalDateTime } from "~/shared/date-time";
 import { DateTimeField } from "~/shared/ui/date-picker";
-import { productsQuery } from "../catalogue/api";
-import { drinkMeasurements } from "../catalogue/format";
-import { ProductScanner, ScannedProductActions } from "../catalogue/product-scanner";
-import { refreshStock, stockCountRequest } from "./api";
+import { productsQuery } from "~/catalogue/api";
+import { drinkMeasurements } from "~/catalogue/format";
+import { ProductScanner, ScannedProductActions } from "~/catalogue/product-scanner";
+import { zeroCheckQuery } from "./api";
+import { saveStockCountOptions } from "./mutations";
+
+type CountStep =
+  | { kind: "draft" }
+  | { kind: "zero-check"; countedAt: string; drinks: ZeroCheckDrink[] }
+  | { kind: "saved" };
 
 export function CountForm({ onSave, onCancel }: {
   onSave: (id: string, countedAt: string) => void;
@@ -23,8 +28,11 @@ export function CountForm({ onSave, onCancel }: {
   const [search, setSearch] = useState("");
   const [entered, setEntered] = useState<Record<string, string>>({});
   const [scanning, setScanning] = useState(false);
-  // Fixed when the zero check opens, so rows stay put once they get an amount.
-  const [zeroCheck, setZeroCheck] = useState<ZeroCheckDrink[] | null>(null);
+  const [step, setStep] = useState<CountStep>({ kind: "draft" });
+  const [checkingStock, setCheckingStock] = useState(false);
+  const [savingPartial, setSavingPartial] = useState(false);
+  const [inputError, setInputError] = useState<string | null>(null);
+  const zeroCheck = step.kind === "zero-check" ? step.drinks : null;
   const queryClient = useQueryClient();
   const catalogue = useQuery(productsQuery);
   const drinks = catalogue.data?.products.filter((product) => product.kind === "unit") ?? [];
@@ -35,43 +43,56 @@ export function CountForm({ onSave, onCancel }: {
   const enteredCount = drinks.filter(({ id }) => entered[id]).length;
   const hasUncounted = enteredCount < drinks.length;
   const zeroCheckAnswered = zeroCheck?.filter(({ id }) => entered[id]).length ?? 0;
-  const save = useMutation({
-    mutationFn: async (data: FormData) => {
-      const time = readLocalDateTime(String(data.get("countedAt")), "tid för inventeringen", openedAt);
-      const countedAt = time.toISOString();
-      if (data.get("intent") !== "partial" && !zeroCheck && hasUncounted) {
-        const query = new URLSearchParams({ countedAt });
-        const stock = await stockCountRequest<ZeroCheckDrink[]>(`/zero-check?${query}`);
+  const save = useMutation(saveStockCountOptions(queryClient));
+  const busy = checkingStock || save.isPending;
+
+  async function submit(data: FormData) {
+    if (busy || step.kind === "saved") return;
+    setInputError(null);
+    save.reset();
+    const partial = data.get("intent") === "partial";
+    try {
+      const countedAt = step.kind === "zero-check"
+        ? step.countedAt
+        : readLocalDateTime(String(data.get("countedAt")), "tid för inventeringen", openedAt).toISOString();
+      if (!partial && step.kind === "draft" && hasUncounted) {
+        setCheckingStock(true);
+        const stock = await queryClient.fetchQuery(zeroCheckQuery(countedAt));
         const due = stock.filter((drink) => !entered[drink.id] && needsZeroCheck(drink));
         if (due.length) {
-          setZeroCheck(due);
+          setStep({ kind: "zero-check", countedAt, drinks: due });
           requestAnimationFrame(() => document.getElementById(`${formId}-zero-check`)?.focus());
           return;
         }
       }
-      const items = Object.entries(entered).flatMap(([id, quantity]) => quantity === "" ? [] : [{
-        productId: id, quantity: Number(quantity), note: data.get(`note-${id}`),
-      }]);
+      const items: SaveStockCountBody["items"] = Object.entries(entered).flatMap(([id, quantity]) =>
+        quantity === "" ? [] : [{ productId: id, quantity: Number(quantity), note: String(data.get(`note-${id}`) ?? "") }],
+      );
       if (!items.length) throw new Error("Ange ett antal för minst en dryck.");
-      return stockCountRequest<StockCountSummary>("", jsonRequest("POST", { countedAt, items }));
-    },
-    onSuccess: async (saved) => {
-      if (!saved) return;
-      await refreshStock(queryClient);
-      onSave(saved.id, saved.countedAt);
-    },
-  });
-
-  const savingPartial = save.isPending && save.variables.get("intent") === "partial";
+      setSavingPartial(partial);
+      save.mutate({ countedAt, items }, {
+        onSuccess: (saved) => {
+          setStep({ kind: "saved" });
+          onSave(saved.id, saved.countedAt);
+        },
+      });
+    } catch (error) {
+      setInputError(error instanceof Error ? error.message : "Det gick inte att läsa lagret.");
+    } finally {
+      setCheckingStock(false);
+    }
+  }
 
   function setQuantity(id: string, value: string) {
     setEntered((current) => ({ ...current, [id]: value }));
   }
 
+  if (step.kind === "saved") return null;
+
   return <>
     <form onSubmit={(event) => {
       event.preventDefault();
-      save.mutate(new FormData(event.currentTarget, (event.nativeEvent as SubmitEvent).submitter));
+      void submit(new FormData(event.currentTarget, (event.nativeEvent as SubmitEvent).submitter));
     }} onInvalid={(event) => {
       const input = event.target;
       if (input instanceof HTMLInputElement && input.closest("li[hidden]")) {
@@ -80,7 +101,7 @@ export function CountForm({ onSave, onCancel }: {
         requestAnimationFrame(() => input.reportValidity());
       }
     }}>
-      <fieldset disabled={save.isPending} className="min-w-0">
+      <fieldset disabled={busy} className="min-w-0">
         <div hidden={Boolean(zeroCheck)}>
         <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]">
           <DateTimeField name="countedAt" label="Inventerad" defaultValue={localDateTime(openedAt)} />
@@ -173,24 +194,26 @@ export function CountForm({ onSave, onCancel }: {
           </ul>
         </section>}
         <div className="dialog-actions">
-          {save.isError && <Alert variant="destructive" className="w-full"><AlertTitle>{save.error.message}</AlertTitle></Alert>}
+          {(inputError || save.error) && <Alert variant="destructive" className="w-full">
+            <AlertTitle>{inputError ?? save.error?.message}</AlertTitle>
+          </Alert>}
           <p role="status" className="mr-auto text-sm text-muted-foreground tabular-nums max-[379px]:w-full">
             {zeroCheck
               ? `${zeroCheckAnswered} av ${zeroCheck.length} kontrollerade`
               : `${enteredCount} ${enteredCount === 1 ? "dryck räknad" : "drycker räknade"}`}
           </p>
           {zeroCheck
-            ? <Button type="button" variant="outline" className="h-11" onClick={() => setZeroCheck(null)}>Tillbaka</Button>
+            ? <Button type="button" variant="outline" className="h-11" onClick={() => setStep({ kind: "draft" })}>Tillbaka</Button>
             : <Button type="button" variant="outline" className="h-11" onClick={onCancel}>Avbryt</Button>}
           <Button type="submit" className="h-11"
-            disabled={save.isPending || (zeroCheck ? zeroCheckAnswered < zeroCheck.length : !drinks.length)}>
-            {!zeroCheck && hasUncounted
-              ? save.isPending && !savingPartial ? "Kontrollerar lager…" : "Fortsätt"
-              : save.isPending ? "Sparar…" : "Spara inventering"}
+            disabled={busy || (zeroCheck ? zeroCheckAnswered < zeroCheck.length : !drinks.length)}>
+            {checkingStock ? "Kontrollerar lager…"
+              : save.isPending && !savingPartial ? "Sparar…"
+              : !zeroCheck && hasUncounted ? "Fortsätt" : "Spara inventering"}
           </Button>
           {!zeroCheck && <Button type="submit" name="intent" value="partial" variant="outline" className="h-11"
             disabled={!enteredCount}>
-            {savingPartial ? "Sparar…" : "Spara delinventering"}
+            {save.isPending && savingPartial ? "Sparar…" : "Spara delinventering"}
           </Button>}
         </div>
       </fieldset>

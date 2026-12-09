@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { historyRangeLabels, type DatedHistoryEvent, type HistoryEvent } from "../../../../shared/history";
+import { historyRangeLabels, type DatedHistoryEvent, type HistoryEvent } from "@klokkylen/contracts/history";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button, buttonVariants } from "~/shared/ui/button";
 import { EventDetails } from "./event-details";

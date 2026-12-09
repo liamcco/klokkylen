@@ -1,15 +1,28 @@
 import { eq, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import type { ProductDetails } from "../../../../shared/catalogue";
-import { maxLiquorBottlesPerEntry } from "../../../../shared/liquor";
-import { isStockPurchaseProduct, stockPurchaseUnits } from "../../../../shared/stock-purchases";
+import type { ProductDetails } from "@klokkylen/contracts/catalogue";
+import { maxLiquorBottlesPerEntry } from "@klokkylen/contracts/liquor";
+import { isStockPurchaseProduct, stockPurchaseUnits } from "@klokkylen/contracts/stock-purchases";
 import { stockPurchaseLines, stockPurchases } from "../db/schema";
-import { RequestError } from "../http-input";
+import { StockPurchaseError } from "./errors";
 import { reconcileStockPurchaseBottles } from "../liquor/stock-purchase-bottles";
-import type { readStockPurchase } from "./input";
 
 type SavedLine = typeof stockPurchaseLines.$inferSelect;
-type IncomingLine = Omit<ReturnType<typeof readStockPurchase>["lines"][number], "pantPerCanMinor" | "purchasePriceMinor"> & { pantMinor: number | null };
+type IncomingLine = {
+  id?: string | null;
+  productId: string;
+  quantity: number;
+  unitsPerPack: number | null;
+  netAmountMinor: number;
+  pantMinor: number | null;
+  note: string | null;
+};
+
+export type StockPurchaseLineDraft = Omit<IncomingLine, "pantMinor"> & {
+  keepRecordedPant: boolean;
+  pantPerCanMinor: number | null;
+  purchasePriceMinor?: number;
+};
 
 export function lineDetails({ productId, quantity, unitsPerPack, netAmountMinor, pantMinor, note }: SavedLine | IncomingLine) {
   return { productId, quantity, unitsPerPack, netAmountMinor, pantMinor, note };
@@ -20,7 +33,7 @@ function matchLines(previous: SavedLine[], lines: IncomingLine[], liquorIds: Set
   const matched = lines.map(({ id }) => {
     if (!id) return undefined;
     const line = available.get(id);
-    if (!line) throw new RequestError("Choose each existing receipt line at most once.");
+    if (!line) throw new StockPurchaseError("Choose each existing receipt line at most once.");
     available.delete(id);
     return line;
   });
@@ -31,7 +44,7 @@ function matchLines(previous: SavedLine[], lines: IncomingLine[], liquorIds: Set
     if (!idless.length || !candidates.length || (idless.length === 1 && candidates.length === 1)) continue;
     const facts = (rows: (SavedLine | IncomingLine)[]) => rows.map((line) => JSON.stringify(lineDetails(line))).sort();
     if (JSON.stringify(facts(idless)) !== JSON.stringify(facts(candidates))) {
-      throw new RequestError("Reload the stock purchase before correcting duplicate liquor lines.", 409);
+      throw new StockPurchaseError("Reload the stock purchase before correcting duplicate liquor lines.", 409);
     }
   }
 
@@ -62,12 +75,12 @@ export async function saveLines(
   const liquorUnits = lines.filter(isLiquor).reduce((count, line) => count + stockPurchaseUnits(line), 0);
   const previousLiquorUnits = previous.filter(isLiquor).reduce((count, line) => count + stockPurchaseUnits(line), 0);
   if (liquorUnits > Math.max(maxLiquorBottlesPerEntry, previousLiquorUnits)) {
-    throw new RequestError(`Ett inköp kan innehålla högst ${maxLiquorBottlesPerEntry} spritflaskor.`);
+    throw new StockPurchaseError(`A stock purchase can contain up to ${maxLiquorBottlesPerEntry} liquor bottles.`);
   }
 
   const matched = matchLines(previous, lines, new Set(lines.filter(isLiquor).map(({ productId }) => productId)));
   if (lines.some((line, position) => !matched[position] && !isStockPurchaseProduct(products.get(line.productId)!))) {
-    throw new RequestError("Välj en registrerad burk eller spritprodukt för varje ny kvittorad.");
+    throw new StockPurchaseError("Välj en registrerad burk eller spritprodukt för varje ny kvittorad.");
   }
   const retainedIds = new Set(matched.map((line) => line?.id));
   for (const line of previous) {

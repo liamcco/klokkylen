@@ -1,9 +1,11 @@
 import { afterAll, expect, test } from "bun:test";
+import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { createApp } from "../app";
 import { signedInAsAdmin } from "../auth/test-access";
-import type { FridgeDrink, ProductList } from "../../../../shared/catalogue";
-import type { StockCount, StockCountSummary, ZeroCheckDrink } from "../../../../shared/stock-counts";
+import { correctStockCount, saveStockCount } from "./save";
+import type { FridgeDrink, ProductList } from "@klokkylen/contracts/catalogue";
+import type { StockCount, StockCountSummary, ZeroCheckDrink } from "@klokkylen/contracts/stock-counts";
 
 const databaseUrl = process.env.CATALOGUE_TEST_DATABASE_URL;
 const client = databaseUrl ? postgres(databaseUrl) : undefined;
@@ -174,4 +176,53 @@ integrationTest("validates counts atomically and defaults counted-at time to the
   expect(saved.countedAt).toBe(saved.savedAt);
   expect((await countDetails(saved.id)).items).toMatchObject([{ quantity: 0, expectedQuantity: null }]);
   expect(await (await request("/stock-counts")).json()).toContainEqual(saved);
+});
+
+integrationTest("orders counts with the same effective time and reconciles the later save against the first", async () => {
+  const drink = await register();
+  const countedAt = "2026-01-05T12:00:00.000Z";
+  const first = await saveCount([{ productId: drink.id, quantity: 7 }], countedAt);
+  const second = await saveCount([{ productId: drink.id, quantity: 2 }], "2026-01-05T13:00:00+01:00");
+  expect(second.countedAt).toBe(first.countedAt);
+  expect((await countDetails(second.id)).items).toMatchObject([{ expectedQuantity: 7, inferredSales: 5 }]);
+  const list = await (await request("/stock-counts")).json() as StockCountSummary[];
+  expect(list.filter(({ id }) => id === first.id || id === second.id).map(({ id }) => id)).toEqual([second.id, first.id]);
+  const zeroCheck = await (await request("/stock-counts/zero-check?" + new URLSearchParams({ countedAt }))).json() as ZeroCheckDrink[];
+  expect(zeroCheck.find(({ id }) => id === drink.id)?.expectedStock).toBe(2);
+});
+
+integrationTest("a lost create response followed by resubmission creates two count records", async () => {
+  const drink = await register();
+  const body = { countedAt: new Date().toISOString(), items: [{ productId: drink.id, quantity: 2, note: "Retry fixture" }] };
+  const first = await request("/stock-counts", "POST", body);
+  expect(first.status).toBe(201); // Commit succeeds, but the caller gets no response body.
+  const second = await saveCount(body.items, body.countedAt);
+  const list = await (await request("/stock-counts")).json() as StockCountSummary[];
+  const candidates = list.filter(({ countedAt }) => countedAt === body.countedAt);
+  const matches = (await Promise.all(candidates.map(({ id }) => countDetails(id))))
+    .filter(({ items }) => items.some(({ productId }) => productId === drink.id));
+  expect(matches).toHaveLength(2);
+  expect(matches.map(({ id }) => id)).toContain(second.id);
+});
+
+integrationTest("a client clock ahead of PostgreSQL saves a future count which does not yet affect current stock", async () => {
+  const drink = await register();
+  await saveCount([{ productId: drink.id, quantity: 9 }], "2026-01-04T12:00:00Z");
+  const ahead = await saveCount([{ productId: drink.id, quantity: 4 }], new Date(Date.now() + 60 * 60_000).toISOString());
+  expect(Date.parse(ahead.countedAt)).toBeGreaterThan(Date.parse(ahead.savedAt));
+  expect((await countDetails(ahead.id)).items).toMatchObject([{ quantity: 4 }]);
+  const current = await request("/products?q=" + encodeURIComponent(drink.name));
+  expect(await current.json()).toMatchObject({ products: [{ id: drink.id, expectedStock: 9 }] });
+});
+
+integrationTest("a direct stock count command uses the same correction and audit rules as HTTP", async () => {
+  const db = drizzle({ client: client! });
+  const drink = await register();
+  const count = await saveStockCount(db, [{ productId: drink.id, quantity: 7, note: null }], null);
+  const correction = { countId: count.id, productId: drink.id, revision: 1, quantity: 3, reason: null, accountId: null };
+  expect(await correctStockCount(db, correction)).toEqual({ id: count.id });
+  expect(await correctStockCount(db, correction).catch((error: unknown) => error)).toMatchObject({ code: "STALE_REVISION" });
+  expect((await countDetails(count.id)).items).toMatchObject([{
+    quantity: 3, revision: 2, corrections: [{ previousQuantity: 7, reason: null }],
+  }]);
 });

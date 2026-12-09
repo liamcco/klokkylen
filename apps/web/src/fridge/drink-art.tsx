@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { TriangleAlert } from "lucide-react";
-import type { ProductDetails } from "../../../../shared/catalogue";
+import type { ProductDetails } from "@klokkylen/contracts/catalogue";
 import { cn } from "~/shared/utils";
 
 type ProductArtProps = Pick<ProductDetails, "container" | "imageUrl"> & {

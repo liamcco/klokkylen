@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import type { Price } from "../../../../shared/catalogue";
+import type { Price } from "@klokkylen/contracts/catalogue";
 import { Button } from "~/shared/ui/button";
 import { DatePicker } from "~/shared/ui/date-picker";
 import { Field, FieldLabel } from "~/shared/ui/field";

@@ -1,9 +1,9 @@
 import { sql } from "drizzle-orm";
 import { boolean, check, date, foreignKey, index, integer, jsonb, numeric, pgSchema, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
-import { containers, productKinds, shelves } from "../../../../shared/catalogue";
+import { containers, productKinds, shelves } from "@klokkylen/contracts/catalogue";
 
-import type { BottleState, LiquorBottle } from "../../../../shared/liquor";
-import type { StockPurchase, StockPurchaseReceipt } from "../../../../shared/stock-purchases";
+import type { StoredBottleAction, StoredBottleState } from "../liquor/storage";
+import type { StoredInventorySnapshot, StoredReceipt } from "../stock-purchases/storage";
 
 export const klokkylen = pgSchema("klokkylen");
 
@@ -164,8 +164,8 @@ export const stockPurchaseAudit = klokkylen.table("stock_purchase_audit", {
   recordedAt: timestamp("recorded_at", { withTimezone: true }).notNull().defaultNow(),
   recordedBy: text("recorded_by"),
   accountId: uuid("account_id").references(() => accounts.id),
-  previousReceipt: jsonb("previous_receipt").$type<StockPurchaseReceipt>(),
-  previousInventory: jsonb("previous_inventory").$type<StockPurchase["audit"][number]["previousInventory"]>().notNull(),
+  previousReceipt: jsonb("previous_receipt").$type<StoredReceipt>(),
+  previousInventory: jsonb("previous_inventory").$type<StoredInventorySnapshot>().notNull(),
 }, (table) => [
   primaryKey({ columns: [table.stockPurchaseId, table.revision] }),
 ]);
@@ -198,8 +198,8 @@ export const liquorBottles = klokkylen.table("liquor_bottles", {
 export const liquorBottleHistory = klokkylen.table("liquor_bottle_history", {
   bottleId: uuid("bottle_id").notNull().references(() => liquorBottles.id),
   revision: integer().notNull(),
-  action: text().$type<LiquorBottle["history"][number]["action"]>().notNull(),
-  previous: jsonb().$type<BottleState>().notNull(),
+  action: text().$type<StoredBottleAction>().notNull(),
+  previous: jsonb().$type<StoredBottleState>().notNull(),
   reason: text(),
   recordedAt: timestamp("recorded_at", { withTimezone: true }).notNull().defaultNow(),
   recordedBy: text("recorded_by"),

@@ -1,9 +1,9 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { TriangleAlert } from "lucide-react";
-import type { FridgeDrink } from "../../../../shared/catalogue";
+import type { FridgeDrink } from "@klokkylen/contracts/catalogue";
 import { Button } from "~/shared/ui/button";
-import { catalogueRequest, fridgeQuery } from "../catalogue/api";
-import { pendingReportsQuery } from "../reports/api";
+import { catalogueRequest, fridgeQuery } from "~/catalogue/api";
+import { pendingReportsQuery } from "~/reports/api";
 
 export function ReportedEmptyBadge() {
   return <span title="Rapporterad som slut"

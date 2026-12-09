@@ -1,14 +1,14 @@
 import { ArrowUpRight } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import type { ProductList } from "../../../../shared/catalogue";
-import { isOutsideCorrectionWindow } from "../../../../shared/corrections";
-import { recordedReceiptAmount, stockPurchaseUnits, type StockPurchase, type StockPurchaseReceipt } from "../../../../shared/stock-purchases";
+import type { ProductList } from "@klokkylen/contracts/catalogue";
+import { isOutsideCorrectionWindow } from "@klokkylen/contracts/corrections";
+import { recordedReceiptAmount, stockPurchaseUnits, type StockPurchase, type StockPurchaseReceipt } from "@klokkylen/contracts/stock-purchases";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { AppDialog } from "~/shared/ui/dialog";
 import { Button } from "~/shared/ui/button";
-import { formatPrice } from "../catalogue/format";
-import { stockPurchaseRequest } from "./api";
+import { formatPrice } from "~/catalogue/format";
+import { stockPurchaseQuery } from "./api";
 import { StockPurchaseForm } from "./stock-purchase-form";
 
 const dateTime = new Intl.DateTimeFormat("sv-SE", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Oslo" });
@@ -72,10 +72,7 @@ export function StockPurchaseDetails({ id, catalogue, onSave }: {
   onSave?: (id: string, arrivedAt: string) => void;
 }) {
   const [original, setOriginal] = useState<StockPurchase | null>(null);
-  const detail = useQuery({
-    queryKey: ["stock-purchases", id],
-    queryFn: ({ signal }) => stockPurchaseRequest<StockPurchase>(`/${id}`, { signal }),
-  });
+  const detail = useQuery(stockPurchaseQuery(id));
   if (detail.isPending) return <p role="status" className="text-muted-foreground">Läser in inköp…</p>;
   if (detail.isError) return <Alert variant="destructive">
     <AlertTitle>{detail.error.message}</AlertTitle>

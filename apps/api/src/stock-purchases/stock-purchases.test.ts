@@ -1,8 +1,8 @@
 import { afterAll, expect, test } from "bun:test";
 import postgres from "postgres";
-import { recordedReceiptAmount, type StockPurchase } from "../../../../shared/stock-purchases";
-import type { StockCount } from "../../../../shared/stock-counts";
-import type { ProductList } from "../../../../shared/catalogue";
+import { recordedReceiptAmount, type StockPurchase } from "@klokkylen/contracts/stock-purchases";
+import type { StockCount } from "@klokkylen/contracts/stock-counts";
+import type { ProductList } from "@klokkylen/contracts/catalogue";
 import { createApp } from "../app";
 import { signedInAsAdmin } from "../auth/test-access";
 
@@ -237,4 +237,54 @@ integrationTest("records free cans without overwriting their default purchase pr
   expect(await listed.json() as ProductList).toMatchObject({
     products: [{ id: productId, expectedStock: 5, purchasePriceMinor: 1000 }],
   });
+});
+
+integrationTest("reads restored receipt revisions and round-trips a legacy pack's exact net and pant", async () => {
+  const can = await register();
+  const arrivedAt = new Date(Date.now() - 3_600_000).toISOString();
+  const line = { productId: can.id, quantity: 1, unitsPerPack: 3, netAmountMinor: 1000, note: "Pack discount" };
+  const response = await request("/stock-purchases", "POST", { arrivedAt, lines: [line], receiptTotalMinor: 1101 });
+  expect(response.status).toBe(201);
+  const { id } = await response.json() as { id: string };
+
+  // Older backup data includes receipt revisions without line IDs and pant stored as a line total.
+  const previousReceipt = { arrivedAt, receiptTotalMinor: 1101, receiptNote: null, lines: [{ ...line, pantMinor: 101 }] };
+  const previousInventory = {
+    values: [{ productId: can.id, at: arrivedAt.replace("Z", "+00:00"), quantity: 3, purchaseValueMinor: 1000, sellingValueMinor: null }],
+    counts: [],
+  };
+  await client!`update klokkylen.stock_purchase_lines set pant_minor = 101 where stock_purchase_id = ${id}`;
+  await client!`update klokkylen.stock_purchase_audit
+    set previous_receipt = ${client!.json(previousReceipt)}, previous_inventory = ${client!.json(previousInventory)},
+      recorded_by = 'Restored admin'
+    where stock_purchase_id = ${id}`;
+
+  const restored = await details(id);
+  expect(restored.audit[0]).toMatchObject({ previousReceipt, previousInventory, recordedBy: "Restored admin" });
+  expect(restored.audit[0]?.previousReceipt?.lines[0]).not.toHaveProperty("id");
+  expect(recordedReceiptAmount(restored)).toBe(1101);
+  const lineId = restored.lines[0]!.id;
+  const keepPant = { ...line, id: lineId, keepRecordedPant: true };
+  const correction = { arrivedAt, revision: 1, reason: "Receipt note", receiptNote: "Restored", receiptTotalMinor: 1101 };
+  expect((await request(`/stock-purchases/${id}/corrections`, "POST", { ...correction, lines: [{ ...keepPant, quantity: 2 }] })).status).toBe(400);
+  expect((await request(`/stock-purchases/${id}/corrections`, "POST", { ...correction, lines: [keepPant] })).status).toBe(201);
+  expect((await request(`/stock-purchases/${id}/corrections`, "POST", { ...correction, lines: [keepPant] })).status).toBe(409);
+
+  const revised = await details(id);
+  expect(revised.lines).toEqual([{ ...line, id: lineId, pantMinor: 101 }]);
+  expect(recordedReceiptAmount(revised)).toBe(1101);
+  expect(revised.audit).toMatchObject([
+    { revision: 2, previousReceipt: { ...previousReceipt, lines: [{ ...line, id: lineId, pantMinor: 101 }] } },
+    { revision: 1, previousReceipt, previousInventory },
+  ]);
+});
+
+integrationTest("resubmitting a stock purchase after a lost response increases stock twice", async () => {
+  const drink = await register();
+  const arrivedAt = new Date(Date.now() - 3_600_000).toISOString();
+  const receipt = { arrivedAt, lines: [{ productId: drink.id, quantity: 4, netAmountMinor: 1000 }] };
+  expect((await request("/stock-purchases", "POST", receipt)).status).toBe(201);
+  expect((await request("/stock-purchases", "POST", receipt)).status).toBe(201);
+  const products = await request("/products?q=" + encodeURIComponent(drink.name));
+  expect(await products.json()).toMatchObject({ products: [{ id: drink.id, expectedStock: 8 }] });
 });

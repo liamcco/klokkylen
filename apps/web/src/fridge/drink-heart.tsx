@@ -1,9 +1,9 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Heart } from "lucide-react";
-import type { FridgeDrink } from "../../../../shared/catalogue";
+import type { FridgeDrink } from "@klokkylen/contracts/catalogue";
 import { Button } from "~/shared/ui/button";
 import { cn } from "~/shared/utils";
-import { catalogueRequest, fridgeQuery, jsonRequest } from "../catalogue/api";
+import { catalogueRequest, fridgeQuery, jsonRequest } from "~/catalogue/api";
 
 export function DrinkHeart({ drink }: { drink: FridgeDrink }) {
   const queryClient = useQueryClient();

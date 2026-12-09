@@ -1,14 +1,13 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { PendingEmptyReport } from "../../../../shared/stock-counts";
-import { maxStockQuantity } from "../../../../shared/stock-counts";
-import { jsonRequest } from "~/shared/api";
+import type { PendingEmptyReport } from "@klokkylen/contracts/stock-counts";
+import { maxStockQuantity } from "@klokkylen/contracts/stock-counts";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
 import { Input } from "~/shared/ui/input";
 import { Label } from "~/shared/ui/label";
-import { refreshStock } from "../stock-counts/api";
-import { pendingReportsQuery, reportRequest } from "./api";
+import { pendingReportsQuery } from "./api";
+import { resolveReportOptions } from "./mutations";
 
 const dateTime = new Intl.DateTimeFormat("sv-SE", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Oslo" });
 
@@ -34,11 +33,7 @@ export function ReportsPage() {
 function ReportRow({ report }: { report: PendingEmptyReport }) {
   const [denying, setDenying] = useState(false);
   const queryClient = useQueryClient();
-  const resolve = useMutation({
-    mutationFn: (resolution: { decision: "confirmed" } | { decision: "denied"; quantity: number }) =>
-      reportRequest<{ id: string }>(`/${report.id}/resolution`, jsonRequest("POST", resolution)),
-    onSuccess: () => refreshStock(queryClient),
-  });
+  const resolve = useMutation(resolveReportOptions(queryClient, report.id));
 
   function deny(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

@@ -12,6 +12,7 @@
     "db:migrate": "drizzle-kit migrate"
   },
   "dependencies": {
+    "@klokkylen/contracts": "workspace:*",
     "drizzle-orm": "1.0.0-rc.6",
     "hono": "4.13.19",
     "openid-client": "6.8.9",

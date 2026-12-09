@@ -1,7 +1,8 @@
 import { sql, type SQLWrapper } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import type { InventoryValuation } from "../../../../shared/valuation";
-import { purchaseCostAt, sellingPriceAt, stockAt } from "../stock-purchases/queries";
+import type { InventoryValuation } from "@klokkylen/contracts/valuation";
+import { purchaseCostAt, sellingPriceAt } from "../stock-purchases/queries";
+import { stockAt } from "../inventory/stock";
 
 // The ABV column stores percentage points. A 40 mL shot at 40% ABV has 1,600 mL × percentage points.
 export const liquorShots = sql`product.volume_ml::numeric * product.alcohol_by_volume / 1600`;
@@ -73,15 +74,15 @@ export function stockAndValueAt(time: SQLWrapper) {
   `;
 }
 
-export async function valuationAt(db: PostgresJsDatabase, at: Date): Promise<InventoryValuation> {
+export async function valuationAt(db: PostgresJsDatabase, at?: Date): Promise<InventoryValuation> {
   const time = sql`valuation.at`;
   // Read all totals in one statement so they share a snapshot while records are being corrected.
-  const [totals] = await db.execute<Omit<InventoryValuation, "at">>(sql`
-    select inventory."knownPurchaseValueMinor", inventory."drinkPurchaseValueMinor", inventory."liquorPurchaseValueMinor",
+  const [totals] = await db.execute<Omit<InventoryValuation, "at"> & { at: Date }>(sql`
+    select valuation.at, inventory."knownPurchaseValueMinor", inventory."drinkPurchaseValueMinor", inventory."liquorPurchaseValueMinor",
       inventory."unknownCostUnits", inventory."unknownCostBottles", inventory."sellingValueMinor", inventory.inventory
-    from (select ${at.toISOString()}::timestamptz as at) valuation
+    from (select ${at ? sql`${at.toISOString()}::timestamptz` : sql`statement_timestamp()`} as at) valuation
     cross join lateral (${stockAndValueAt(time)}) inventory
   `);
   if (!totals) throw new Error("Valuation totals query returned no record.");
-  return { at: at.toISOString(), ...totals };
+  return { ...totals, at: totals.at.toISOString() };
 }

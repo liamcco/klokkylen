@@ -1,5 +1,5 @@
 import { queryOptions } from "@tanstack/react-query";
-import type { StockPurchaseSummary } from "../../../../shared/stock-purchases";
+import type { StockPurchase, StockPurchaseSummary } from "@klokkylen/contracts/stock-purchases";
 import { apiRequest } from "~/shared/api";
 
 export function stockPurchaseRequest<T>(path: string, init?: RequestInit) {
@@ -10,3 +10,10 @@ export const stockPurchasesQuery = queryOptions({
   queryKey: ["stock-purchases"],
   queryFn: ({ signal }) => stockPurchaseRequest<StockPurchaseSummary[]>("", { signal }),
 });
+
+export function stockPurchaseQuery(id: string) {
+  return queryOptions({
+    queryKey: [...stockPurchasesQuery.queryKey, id],
+    queryFn: ({ signal }) => stockPurchaseRequest<StockPurchase>(`/${id}`, { signal }),
+  });
+}

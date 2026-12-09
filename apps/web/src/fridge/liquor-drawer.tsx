@@ -1,10 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown } from "lucide-react";
-import type { LiquorProduct } from "../../../../shared/liquor";
+import type { LiquorProduct } from "@klokkylen/contracts/liquor";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
-import { liquorProductsQuery } from "../liquor/api";
-import { formatBottleCount } from "../liquor/format";
+import { liquorProductsQuery } from "~/liquor/api";
+import { formatBottleCount } from "~/liquor/format";
 import { ProductArt } from "./drink-art";
 import { DrinkTags } from "./drink-tags";
 import { FridgeShelf } from "./fridge-shelf";

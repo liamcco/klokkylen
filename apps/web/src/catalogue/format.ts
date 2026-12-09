@@ -1,4 +1,4 @@
-import type { Price } from "../../../../shared/catalogue";
+import type { Price } from "@klokkylen/contracts/catalogue";
 
 const currency = new Intl.NumberFormat("sv-SE", { style: "currency", currency: "SEK", currencyDisplay: "code" });
 export const formatPrice = (amountMinor: number) => currency.format(amountMinor / 100);

@@ -1,8 +1,8 @@
-import { afterAll, expect, test } from "bun:test";
+import { afterAll, expect, setSystemTime, test } from "bun:test";
 import postgres from "postgres";
-import type { StockCount } from "../../../../shared/stock-counts";
-import type { InventoryValuation } from "../../../../shared/valuation";
-import type { InventoryHistory } from "../../../../shared/history";
+import type { StockCount } from "@klokkylen/contracts/stock-counts";
+import type { InventoryValuation } from "@klokkylen/contracts/valuation";
+import type { InventoryHistory } from "@klokkylen/contracts/history";
 import { createApp } from "../app";
 import { signedInAsAdmin } from "../auth/test-access";
 
@@ -156,13 +156,19 @@ integrationTest("values full liquor bottles whether opened or unopened and flags
   const before = await valuation();
   const liquor = await register(9000, "liquor");
   await post(`/liquor/${liquor}/opening-stock`, { opened: 1, unopened: 2, costsMinor: [10000, null, 20000] });
-  expect(await valuation()).toMatchObject({
-    knownPurchaseValueMinor: before.knownPurchaseValueMinor + 30000,
-    drinkPurchaseValueMinor: before.drinkPurchaseValueMinor,
-    liquorPurchaseValueMinor: before.liquorPurchaseValueMinor + 30000,
-    unknownCostBottles: before.unknownCostBottles + 1,
-    sellingValueMinor: before.sellingValueMinor,
-  });
+  // Compare against PostgreSQL's inventory clock even when the app host is behind it.
+  setSystemTime(Date.now() - 60_000);
+  try {
+    expect(await valuation()).toMatchObject({
+      knownPurchaseValueMinor: before.knownPurchaseValueMinor + 30000,
+      drinkPurchaseValueMinor: before.drinkPurchaseValueMinor,
+      liquorPurchaseValueMinor: before.liquorPurchaseValueMinor + 30000,
+      unknownCostBottles: before.unknownCostBottles + 1,
+      sellingValueMinor: before.sellingValueMinor,
+    });
+  } finally {
+    setSystemTime();
+  }
 });
 
 integrationTest("separates cans and liquor and estimates profit from events within the chosen range", async () => {

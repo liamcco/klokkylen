@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import type { BottleCorrection, LiquorBottle } from "../../../../shared/liquor";
-import { formatPrice } from "../catalogue/format";
+import type { BottleCorrection, LiquorBottle } from "@klokkylen/contracts/liquor";
+import { formatPrice } from "~/catalogue/format";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
 import { liquorRequest, useLiquorSave } from "./api";

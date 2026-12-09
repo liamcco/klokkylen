@@ -7,9 +7,9 @@ import { scaleUtc } from "@tanstack/charts/scales/time";
 import { tooltip } from "@tanstack/charts/tooltip";
 import { curveStepAfter } from "d3-shape";
 import { useId, useMemo } from "react";
-import type { HistoryPoint, InventoryHistory } from "../../../../shared/history";
-import type { InventoryFigures, InventoryView } from "../../../../shared/valuation";
-import { formatPrice } from "../catalogue/format";
+import type { HistoryPoint, InventoryHistory } from "@klokkylen/contracts/history";
+import type { InventoryFigures, InventoryView } from "@klokkylen/contracts/valuation";
+import { formatPrice } from "~/catalogue/format";
 
 const oslo = "Europe/Oslo";
 const day = new Intl.DateTimeFormat("sv-SE", { month: "short", day: "numeric", timeZone: oslo });

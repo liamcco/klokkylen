@@ -1,36 +1,11 @@
-import { sql, type SQL, type SQLWrapper } from "drizzle-orm";
+import { asc, eq, sql, type SQLWrapper } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import type { InventoryValue, StockPurchase } from "../../../../shared/stock-purchases";
+import { stockPurchaseLines } from "../db/schema";
+import type { StoredInventorySnapshot, StoredInventoryValue } from "./storage";
+
+import { stockAt, unitsArrived } from "../inventory/stock";
 
 const units = sql`line.quantity::bigint * coalesce(line.units_per_pack, 1)`;
-
-export function unitsArrived(productId: SQLWrapper, after: SQLWrapper, through: SQLWrapper) {
-  return sql<number>`(
-    select coalesce(sum(${units}), 0)::double precision
-    from klokkylen.stock_purchase_lines line
-    join klokkylen.stock_purchases stockPurchase on stockPurchase.id = line.stock_purchase_id
-    where line.product_id = ${productId}
-      and (${after} is null or stockPurchase.arrived_at > ${after})
-      and stockPurchase.arrived_at <= ${through}
-  )`;
-}
-
-export function stockAt(productId: SQLWrapper, through: SQLWrapper): SQL<number>;
-export function stockAt(productId: SQLWrapper, through: SQLWrapper, unknownWhenUntracked: true): SQL<number | null>;
-export function stockAt(productId: SQLWrapper, through: SQLWrapper, unknownWhenUntracked = false) {
-  const unobserved = unknownWhenUntracked ? sql`nullif(arrivals.quantity, 0)` : sql`arrivals.quantity`;
-  return sql<number | null>`(
-    select coalesce(latest.quantity + arrivals.quantity, ${unobserved})
-    from (values (1)) as inventory(seed)
-    left join lateral (
-      select item.quantity, count.counted_at
-      from klokkylen.stock_count_items item join klokkylen.stock_counts count on count.id = item.count_id
-      where item.product_id = ${productId} and count.counted_at <= ${through}
-      order by count.counted_at desc, count.saved_at desc, count.id desc limit 1
-    ) latest on true
-    cross join lateral (select ${unitsArrived(productId, sql`latest.counted_at`, through)} as quantity) arrivals
-  )`;
-}
 
 export function purchaseCostAt(productId: SQLWrapper, through: SQLWrapper) {
   return sql`coalesce((
@@ -75,7 +50,7 @@ function affectedDrinks(productIds: string[]) {
 }
 
 export async function inventoryAt(db: PostgresJsDatabase, productIds: string[], at: Date) {
-  const [result] = await db.execute<{ values: InventoryValue[] }>(sql`
+  const [result] = await db.execute<{ values: StoredInventoryValue[] }>(sql`
     with events as (
       select product_id, ${at.toISOString()}::timestamptz as at from (${affectedDrinks(productIds)}) affected
     )
@@ -92,7 +67,7 @@ export async function snapshotInventory(db: PostgresJsDatabase, productIds: stri
   const lowerBound = sql`counted.previous_at`;
   const incoming = unitsArrived(sql`counted.product_id`, lowerBound, countTime);
 
-  const [snapshot] = await db.execute<StockPurchase["audit"][number]["previousInventory"]>(sql`
+  const [snapshot] = await db.execute<StoredInventorySnapshot>(sql`
     with affected as (
       ${affectedDrinks(productIds)}
     ), observations as (
@@ -137,4 +112,8 @@ export async function snapshotInventory(db: PostgresJsDatabase, productIds: stri
   `);
   if (!snapshot) throw new Error("Could not capture inventory before the stock purchase change.");
   return snapshot;
+}
+
+export function readLines(db: PostgresJsDatabase, id: string) {
+  return db.select().from(stockPurchaseLines).where(eq(stockPurchaseLines.stockPurchaseId, id)).orderBy(asc(stockPurchaseLines.position));
 }

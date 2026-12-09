@@ -1,10 +1,12 @@
 import { queryOptions } from "@tanstack/react-query";
-import type { HistoryEventPage, HistoryRange, InventoryHistory } from "../../../../shared/history";
+import type { HistoryEventPage, HistoryRange, InventoryHistory } from "@klokkylen/contracts/history";
 import { apiRequest } from "~/shared/api";
+
+export const historyQueryKey = ["history"] as const;
 
 export function inventoryHistoryQuery(range: HistoryRange) {
   return queryOptions({
-    queryKey: ["history", range],
+    queryKey: [...historyQueryKey, range],
     queryFn: ({ signal }) => apiRequest<InventoryHistory>(`/history?range=${range}`, "Det gick inte att läsa in lagerhistoriken.", { signal }),
   });
 }
@@ -18,7 +20,7 @@ export function historyEventsQuery({ range, at, older, newer, scope }: EventLogS
   if (older) params.set("older", older);
   if (newer) params.set("newer", newer);
   return queryOptions({
-    queryKey: ["history", "events", params.toString()],
+    queryKey: [...historyQueryKey, "events", params.toString()],
     queryFn: ({ signal }) => apiRequest<HistoryEventPage>(`/history/events?${params}`, "Det gick inte att läsa in lagerhändelser.", { signal }),
   });
 }

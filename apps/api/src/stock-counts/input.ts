@@ -1,4 +1,4 @@
-import { maxStockQuantity, type StockObservation } from "../../../../shared/stock-counts";
+import { maxStockQuantity, type StockObservation } from "@klokkylen/contracts/stock-counts";
 import { RequestError, readEventTime, readObject, readText, recordId } from "../http-input";
 
 export function readCountedAt(value: unknown) {
@@ -37,4 +37,19 @@ export function readCountItems(value: unknown) {
     throw new RequestError("Enter each drink once per count.");
   }
   return items;
+}
+
+export function readCorrection(body: Record<string, unknown>) {
+  const { revision } = body;
+  if (typeof revision !== "number" || !Number.isInteger(revision) || revision < 1 || revision > maxStockQuantity) {
+    throw new RequestError("Enter a valid stock count revision.");
+  }
+  const observation = readObservation(body);
+  return {
+    quantity: observation.quantity,
+    note: body.note === undefined ? undefined : observation.note,
+    openingUnitCostMinor: readOpeningUnitCost(body.openingUnitCostMinor),
+    reason: body.reason == null ? null : readText(body.reason, "Correction reason", 1000),
+    revision,
+  };
 }

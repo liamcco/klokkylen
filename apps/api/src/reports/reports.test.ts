@@ -62,7 +62,7 @@ integrationTest("reports a drink once and confirms it through a single attribute
   const { id: countId } = await decisions.find(({ status }) => status === 201)!.json();
   expect(await (await admin.request(`/stock-counts/${countId}`)).json()).toMatchObject({
     savedBy: "Admin",
-    report: { reportedBy: reporter, decision: "confirmed" },
+    report: { reportedBy: reporter, decision: "confirmed", resolvedQuantity: 0, productId: id },
     items: [{ productId: id, quantity: 0, inferredSales: 8 }],
   });
   expect(await pending(id)).toBeUndefined();
@@ -70,7 +70,7 @@ integrationTest("reports a drink once and confirms it through a single attribute
   expect((await member.request(path(id), "POST")).status).toBe(409);
 });
 
-integrationTest("requires a positive count to deny and clears pending reports when newer inventory settles them", async () => {
+integrationTest("preserves report decisions and supersedes pending reports with their stock record", async () => {
   const { admin, member, register, count, path, resolution, fridge, pending } = await setup();
   const id = await register();
   const unrelated = await register();
@@ -79,7 +79,10 @@ integrationTest("requires a positive count to deny and clears pending reports wh
   for (const quantity of [undefined, 0, -1, 1.5]) {
     expect((await admin.request(resolution(report!.id), "POST", { decision: "denied", quantity })).status).toBe(400);
   }
-  await count(unrelated, 0);
+  const { id: unrelatedCount } = await count(unrelated, 0);
+  await expect(client!`update klokkylen.empty_reports
+    set count_id = ${unrelatedCount}, decision = 'confirmed', resolved_quantity = 0
+    where id = ${report!.id}`).rejects.toMatchObject({ constraint_name: "empty_reports_resolving_observation" });
   await count(id, 6, new Date(Date.now() - 1000).toISOString());
   expect(await pending(id)).toMatchObject({ id: report!.id });
 
@@ -91,6 +94,13 @@ integrationTest("requires a positive count to deny and clears pending reports wh
     items: [{ productId: id, quantity: 3, inferredSales: 3 }],
   });
   expect(await fridge(id)).toMatchObject({ availability: "Low stock", reportedEmpty: false });
+  expect((await admin.request(`/stock-counts/${countId}/items/${id}/corrections`, "POST", {
+    revision: 1, quantity: 2,
+  })).status).toBe(201);
+  expect(await (await admin.request(`/stock-counts/${countId}`)).json()).toMatchObject({
+    report: { decision: "denied", resolvedQuantity: 3, productId: id },
+    items: [{ productId: id, quantity: 2, revision: 2 }],
+  });
 
   expect((await member.request(path(id), "POST")).status).toBe(201);
   const pendingRestock = await pending(id);
@@ -99,11 +109,23 @@ integrationTest("requires a positive count to deny and clears pending reports wh
     lines: [{ productId: id, quantity: 5, netAmountMinor: 5000 }],
   });
   expect(restock.status).toBe(201);
+  const { id: stockPurchaseId } = await restock.json();
+  const [supersededByPurchase] = await client!`select superseded_at, superseded_by_stock_purchase_id, decision
+    from klokkylen.empty_reports where id = ${pendingRestock!.id}`;
+  expect(supersededByPurchase).toMatchObject({
+    superseded_at: expect.any(Date), superseded_by_stock_purchase_id: stockPurchaseId, decision: null,
+  });
   expect(await pending(id)).toBeUndefined();
   expect(await fridge(id)).toMatchObject({ availability: "In stock", reportedEmpty: false });
 
   expect((await member.request(path(id), "POST")).status).toBe(201);
-  await count(id, 0);
+  const pendingCount = await pending(id);
+  const { id: supersedingCountId } = await count(id, 0);
+  const [supersededByCount] = await client!`select superseded_at, superseded_by_count_id, decision
+    from klokkylen.empty_reports where id = ${pendingCount!.id}`;
+  expect(supersededByCount).toMatchObject({
+    superseded_at: expect.any(Date), superseded_by_count_id: supersedingCountId, decision: null,
+  });
   expect(await pending(id)).toBeUndefined();
   expect(await fridge(id)).toMatchObject({ availability: "Sold out", reportedEmpty: false });
 });

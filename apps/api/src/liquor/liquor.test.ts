@@ -58,7 +58,7 @@ integrationTest("opening stock records individual known or unknown costs and sav
   expect(await counts(productId)).toMatchObject({ opened: 1, unopened: 2, hasOpeningStock: true });
   const stock = await bottles(productId);
   expect(stock).toHaveLength(3);
-  expect(stock.map(({ costMinor }) => costMinor)).toEqual([null, null, null]);
+  expect(stock.map(({ costMinor, origin }) => ({ costMinor, origin }))).toEqual(Array(3).fill({ costMinor: null, origin: "opening-stock" }));
   const [bottle] = stock;
   await correct(bottle!, "set-cost", "Found the original receipt", { costMinor: 18500 });
   expect((await bottles(productId))[0]).toMatchObject({ costMinor: 18500, history: [
@@ -107,7 +107,7 @@ integrationTest("counts found bottles after stock runs out and rejects a concurr
   expect((await request(`/liquor/${productId}/opening-stock`, "POST", count)).status).toBe(409);
   const stock = (await bottles(productId)).filter(({ emptiedAt }) => !emptiedAt);
   expect(stock).toHaveLength(2);
-  expect(stock.every(({ costMinor, stockPurchaseId }) => costMinor === null && stockPurchaseId === null)).toBe(true);
+  expect(stock.every(({ costMinor, stockPurchaseId, origin }) => costMinor === null && stockPurchaseId === null && origin === "stock-count")).toBe(true);
 });
 
 integrationTest("group actions use arrival order, and corrections keep their prior values", async () => {
@@ -168,6 +168,8 @@ integrationTest("stock purchase reductions preserve opened bottles, then remove 
   const openedId = await post(`/liquor/${productId}/actions`, { action: "open" });
   const initial = await bottles(productId);
   const opened = initial.find(({ id }) => id === openedId)!;
+  await expect(client!`update klokkylen.liquor_bottles set stock_purchase_line_id = ${third!.id}
+    where id = ${opened.id}`).rejects.toMatchObject({ constraint_name: "liquor_bottles_matching_stock_purchase_line" });
   const activeLine = opened.stockPurchaseLineId === first!.id ? first! : second!;
   const otherLine = activeLine.id === first!.id ? second! : first!;
 
@@ -193,7 +195,9 @@ integrationTest("stock purchase reductions preserve opened bottles, then remove 
   await correct(opened, "reverse-opening", "Opening was recorded in error");
   await post(`${path}/corrections`, removal);
   const removed = (await bottles(productId)).find(({ id }) => id === openedId);
-  expect(removed).toMatchObject({ removedAt: expect.any(String), stockPurchaseId: key, history: [
+  expect(removed).toMatchObject({
+    removedAt: expect.any(String), stockPurchaseId: key, stockPurchaseLineId: null,
+    removedStockPurchaseLineId: activeLine.id, origin: "stock-purchase", history: [
     expect.objectContaining({ action: "remove", reason: removal.reason }),
     expect.objectContaining({ action: "reverse-opening" }),
     expect.objectContaining({ action: "open" }),

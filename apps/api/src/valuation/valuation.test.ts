@@ -222,7 +222,8 @@ integrationTest("separates cans and liquor and estimates profit from events with
     sellingValueMinor: before.inventory.liquor.sellingValueMinor + 20000,
     averagePurchasePriceMinor: 1000,
   });
-  const history = await recent();
+  setSystemTime(Date.now() - 60_000);
+  const history = await recent().finally(() => setSystemTime());
   expect(history.points.at(-1)?.inventory).toEqual(after.inventory);
   expect(history.estimatedProfit.cans.amountMinor).toBe((baseline.estimatedProfit.cans.amountMinor ?? 0) + 600);
   const expectedLiquorProfit = {

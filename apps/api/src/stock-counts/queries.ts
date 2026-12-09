@@ -1,8 +1,8 @@
 import { alias } from "drizzle-orm/pg-core";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import { accountName } from "../auth/account-name";
+import { auditActorName } from "../auth/audit-actor-name";
 import { StockCountError } from "./errors";
-import { and, asc, desc, eq, getColumns, isNotNull, sql, type SQLWrapper } from "drizzle-orm";
+import { and, asc, desc, eq, isNotNull, sql, type SQLWrapper } from "drizzle-orm";
 import { emptyReports, products, stockCountCorrections, stockCountItems, stockCounts } from "../db/schema";
 import { stockAt, unitsArrived } from "../inventory/stock";
 
@@ -48,13 +48,20 @@ export async function stockCountDetails(db: PostgresJsDatabase, id: string) {
     .as("previous");
 
   const rows = await db.select({
-    count: getColumns(stockCounts),
-    savedBy: accountName(stockCounts.accountId),
+    count: {
+      id: stockCounts.id,
+      countedAt: stockCounts.countedAt,
+      savedAt: stockCounts.savedAt,
+      accountId: stockCounts.accountId,
+    },
+    savedBy: auditActorName(stockCounts.actorName),
     report: {
       id: emptyReports.id,
       reportedAt: emptyReports.reportedAt,
-      reportedBy: accountName(emptyReports.reporterId),
+      reportedBy: auditActorName(emptyReports.actorName),
       decision: emptyReports.decision,
+      productId: emptyReports.productId,
+      resolvedQuantity: emptyReports.resolvedQuantity,
     },
     item: {
       productId: stockCountItems.productId,
@@ -73,7 +80,7 @@ export async function stockCountDetails(db: PostgresJsDatabase, id: string) {
       previousOpeningUnitCostMinor: stockCountCorrections.previousOpeningUnitCostMinor,
       previousNote: stockCountCorrections.previousNote,
       reason: stockCountCorrections.reason,
-      correctedBy: accountName(stockCountCorrections.accountId, stockCountCorrections.correctedBy),
+      correctedBy: auditActorName(stockCountCorrections.actorName, stockCountCorrections.correctedBy),
       correctedAt: stockCountCorrections.correctedAt,
     },
   }).from(stockCounts)

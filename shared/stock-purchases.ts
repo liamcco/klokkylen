@@ -18,6 +18,8 @@ export type StockPurchaseReceipt = {
   arrivedAt: string;
   receiptTotalMinor: number | null;
   receiptNote: string | null;
+  legacyPantMinor?: number;
+  legacyReturnedPantMinor?: number;
   lines: StockPurchaseLine[];
 };
 

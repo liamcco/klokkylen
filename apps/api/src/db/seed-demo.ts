@@ -36,7 +36,7 @@ function generateHistory(firstDay: number) {
   const liquors = catalogue.filter(({ kind }) => kind === "liquor");
   const canPrices = cans.map((can) => ({
     productId: can.id, effectiveDate: new Date(firstDay).toISOString().slice(0, 10),
-    amountMinor: can.sellingPriceMinor, createdAt: openingAt.toISOString(),
+    priceBasis: "per-container" as const, amountMinor: can.sellingPriceMinor, createdAt: openingAt.toISOString(),
   }));
 
   const counts: (typeof stockCounts.$inferInsert)[] = [];
@@ -86,6 +86,7 @@ function generateHistory(firstDay: number) {
       const id = crypto.randomUUID();
       bottles.push({
         id, productId: drink.id, stockPurchaseId, stockPurchaseLineId, arrivedAt, accountId: null,
+        origin: stockPurchaseId ? "stock-purchase" : "opening-stock", actorName: null, removedStockPurchaseLineId: null,
         openedAt: null, emptiedAt: null, costMinor: drink.costMinor, removedAt: null, revision: 0,
       });
       poursRemaining.set(id, Math.floor(drink.volumeMl / 40));

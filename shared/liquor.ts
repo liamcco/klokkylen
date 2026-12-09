@@ -24,6 +24,8 @@ export type LiquorBottle = BottleState & {
   recordedBy: string | null;
   stockPurchaseId: string | null;
   stockPurchaseLineId: string | null;
+  removedStockPurchaseLineId: string | null;
+  origin: "stock-purchase" | "opening-stock" | "stock-count";
   removedAt: string | null;
   revision: number;
   history: {

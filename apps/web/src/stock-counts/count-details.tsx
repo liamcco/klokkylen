@@ -28,6 +28,8 @@ export function CountDetails({ id }: { id: string }) {
   const [editing, setEditing] = useState<StockCountItem | null>(null);
   const count = useQuery(stockCountQuery(id));
   const locked = count.data && isOutsideCorrectionWindow(count.data.countedAt);
+  const report = count.data?.report;
+  const resolvingItem = report && count.data?.items.find((item) => item.productId === report.productId);
 
   return (
     <div className="text-sm">
@@ -39,10 +41,12 @@ export function CountDetails({ id }: { id: string }) {
       {count.data && <>
         <p className="text-muted-foreground">Inventerad <CountTime value={count.data.countedAt} /></p>
         {count.data.savedBy && <p className="mb-2 text-muted-foreground">Sparad av {count.data.savedBy}</p>}
-        {count.data.report && <p className="mb-2 text-muted-foreground">
-          {count.data.report.decision === "confirmed" ? "Drycken rapporterades som slut och inventeringen bekräftade det. "
+        {report && <p className="mb-2 text-muted-foreground">
+          {report.decision === "confirmed" ? "Drycken rapporterades som slut och inventeringen bekräftade det. "
             : "Drycken rapporterades som slut, men det fanns dryck kvar vid inventeringen. "}
-          Rapporterad <CountTime value={count.data.report.reportedAt} />{count.data.report.reportedBy && ` av ${count.data.report.reportedBy}`}.
+          Rapporterad <CountTime value={report.reportedAt} />{report.reportedBy && ` av ${report.reportedBy}`}.
+          {resolvingItem && resolvingItem.revision > 1 &&
+            ` Beslutet grundades på det ursprungliga antalet (${report.resolvedQuantity}). Inventeringen har därefter korrigerats.`}
         </p>}
         {locked && <p className="mb-2 text-muted-foreground">Inventeringar som är äldre än 30 dagar kan bara visas.</p>}
         <ul className="divide-y rounded-lg border px-3">

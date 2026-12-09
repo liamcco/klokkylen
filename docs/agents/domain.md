@@ -22,3 +22,5 @@ Use `@klokkylen/contracts/<feature>` across workspaces. Use short relative impor
 The Drizzle check regenerates against a temporary copy of the migrations. TanStack Router generates the route tree from `apps/web/src/routes` during dev, build, and type checking. Commit the regenerated `apps/web/src/routeTree.gen.ts` with route changes. The web workflow checks it for drift.
 
 See [inventory verification](inventory-verification.md) for reproduced behaviour that needs a product decision.
+
+See the [inventory database migration runbook](inventory-database-migration.md) for the staged rollout, reconciliation and rollback steps.

@@ -28,7 +28,7 @@ function failure(code: StockCountErrorCode, error: string): StockCountErrorBody 
   return { code, error };
 }
 
-function serializeCount({ id, countedAt, savedAt, accountId }: Awaited<ReturnType<typeof saveStockCount>>): SavedStockCount {
+function serializeCount({ id, countedAt, savedAt, accountId }: Pick<Awaited<ReturnType<typeof saveStockCount>>, "id" | "countedAt" | "savedAt" | "accountId">): SavedStockCount {
   return { id, countedAt: countedAt.toISOString(), savedAt: savedAt.toISOString(), accountId };
 }
 
@@ -37,7 +37,9 @@ function serializeDetails(count: Awaited<ReturnType<typeof stockCountDetails>>):
   return {
     ...serializeCount(count),
     savedBy,
-    report: report?.decision ? { ...report, decision: report.decision, reportedAt: report.reportedAt.toISOString() } : null,
+    report: report?.decision && report.resolvedQuantity !== null
+      ? { ...report, decision: report.decision, resolvedQuantity: report.resolvedQuantity, reportedAt: report.reportedAt.toISOString() }
+      : null,
     items: items.map(({ previousCountedAt, corrections, ...item }) => ({
       ...item,
       previousCountedAt: previousCountedAt?.toISOString() ?? null,

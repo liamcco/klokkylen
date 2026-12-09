@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type { DatedHistoryEvent, HistoryEventPage, HistoryRange, InventoryHistory } from "@klokkylen/contracts/history";
+import { cataloguePriceBasis } from "../catalogue/price-basis";
 import { stockAndValueAt } from "../valuation/queries";
 import { estimatedProfitBetween } from "./profit";
 
@@ -11,7 +12,7 @@ const events = sql`
   union all
   select effective_date::timestamp at time zone 'Europe/Oslo', 'price', id, product_id
   from klokkylen.selling_prices price
-  where exists (select 1 from klokkylen.products product where product.id = price.product_id and product.kind = price.basis)
+  where exists (select 1 from klokkylen.products product where product.id = price.product_id and price.price_basis = ${cataloguePriceBasis(sql`product.kind`)})
   union all
   select action.at, action.kind, bottle.id, bottle.product_id
   from klokkylen.liquor_bottles bottle
@@ -32,21 +33,20 @@ const events = sql`
   where correction.applies and correction.at is not null
 `;
 
-function rangeStart(range: HistoryRange, through: Date) {
-  return range === "all" ? null : new Date(through.valueOf() - Number(range) * 86_400_000).toISOString();
+function rangeStart(range: HistoryRange) {
+  return range === "all" ? sql`null::timestamptz` : sql`statement_timestamp() - ${Number(range)} * interval '24 hours'`;
 }
 
 export async function inventoryHistory(db: PostgresJsDatabase, range: HistoryRange): Promise<InventoryHistory> {
-  const through = new Date();
   const [history] = await db.execute<InventoryHistory>(sql`
     with clock as (
-      select ${through.toISOString()}::timestamptz as ends_at
+      select statement_timestamp() as ends_at
     ), dated_events as (
       select distinct at
       from (${events}) event cross join clock
-      where at <= clock.ends_at and at >= coalesce(${rangeStart(range, through)}::timestamptz, '-infinity')
+      where at <= clock.ends_at and at >= coalesce(${rangeStart(range)}, '-infinity')
     ), bounds as (
-      select coalesce(${rangeStart(range, through)}::timestamptz,
+      select coalesce(${rangeStart(range)},
         (select min(at) - interval '1 hour' from dated_events), ends_at - interval '24 hours') as starts_at, ends_at
       from clock
     ), times as (
@@ -81,7 +81,6 @@ function cursorFor({ at, kind, id }: DatedHistoryEvent) {
 export async function historyEvents(db: PostgresJsDatabase, range: HistoryRange, {
   at, older, newer, liquorOnly,
 }: { at?: string; older?: EventCursor; newer?: EventCursor; liquorOnly?: boolean }): Promise<HistoryEventPage> {
-  const through = new Date();
   const cursor = older ?? newer;
   const direction = newer ? sql`asc` : sql`desc`;
   // Include kind and ID so simultaneous events can span multiple pages.
@@ -97,36 +96,35 @@ export async function historyEvents(db: PostgresJsDatabase, range: HistoryRange,
   )` : sql``;
   const rows = await db.execute<DatedHistoryEvent>(sql`
     select to_jsonb(page.at) as at, page.kind, page.id,
-      page.product_id as "productId", product.name as "productName", account.display_name as "actorName"
+      page.product_id as "productId", product.name as "productName", case page.kind
+        when 'stock-purchase' then (select actor_name from klokkylen.stock_purchases where id = page.id)
+        when 'stock-count' then (select actor_name from klokkylen.stock_counts where id = page.id)
+        when 'price' then (select actor_name from klokkylen.selling_prices where id = page.id)
+        when 'bottle-arrival' then (select actor_name from klokkylen.liquor_bottles where id = page.id)
+        else (
+          select coalesce(audit.recorded_by, audit.actor_name) from klokkylen.liquor_bottle_history audit
+          where audit.bottle_id = page.id and case page.kind
+            when 'bottle-open' then audit.action = 'open'
+            when 'bottle-empty' then audit.action in ('empty', 'correct-emptying')
+            when 'bottle-open-reversed' then audit.action = 'reverse-opening'
+              and (audit.previous->>'openedAt')::timestamptz = page.at
+            when 'bottle-empty-restored' then audit.action = 'restore'
+              and (audit.previous->>'emptiedAt')::timestamptz = page.at
+            else false end
+          order by audit.revision desc limit 1
+        )
+      end as "actorName"
     from (
       select event.* from (${events}) event
-      where event.at <= ${through.toISOString()}::timestamptz
+      where event.at <= statement_timestamp()
         ${at ? sql`and event.at = ${at}::timestamptz`
-          : sql`and event.at >= coalesce(${rangeStart(range, through)}::timestamptz, '-infinity')`}
+          : sql`and event.at >= coalesce(${rangeStart(range)}, '-infinity')`}
         ${liquorFilter}
         ${edge}
       order by event.at ${direction}, event.kind ${direction}, event.id ${direction}
       limit ${pageSize + 1}
     ) page
     left join klokkylen.products product on product.id = page.product_id
-    left join klokkylen.accounts account on account.id = case page.kind
-      when 'stock-purchase' then (select account_id from klokkylen.stock_purchases where id = page.id)
-      when 'stock-count' then (select account_id from klokkylen.stock_counts where id = page.id)
-      when 'price' then (select account_id from klokkylen.selling_prices where id = page.id)
-      when 'bottle-arrival' then (select account_id from klokkylen.liquor_bottles where id = page.id)
-      else (
-        select audit.account_id from klokkylen.liquor_bottle_history audit
-        where audit.bottle_id = page.id and case page.kind
-          when 'bottle-open' then audit.action = 'open'
-          when 'bottle-empty' then audit.action in ('empty', 'correct-emptying')
-          when 'bottle-open-reversed' then audit.action = 'reverse-opening'
-            and (audit.previous->>'openedAt')::timestamptz = page.at
-          when 'bottle-empty-restored' then audit.action = 'restore'
-            and (audit.previous->>'emptiedAt')::timestamptz = page.at
-          else false end
-        order by audit.revision desc limit 1
-      )
-    end
     order by page.at ${direction}, page.kind ${direction}, page.id ${direction}
   `);
   const page = rows.slice(0, pageSize);

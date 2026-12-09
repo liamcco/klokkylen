@@ -6,9 +6,53 @@ import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
 
 const previewAspectRatio = 3 / 4;
+// The live crop can change shortly after playback begins, even without a resize event.
+const cameraWarmupMs = 650;
+const cameraResizeQuietMs = 200;
+const cameraMaxWarmupMs = 1200;
 
 function getVideoAspectRatio(video: HTMLVideoElement) {
   if (video.videoWidth && video.videoHeight) return video.videoWidth / video.videoHeight;
+}
+
+function waitForPreview(video: HTMLVideoElement, signal: AbortSignal) {
+  return new Promise<void>((resolve) => {
+    let frameCallback: number | undefined;
+    let firstFrameAt: number | undefined;
+    let timer: number | undefined;
+
+    function finish() {
+      window.clearTimeout(timer);
+      if (frameCallback !== undefined) video.cancelVideoFrameCallback(frameCallback);
+      video.removeEventListener("playing", onFirstFrame);
+      video.removeEventListener("resize", scheduleReveal);
+      signal.removeEventListener("abort", finish);
+      resolve();
+    }
+
+    function scheduleReveal() {
+      if (firstFrameAt === undefined) return;
+      window.clearTimeout(timer);
+      const elapsed = performance.now() - firstFrameAt;
+      const remainingWarmup = Math.max(cameraWarmupMs - elapsed, cameraResizeQuietMs);
+      const delay = Math.min(remainingWarmup, cameraMaxWarmupMs - elapsed);
+      timer = window.setTimeout(finish, delay);
+    }
+
+    function onFirstFrame() {
+      frameCallback = undefined;
+      firstFrameAt = performance.now();
+      scheduleReveal();
+    }
+
+    video.addEventListener("resize", scheduleReveal);
+    signal.addEventListener("abort", finish, { once: true });
+    if (typeof video.requestVideoFrameCallback === "function") {
+      frameCallback = video.requestVideoFrameCallback(onFirstFrame);
+    } else {
+      video.addEventListener("playing", onFirstFrame, { once: true });
+    }
+  });
 }
 
 type ScanSession = {
@@ -47,15 +91,10 @@ function CameraPreview({ onFrame }: CameraProps) {
     const { signal } = scan;
     let stream: MediaStream | undefined;
     let controls: IScannerControls | undefined;
-    let firstFrame: number | undefined;
 
     const stop = () => {
       scan.abort();
       controls?.stop();
-      if (firstFrame !== undefined) {
-        preview.cancelVideoFrameCallback(firstFrame);
-        firstFrame = undefined;
-      }
       stream?.getTracks().forEach((track) => track.stop());
       if (preview.srcObject === stream) preview.srcObject = null;
     };
@@ -72,14 +111,12 @@ function CameraPreview({ onFrame }: CameraProps) {
         return;
       }
 
-      firstFrame = preview.requestVideoFrameCallback?.((_, { width, height }) => {
-        firstFrame = undefined;
-        if (signal.aborted) return;
-        setVideoAspectRatio(getVideoAspectRatio(preview) ?? width / height);
-        setReady(true);
-      });
+      const settled = waitForPreview(preview, signal);
       preview.srcObject = stream;
-      await preview.play();
+      await Promise.all([preview.play(), settled]);
+      if (signal.aborted) return;
+      setVideoAspectRatio(getVideoAspectRatio(preview));
+      setReady(true);
     }
 
     async function start(preview: HTMLVideoElement) {
@@ -122,14 +159,7 @@ function CameraPreview({ onFrame }: CameraProps) {
       ) : (
         <div style={{ aspectRatio: previewAspectRatio }}
           className="relative mx-auto grid w-full max-w-[48.75dvh] place-items-center overflow-hidden rounded-xl bg-muted">
-          {/* Size the video box to cover the preview before revealing the first frame. */}
           <video ref={video} autoPlay muted playsInline
-            onPlaying={(event) => {
-              const preview = event.currentTarget;
-              if (typeof preview.requestVideoFrameCallback === "function") return;
-              setVideoAspectRatio(getVideoAspectRatio(preview));
-              setReady(true);
-            }}
             onResize={(event) => {
               const aspectRatio = getVideoAspectRatio(event.currentTarget);
               if (aspectRatio !== undefined) setVideoAspectRatio(aspectRatio);

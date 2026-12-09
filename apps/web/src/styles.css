@@ -83,6 +83,14 @@
     padding-bottom: 0;
   }
 
+  .dialog-body:has(> .dialog-actions:first-child) {
+    padding-top: 0;
+  }
+
+  .dialog-body > .dialog-actions:first-child {
+    border-top: 0;
+  }
+
   .dialog-actions {
     @apply sticky bottom-0 z-10 flex flex-wrap items-center justify-end gap-2 border-t bg-card py-3;
     margin-inline: calc(-1 * var(--dialog-gutter));

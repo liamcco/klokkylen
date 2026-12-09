@@ -1,6 +1,6 @@
 import { useState, useSyncExternalStore } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { LayoutGrid, List, RefreshCw, ScanBarcode } from "lucide-react";
+import { LayoutGrid, List, ScanBarcode } from "lucide-react";
 import { shelves, type FridgeDrink } from "@klokkylen/contracts/catalogue";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
@@ -85,37 +85,34 @@ export function FridgePage() {
 
   return (
     <>
-      <header className="mb-5 flex flex-wrap items-center justify-between gap-3">
+      <header className="mb-5">
         <h1>Klokkylen</h1>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" aria-haspopup="dialog" onClick={() => setScanning(true)}>
+      </header>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div role="group" aria-label="Visning" className="flex w-fit gap-1 rounded-full bg-muted p-1">
+          <Button size="sm" className="px-1.5 sm:px-3" variant={view === "fridge" ? "default" : "ghost"} aria-pressed={view === "fridge"}
+            onClick={() => setView("fridge")}><LayoutGrid aria-hidden="true" className="hidden sm:block" />Kyl</Button>
+          <Button size="sm" className="px-1.5 sm:px-3" variant={view === "list" ? "default" : "ghost"} aria-pressed={view === "list"}
+            onClick={() => setView("list")}><List aria-hidden="true" className="hidden sm:block" />Lista</Button>
+        </div>
+        <div className="flex flex-wrap gap-1 sm:gap-2">
+          <Button size="sm" className="px-1.5 sm:px-3" variant="outline" aria-haspopup="dialog" onClick={() => setScanning(true)}>
             <ScanBarcode aria-hidden="true" />
-            Skanna kod
+            Skanna
           </Button>
           <WishDialog />
-          <Button variant="ghost" disabled={query.isFetching} onClick={() => void query.refetch()}>
-            <RefreshCw aria-hidden="true" /> Uppdatera kylen
-          </Button>
         </div>
-      </header>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <div role="group" aria-label="Visning" className="flex w-fit gap-1 rounded-full bg-muted p-1">
-          <Button size="sm" variant={view === "fridge" ? "default" : "ghost"} aria-pressed={view === "fridge"}
-            onClick={() => setView("fridge")}><LayoutGrid />Kyl</Button>
-          <Button size="sm" variant={view === "list" ? "default" : "ghost"} aria-pressed={view === "list"}
-            onClick={() => setView("list")}><List />Lista</Button>
-        </div>
-        {view === "list" && (
-          <Label className="flex flex-wrap items-center gap-2">Sortera efter
-            <NativeSelect value={sort} onChange={(event) => setSort(event.target.value as DrinkSort | "shelf")}>
-              <NativeSelectOption value="shelf">Hyllplan</NativeSelectOption>
-              {Object.entries(drinkSorts).map(([value, { label }]) => (
-                <NativeSelectOption key={value} value={value}>{label}</NativeSelectOption>
-              ))}
-            </NativeSelect>
-          </Label>
-        )}
       </div>
+      {view === "list" && (
+        <Label className="mb-3 flex flex-wrap items-center gap-2">Sortera efter
+          <NativeSelect value={sort} onChange={(event) => setSort(event.target.value as DrinkSort | "shelf")}>
+            <NativeSelectOption value="shelf">Hyllplan</NativeSelectOption>
+            {Object.entries(drinkSorts).map(([value, { label }]) => (
+              <NativeSelectOption key={value} value={value}>{label}</NativeSelectOption>
+            ))}
+          </NativeSelect>
+        </Label>
+      )}
       {query.isPending && <p role="status" className="py-4 text-muted-foreground">Läser in drycker…</p>}
       {query.isError && (
         <Alert variant="destructive">
@@ -145,7 +142,7 @@ export function FridgePage() {
         {session?.admin && <LiquorDrawer view={view} perPage={perPage} />}
       </div>
       <AppDialog open={scanning || Boolean(drink)} onClose={() => { setScanning(false); setSelected(null); }}
-        title={scanning ? "Skanna kod" : drink?.name ?? "Dryck"}
+        title={scanning ? "Skanna" : drink?.name ?? "Dryck"}
         description={scanning ? "Rikta kameran mot streckkoden på burken eller flaskan." : undefined}>
         {scanning ? <FridgeScanner onMatch={openScannedDrink} /> : drink && <DrinkDetails key={drink.id} drink={drink} />}
       </AppDialog>

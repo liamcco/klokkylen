@@ -12,6 +12,7 @@ import { ApiError } from "~/shared/api";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
 import { Form } from "~/shared/ui/form";
+import { AppDialog } from "~/shared/ui/dialog";
 import { Input } from "~/shared/ui/input";
 import { useDraftGuard } from "~/stock-records/use-draft-guard";
 import { finishStockCountDraft, reviewStockCountDraft, stockCountDraftQuery, stockCountEditorQuery } from "./api";
@@ -46,6 +47,7 @@ export function CountForm({ id, editorId, onSave, onCancel, onDiscard }: {
   const [review, setReview] = useState<(StockCountDraftReview & { partial: boolean }) | null>(null);
   const reviewedRevision = useRef<number | null>(null);
   const [busy, setBusy] = useState(false);
+  const [confirming, setConfirming] = useState<"finish" | "partial" | null>(null);
   const [inputError, setInputError] = useState<string | null>(null);
   const queryClient = useQueryClient();
   const catalogue = useQuery(productsQuery);
@@ -203,7 +205,9 @@ export function CountForm({ id, editorId, onSave, onCancel, onDiscard }: {
     </div>}
     <Form submit={(event) => {
       const { submitter } = event.nativeEvent as SubmitEvent;
-      return submit(review?.partial ?? (submitter instanceof HTMLButtonElement && submitter.value === "partial"));
+      const partial = review?.partial ?? (submitter instanceof HTMLButtonElement && submitter.value === "partial");
+      if (busy || adding) return;
+      setConfirming(partial ? "partial" : "finish");
     }}>
       <fieldset disabled={busy || adding} className="min-w-0">
         {!review && (listed.length ? <ul aria-label="Räknade drycker" className="divide-y border-y">
@@ -228,7 +232,7 @@ export function CountForm({ id, editorId, onSave, onCancel, onDiscard }: {
             </details>
             {conflictActions(drink.id)}
           </li>)}
-        </ul> : !adding && catalogue.isSuccess && <p className="rounded-xl border border-dashed bg-muted/20 p-4 text-sm text-muted-foreground">
+        </ul> : !adding && catalogue.isSuccess && <p className="mb-4 rounded-xl border border-dashed bg-muted/20 p-4 text-sm text-muted-foreground">
           {drinks.length ? "Lägg till dryckerna du hittar i kylen och reservlagret." : "Registrera en dryck i produktkatalogen för att börja inventera."}
         </p>)}
         {!review && Object.keys(pending).filter((productId) => !byId.has(productId)).map((productId) => {
@@ -251,7 +255,6 @@ export function CountForm({ id, editorId, onSave, onCancel, onDiscard }: {
                 return <li key={drink.id} className="grid grid-cols-[minmax(0,1fr)_auto_5.5rem] items-center gap-2 px-2 py-3">
                   <div><p className="font-semibold">{drink.name}</p>
                     <p className="text-xs text-muted-foreground">Förväntat lager: {drink.expectedStock}</p>
-                    {row && <RowActivity row={row} />}
                   </div>
                   <Button type="button" variant={(pending[drink.id]?.quantity ?? row?.quantity?.toString()) === "0" ? "default" : "outline"}
                     className="h-11" aria-label={`Slut för ${drink.name}`} onClick={() => {
@@ -300,6 +303,20 @@ export function CountForm({ id, editorId, onSave, onCancel, onDiscard }: {
         </div>
       </fieldset>
     </Form>
+    <AppDialog open={confirming !== null} onClose={() => setConfirming(null)} centered
+      title={confirming === "partial" ? "Spara delinventering?" : "Slutför inventering?"}
+      description={confirming === "partial"
+        ? "Drycker med antal sparas. Drycker utan antal räknas inte med. Utkastet stängs för alla."
+        : "Alla räknade drycker sparas. Utkastet stängs för alla."}>
+      <div className="dialog-actions">
+        <Button type="button" variant="outline" className="h-11" onClick={() => setConfirming(null)}>Avbryt</Button>
+        <Button type="button" className="h-11" onClick={() => {
+          const partial = confirming === "partial";
+          setConfirming(null);
+          void submit(partial);
+        }}>{confirming === "partial" ? "Spara delinventering" : "Slutför inventering"}</Button>
+      </div>
+    </AppDialog>
     {scanning && <ProductScanner accepts={(product) => product.kind === "unit"}
       rejection={() => "Streckkoden hör till sprit. Sprit inventeras på sidan Sprit."} onDone={() => setScanning(false)}>
       {(drink, close) => <ScannedCountEntry key={drink.id}

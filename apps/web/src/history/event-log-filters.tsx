@@ -67,12 +67,12 @@ function EventDates({ filter: { range, from, through }, onChange }: { filter: Da
       <ChevronDown aria-hidden="true" className="text-muted-foreground" />
     </PopoverTrigger>
     <PopoverContent align="end" aria-label="Filtrera efter datum" className="w-72 max-w-[calc(100vw-2rem)] border bg-card text-foreground">
-      <form className="grid gap-3" onSubmit={(event) => {
+      <form className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3" onSubmit={(event) => {
         event.preventDefault();
         setOpen(false);
         onChange(draft);
       }}>
-        <Label className="grid gap-1.5">
+        <Label className="grid min-w-0 gap-1.5">
           Period
           <NativeSelect value={draft.range} className="w-full" onChange={(event) => {
             setDraft({ range: readHistoryRange(event.target.value) ?? "all" });
@@ -82,12 +82,12 @@ function EventDates({ filter: { range, from, through }, onChange }: { filter: Da
             </NativeSelectOption>)}
           </NativeSelect>
         </Label>
-        <Label className="grid gap-1.5">
+        <Label className="grid min-w-0 gap-1.5">
           Från datum
           <Input type="date" lang="sv-SE" value={draft.from ?? ""} max={draft.through ?? "9999-12-31"}
             onChange={(event) => setDraft({ ...draft, range: "all", from: event.target.value || undefined })} />
         </Label>
-        <Label className="grid gap-1.5">
+        <Label className="grid min-w-0 gap-1.5">
           Till datum
           <Input type="date" lang="sv-SE" value={draft.through ?? ""} min={draft.from} max="9999-12-31"
             onChange={(event) => setDraft({ ...draft, range: "all", through: event.target.value || undefined })} />

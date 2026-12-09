@@ -56,10 +56,16 @@ function Receipt({ receipt, catalogue }: { receipt: StockPurchaseReceipt; catalo
         })}
       </ul>
       <dl className="grid w-fit grid-cols-[1fr_auto] gap-x-5 gap-y-1 tabular-nums">
-        <dt>Beräknad kvittosumma</dt><dd>{formatPrice(recorded)}</dd>
+        <dt>Summa kvittorader</dt><dd>{formatPrice(recorded)}</dd>
+        {receipt.legacyPantMinor !== undefined && <>
+          <dt>Tidigare angiven pant</dt><dd>{formatPrice(receipt.legacyPantMinor)}</dd>
+        </>}
+        {receipt.legacyReturnedPantMinor !== undefined && <>
+          <dt>Tidigare angiven returpant</dt><dd>{formatPrice(receipt.legacyReturnedPantMinor)}</dd>
+        </>}
         {receipt.receiptTotalMinor !== null && <>
           <dt>Tidigare angiven kvittosumma</dt><dd>{formatPrice(receipt.receiptTotalMinor)}</dd>
-          <dt>Skillnad mot kvittosumman</dt><dd>{formatPrice(receipt.receiptTotalMinor - recorded)}</dd>
+          <dt>Skillnad mot radernas summa</dt><dd>{formatPrice(receipt.receiptTotalMinor - recorded)}</dd>
         </>}
       </dl>
       {receipt.receiptNote && <p className="whitespace-pre-wrap wrap-anywhere">{receipt.receiptNote}</p>}

@@ -1,7 +1,7 @@
 import { getColumns, and, asc, desc, eq, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { Hono, type Context } from "hono";
-import { accountName } from "../auth/account-name";
+import { auditActorName } from "../auth/audit-actor-name";
 import type { ViewerEnv } from "../auth/viewer";
 import { catalogueTags } from "../catalogue/queries";
 import { maxLiquorBottlesPerEntry, type LiquorBottle } from "@klokkylen/contracts/liquor";
@@ -81,9 +81,9 @@ export function liquorRoutes(db: PostgresJsDatabase | undefined) {
     const productId = recordId(c.req.param("productId"));
     const detail = await db.transaction(async (tx) => {
       await requireLiquor(tx, productId);
-      const rows = await tx.select({ ...getColumns(liquorBottles), recordedBy: accountName(liquorBottles.accountId) }).from(liquorBottles).where(eq(liquorBottles.productId, productId))
+      const rows = await tx.select({ ...getColumns(liquorBottles), recordedBy: auditActorName(liquorBottles.actorName) }).from(liquorBottles).where(eq(liquorBottles.productId, productId))
         .orderBy(asc(liquorBottles.arrivedAt), asc(liquorBottles.id));
-      const history = await tx.select({ entry: { ...getColumns(liquorBottleHistory), recordedBy: accountName(liquorBottleHistory.accountId, liquorBottleHistory.recordedBy) } }).from(liquorBottleHistory)
+      const history = await tx.select({ entry: { ...getColumns(liquorBottleHistory), recordedBy: auditActorName(liquorBottleHistory.actorName, liquorBottleHistory.recordedBy) } }).from(liquorBottleHistory)
         .innerJoin(liquorBottles, eq(liquorBottles.id, liquorBottleHistory.bottleId))
         .where(eq(liquorBottles.productId, productId)).orderBy(desc(liquorBottleHistory.revision));
       const byBottle = new Map<string, LiquorBottle["history"]>();
@@ -92,11 +92,11 @@ export function liquorRoutes(db: PostgresJsDatabase | undefined) {
         entries.push(serializeBottleHistory(entry));
         byBottle.set(bottleId, entries);
       }
-      const [opening] = await tx.select({ recordedAt: liquorOpeningStock.recordedAt, recordedBy: accountName(liquorOpeningStock.accountId) })
+      const [opening] = await tx.select({ recordedAt: liquorOpeningStock.recordedAt, recordedBy: auditActorName(liquorOpeningStock.actorName) })
         .from(liquorOpeningStock).where(eq(liquorOpeningStock.productId, productId));
       return {
         opening: opening ?? null,
-        bottles: rows.map(({ productId: _productId, ...bottle }) => ({ ...bottle, history: byBottle.get(bottle.id) ?? [] })),
+        bottles: rows.map(({ productId: _productId, actorName: _actorName, ...bottle }) => ({ ...bottle, history: byBottle.get(bottle.id) ?? [] })),
       };
     }, { isolationLevel: "repeatable read", accessMode: "read only" });
     return c.json(detail);
@@ -140,8 +140,9 @@ export function liquorRoutes(db: PostgresJsDatabase | undefined) {
         if (!entry) throw new RequestError("Opening stock has already been recorded for this liquor.", 409);
       }
       if (costs.length) {
+        const origin: Bottle["origin"] = opening ? "opening-stock" : "stock-count";
         await tx.insert(liquorBottles).values(costs.map((costMinor, index) => ({
-          productId, accountId, arrivedAt: recordedAt, openedAt: index < opened ? recordedAt : null, costMinor,
+          productId, accountId, origin, arrivedAt: recordedAt, openedAt: index < opened ? recordedAt : null, costMinor,
         })));
       }
     });

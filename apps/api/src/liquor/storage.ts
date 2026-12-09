@@ -1,5 +1,6 @@
 import type { LiquorBottle } from "@klokkylen/contracts/liquor";
 
+// Version 1 JSON in liquor_bottle_history. Event queries also read these persisted fields.
 export type StoredBottleState = {
   openedAt: string | null;
   emptiedAt: string | null;

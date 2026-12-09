@@ -1,11 +1,11 @@
 import { and, eq, inArray, isNull, lt, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { visibleFridgeDrink } from "../catalogue/queries";
-import { emptyReports, products } from "../db/schema";
+import { emptyReports, products, stockCounts } from "../db/schema";
 import { RequestError } from "../http-input";
 import { expectedStock } from "../stock-counts/queries";
 
-export const pendingReport = isNull(emptyReports.countId);
+export const pendingReport = and(isNull(emptyReports.countId), isNull(emptyReports.supersededAt));
 
 export const hasPendingReport = sql<boolean>`exists (select 1 from ${emptyReports}
   where ${emptyReports.productId} = ${products.id} and ${pendingReport})`;
@@ -27,11 +27,23 @@ export function pendingReportStock(db: PostgresJsDatabase, productIds: string[])
     .where(and(inArray(products.id, productIds), hasPendingReport));
 }
 
-export async function clearPendingReports(db: PostgresJsDatabase, productIds: string[], countedAt?: Date) {
+export async function supersedePendingReports(
+  db: PostgresJsDatabase,
+  productIds: string[],
+  source: { countId: string } | { stockPurchaseId: string },
+) {
   if (!productIds.length) return;
-  await db.delete(emptyReports).where(and(
+  const countTime = "countId" in source
+    ? db.select({ countedAt: stockCounts.countedAt }).from(stockCounts).where(eq(stockCounts.id, source.countId))
+    : undefined;
+  await db.update(emptyReports).set({
+    supersededAt: sql`clock_timestamp()`,
+    ...("countId" in source
+      ? { supersededByCountId: source.countId }
+      : { supersededByStockPurchaseId: source.stockPurchaseId }),
+  }).where(and(
     inArray(emptyReports.productId, productIds),
     pendingReport,
-    countedAt && lt(emptyReports.reportedAt, countedAt),
+    countTime && lt(emptyReports.reportedAt, countTime),
   ));
 }

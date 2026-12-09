@@ -254,6 +254,7 @@ integrationTest("reads restored receipt revisions and round-trips a legacy pack'
     counts: [],
   };
   await client!`update klokkylen.stock_purchase_lines set pant_minor = 101 where stock_purchase_id = ${id}`;
+  await client!`update klokkylen.stock_purchases set pant_minor = 101, returned_pant_minor = 50 where id = ${id}`;
   await client!`update klokkylen.stock_purchase_audit
     set previous_receipt = ${client!.json(previousReceipt)}, previous_inventory = ${client!.json(previousInventory)},
       recorded_by = 'Restored admin'
@@ -262,6 +263,7 @@ integrationTest("reads restored receipt revisions and round-trips a legacy pack'
   const restored = await details(id);
   expect(restored.audit[0]).toMatchObject({ previousReceipt, previousInventory, recordedBy: "Restored admin" });
   expect(restored.audit[0]?.previousReceipt?.lines[0]).not.toHaveProperty("id");
+  expect(restored).toMatchObject({ legacyPantMinor: 101, legacyReturnedPantMinor: 50 });
   expect(recordedReceiptAmount(restored)).toBe(1101);
   const lineId = restored.lines[0]!.id;
   const keepPant = { ...line, id: lineId, keepRecordedPant: true };
@@ -274,7 +276,10 @@ integrationTest("reads restored receipt revisions and round-trips a legacy pack'
   expect(revised.lines).toEqual([{ ...line, id: lineId, pantMinor: 101 }]);
   expect(recordedReceiptAmount(revised)).toBe(1101);
   expect(revised.audit).toMatchObject([
-    { revision: 2, previousReceipt: { ...previousReceipt, lines: [{ ...line, id: lineId, pantMinor: 101 }] } },
+    { revision: 2, previousReceipt: {
+      ...previousReceipt, legacyPantMinor: 101, legacyReturnedPantMinor: 50,
+      lines: [{ ...line, id: lineId, pantMinor: 101 }],
+    } },
     { revision: 1, previousReceipt, previousInventory },
   ]);
 });

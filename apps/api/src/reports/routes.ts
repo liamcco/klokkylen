@@ -1,7 +1,7 @@
 import { asc, eq } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { Hono } from "hono";
-import { accountName } from "../auth/account-name";
+import { auditActorName } from "../auth/audit-actor-name";
 import { signInRequired, type ViewerEnv } from "../auth/viewer";
 import { emptyReports, products } from "../db/schema";
 import { RequestError, readBody, recordId } from "../http-input";
@@ -31,7 +31,7 @@ export function reportRoutes(db: PostgresJsDatabase | undefined) {
     productId: emptyReports.productId,
     productName: products.name,
     reportedAt: emptyReports.reportedAt,
-    reportedBy: accountName(emptyReports.reporterId),
+    reportedBy: auditActorName(emptyReports.actorName),
   }).from(emptyReports).innerJoin(products, eq(products.id, emptyReports.productId))
     .where(pendingReport).orderBy(asc(emptyReports.reportedAt), asc(emptyReports.id))));
 

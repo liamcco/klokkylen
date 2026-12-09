@@ -1,10 +1,12 @@
 import type { StockPurchase } from "@klokkylen/contracts/stock-purchases";
 
-// JSON written to stock_purchase_audit. Keep existing field names readable across releases.
+// Version 1 JSON in stock_purchase_audit. Legacy snapshots may omit receipt line IDs and header pant.
 export type StoredReceipt = {
   arrivedAt: string;
   receiptTotalMinor: number | null;
   receiptNote: string | null;
+  legacyPantMinor?: number;
+  legacyReturnedPantMinor?: number;
   lines: {
     id?: string;
     productId: string;
@@ -37,10 +39,21 @@ export type StoredInventorySnapshot = {
 };
 
 export function serializeReceipt(
-  { arrivedAt, receiptTotalMinor, receiptNote }: { arrivedAt: Date; receiptTotalMinor: number | null; receiptNote: string | null },
+  { arrivedAt, receiptTotalMinor, receiptNote, pantMinor, returnedPantMinor }: {
+    arrivedAt: Date;
+    receiptTotalMinor: number | null;
+    receiptNote: string | null;
+    pantMinor: number | null;
+    returnedPantMinor: number;
+  },
   lines: StoredReceipt["lines"],
 ): StoredReceipt {
-  return { arrivedAt: arrivedAt.toISOString(), receiptTotalMinor, receiptNote, lines };
+  return {
+    arrivedAt: arrivedAt.toISOString(), receiptTotalMinor, receiptNote,
+    ...(pantMinor !== null && { legacyPantMinor: pantMinor }),
+    ...(returnedPantMinor !== 0 && { legacyReturnedPantMinor: returnedPantMinor }),
+    lines,
+  };
 }
 
 type AuditRow = {

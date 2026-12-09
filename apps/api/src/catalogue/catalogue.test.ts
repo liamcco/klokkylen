@@ -128,6 +128,9 @@ integrationTest("validates product kind, shelf and barcode type", async () => {
 });
 
 integrationTest("protects the Alcohol-free shelf and updates drink measurements", async () => {
+  await expect(client!`insert into klokkylen.products (name, kind, shelf, container)
+    values ('Legacy unknown ABV', 'unit', 'alcohol-free', 'can')`)
+    .rejects.toMatchObject({ constraint_name: "products_alcohol_free_explicit_zero_abv" });
   const name = "Sparkling water " + crypto.randomUUID();
   const product = { ...sample, name, shelf: "alcohol-free", volumeMl: 330, barcodes: [] };
   expect((await request("", "POST", { ...product, alcoholByVolume: 4.5 })).status).toBe(400);

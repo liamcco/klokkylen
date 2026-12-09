@@ -6,7 +6,7 @@ const url = process.env.CATALOGUE_TEST_DATABASE_URL;
 const client = url ? postgres(url) : undefined;
 afterAll(async () => client?.end());
 
-test.skipIf(!client)("attributes original records and corrections to the signed-in accounts and shows their current names", async () => {
+test.skipIf(!client)("attributes original records and corrections to the signed-in accounts and keeps their names at the time of each record", async () => {
   const { signIn } = memberTestApp(client!);
   const original = await signIn({ admin: true, name: "Original Admin" });
   const editor = await signIn({ admin: true, name: "Correcting Admin" });
@@ -34,14 +34,14 @@ test.skipIf(!client)("attributes original records and corrections to the signed-
   };
   expect(await read(`/products/${productId}/changes`)).toMatchObject([
     { action: "deactivate", recordedBy: "Correcting Admin" },
-    { action: "register", recordedBy: "Renamed Admin" },
+    { action: "register", recordedBy: "Original Admin" },
   ]);
-  expect(await read(`/products/${productId}/prices`)).toMatchObject([{ createdBy: "Renamed Admin" }]);
+  expect(await read(`/products/${productId}/prices`)).toMatchObject([{ createdBy: "Original Admin" }]);
   expect(await read(`/stock-counts/${count.id}`)).toMatchObject({
-    savedBy: "Renamed Admin",
+    savedBy: "Original Admin",
     items: [{ corrections: [{ correctedBy: "Correcting Admin" }] }],
   });
   expect(await read(`/history/events?at=${encodeURIComponent(count.countedAt)}`)).toMatchObject({
-    events: [{ id: count.id, actorName: "Renamed Admin" }],
+    events: [{ id: count.id, actorName: "Original Admin" }],
   });
 });

@@ -42,8 +42,8 @@ export async function reconcileStockPurchaseBottles(
   const added = quantity - kept.length;
   if (added > 0) {
     await db.execute(sql`
-      insert into ${liquorBottles} (product_id, stock_purchase_id, stock_purchase_line_id, arrived_at, cost_minor, account_id)
-      select ${line.productId}, ${line.stockPurchaseId}, ${line.id}, ${arrivedAt.toISOString()}, ${unitCost}, ${accountId}::uuid
+      insert into ${liquorBottles} (product_id, stock_purchase_id, stock_purchase_line_id, arrived_at, cost_minor, account_id, origin)
+      select ${line.productId}, ${line.stockPurchaseId}, ${line.id}, ${arrivedAt.toISOString()}, ${unitCost}, ${accountId}::uuid, 'stock-purchase'
       from generate_series(1, ${added}::integer)
     `);
   }

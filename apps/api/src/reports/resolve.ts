@@ -29,8 +29,9 @@ export function resolveEmptyReport(
     const [report] = await tx.select({ productId: emptyReports.productId }).from(emptyReports)
       .where(and(eq(emptyReports.id, id), pendingReport));
     if (!report) throw new EmptyReportResolutionError("Rapporten väntar inte längre på kontroll. Ladda om sidan.", 409);
-    const count = await insertStockCount(tx, [{ productId: report.productId, quantity: decision === "confirmed" ? 0 : quantity, note: null }], accountId);
-    await tx.update(emptyReports).set({ countId: count.id, decision }).where(eq(emptyReports.id, id));
+    const resolvedQuantity = decision === "confirmed" ? 0 : quantity;
+    const count = await insertStockCount(tx, [{ productId: report.productId, quantity: resolvedQuantity, note: null }], accountId);
+    await tx.update(emptyReports).set({ countId: count.id, decision, resolvedQuantity }).where(eq(emptyReports.id, id));
     return { id: count.id };
   });
 }

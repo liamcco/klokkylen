@@ -5,7 +5,7 @@ import { maxStockQuantity } from "@klokkylen/contracts/stock-counts";
 import { canPant, defaultCanPantMinor, stockPurchaseUnits } from "@klokkylen/contracts/stock-purchases";
 import { catalogueChanges, products, stockPurchaseAudit, stockPurchases } from "../db/schema";
 import { lockInventory } from "../inventory/lock";
-import { clearPendingReports, pendingReportStock } from "../reports/reports";
+import { supersedePendingReports, pendingReportStock } from "../reports/reports";
 import { StockPurchaseError } from "./errors";
 import { lineDetails, saveLines, type StockPurchaseLineDraft } from "./lines";
 import { readLines, snapshotInventory } from "./queries";
@@ -89,7 +89,7 @@ export function saveStockPurchase(
     if (reportsBefore.length) {
       const before = new Map(reportsBefore.map(({ id, quantity }) => [id, quantity]));
       const after = await pendingReportStock(tx, [...before.keys()]);
-      await clearPendingReports(tx, after.filter(({ id, quantity }) => quantity > before.get(id)!).map(({ id }) => id));
+      await supersedePendingReports(tx, after.filter(({ id, quantity }) => quantity > before.get(id)!).map(({ id }) => id), { stockPurchaseId: stockPurchase.id });
     }
     const prices = new Map<string, number>();
     for (const { productId, purchasePriceMinor } of submitted) {

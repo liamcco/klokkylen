@@ -1,7 +1,7 @@
 import { desc, eq, getColumns } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { Hono } from "hono";
-import { accountName } from "../auth/account-name";
+import { auditActorName } from "../auth/audit-actor-name";
 import type { ViewerEnv } from "../auth/viewer";
 import { stockPurchaseAudit, stockPurchases } from "../db/schema";
 import { RequestError, readBody, readText, recordId } from "../http-input";
@@ -33,10 +33,10 @@ export function stockPurchaseRoutes(db: PostgresJsDatabase | undefined) {
   routes.get("/:id", async (c) => {
     const id = recordId(c.req.param("id"));
     const detail = await db.transaction(async (tx) => {
-      const [stockPurchase] = await tx.select({ ...getColumns(stockPurchases), savedBy: accountName(stockPurchases.accountId) }).from(stockPurchases).where(eq(stockPurchases.id, id));
+      const [stockPurchase] = await tx.select({ ...getColumns(stockPurchases), savedBy: auditActorName(stockPurchases.actorName) }).from(stockPurchases).where(eq(stockPurchases.id, id));
       if (!stockPurchase) throw new RequestError("Stock purchase not found.", 404);
       const lines = (await readLines(tx, id)).map((line) => ({ id: line.id, ...lineDetails(line) }));
-      const audit = await tx.select({ ...getColumns(stockPurchaseAudit), recordedBy: accountName(stockPurchaseAudit.accountId, stockPurchaseAudit.recordedBy) }).from(stockPurchaseAudit).where(eq(stockPurchaseAudit.stockPurchaseId, id))
+      const audit = await tx.select({ ...getColumns(stockPurchaseAudit), recordedBy: auditActorName(stockPurchaseAudit.actorName, stockPurchaseAudit.recordedBy) }).from(stockPurchaseAudit).where(eq(stockPurchaseAudit.stockPurchaseId, id))
         .orderBy(desc(stockPurchaseAudit.revision));
       const inventoryAtArrival = await inventoryAt(tx, [...new Set(lines.map((line) => line.productId))], stockPurchase.arrivedAt);
       return { id, savedAt: stockPurchase.savedAt, savedBy: stockPurchase.savedBy, revision: stockPurchase.revision, ...serializeReceipt(stockPurchase, lines), audit: audit.map(serializeStockPurchaseRevision), inventoryAtArrival };

@@ -4,7 +4,7 @@ import type { StockObservation } from "@klokkylen/contracts/stock-counts";
 import { products, stockCountCorrections, stockCountItems, stockCounts } from "../db/schema";
 import { isOutsideCorrectionWindow } from "@klokkylen/contracts/corrections";
 import { lockInventory } from "../inventory/lock";
-import { clearPendingReports } from "../reports/reports";
+import { supersedePendingReports } from "../reports/reports";
 import { StockCountError } from "./errors";
 import { countChronology } from "./queries";
 
@@ -38,7 +38,7 @@ export function saveStockCount(
   return db.transaction(async (tx) => {
     await lockInventory(tx);
     const count = await insertStockCount(tx, items, accountId, countedAt);
-    await clearPendingReports(tx, items.map(({ productId }) => productId), countedAt);
+    await supersedePendingReports(tx, items.map(({ productId }) => productId), { countId: count.id });
     return count;
   });
 }

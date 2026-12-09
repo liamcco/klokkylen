@@ -1,6 +1,6 @@
-import { containers, maxProductDescriptionLength, maxProductImageUrlLength, maxProductTagLength, maxProductTags, maxProductUrlLength, productImageSource, productKinds, productTagKey, shelves } from "../../../../shared/catalogue";
-import { maxStockQuantity } from "../../../../shared/stock-counts";
-import type { Price, ProductDetails } from "../../../../shared/catalogue";
+import { containers, maxProductDescriptionLength, maxProductImageUrlLength, maxProductTagLength, maxProductTags, maxProductUrlLength, productImageSource, productKinds, productTagKey, shelves } from "@klokkylen/contracts/catalogue";
+import { maxStockQuantity } from "@klokkylen/contracts/stock-counts";
+import type { Price, ProductDetails } from "@klokkylen/contracts/catalogue";
 
 import { openFoodFactsImagePrefix } from "./open-food-facts";
 import { RequestError, readText } from "../http-input";

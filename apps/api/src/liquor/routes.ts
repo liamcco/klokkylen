@@ -4,11 +4,13 @@ import { Hono, type Context } from "hono";
 import { accountName } from "../auth/account-name";
 import type { ViewerEnv } from "../auth/viewer";
 import { catalogueTags } from "../catalogue/queries";
-import { maxLiquorBottlesPerEntry, type LiquorBottle } from "../../../../shared/liquor";
-import { maxStockQuantity } from "../../../../shared/stock-counts";
+import { maxLiquorBottlesPerEntry, type LiquorBottle } from "@klokkylen/contracts/liquor";
+import { maxStockQuantity } from "@klokkylen/contracts/stock-counts";
 import { liquorBottleHistory, liquorBottles, liquorOpeningStock, products } from "../db/schema";
 import { RequestError, readBody, readEventTime, readText, recordId } from "../http-input";
-import { lockInventory, updateBottle, type Bottle } from "./bottles";
+import { lockInventory } from "../inventory/lock";
+import { serializeBottleHistory } from "./storage";
+import { updateBottle, type Bottle } from "./bottles";
 
 function wholeNumber(value: unknown, max: number, label: string) {
   if (typeof value !== "number" || !Number.isInteger(value) || value < 0 || value > max) {
@@ -87,7 +89,7 @@ export function liquorRoutes(db: PostgresJsDatabase | undefined) {
       const byBottle = new Map<string, LiquorBottle["history"]>();
       for (const { entry: { bottleId, ...entry } } of history) {
         const entries = byBottle.get(bottleId) ?? [];
-        entries.push({ ...entry, recordedAt: entry.recordedAt.toISOString() });
+        entries.push(serializeBottleHistory(entry));
         byBottle.set(bottleId, entries);
       }
       const [opening] = await tx.select({ recordedAt: liquorOpeningStock.recordedAt, recordedBy: accountName(liquorOpeningStock.accountId) })

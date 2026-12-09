@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { maxWishUrlLength } from "../../../../shared/wishes";
+import { maxWishUrlLength } from "@klokkylen/contracts/wishes";
 import { jsonRequest } from "~/shared/api";
 import { AppDialog } from "~/shared/ui/dialog";
 import { Button } from "~/shared/ui/button";

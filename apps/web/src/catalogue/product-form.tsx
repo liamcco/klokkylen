@@ -1,8 +1,8 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { containers, maxProductDescriptionLength, maxProductImageUrlLength, maxProductUrlLength, productImageSource, shelves } from "../../../../shared/catalogue";
-import type { Product, ProductDetails } from "../../../../shared/catalogue";
+import { containers, maxProductDescriptionLength, maxProductImageUrlLength, maxProductUrlLength, productImageSource, shelves } from "@klokkylen/contracts/catalogue";
+import type { Product, ProductDetails } from "@klokkylen/contracts/catalogue";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
 import { Field, FieldDescription, FieldLabel, FieldLegend, FieldSet } from "~/shared/ui/field";

@@ -59,3 +59,38 @@ export type PendingEmptyReport = {
 export function needsZeroCheck({ active, expectedStock }: { active: boolean; expectedStock: number | null }) {
   return expectedStock !== null && (active || expectedStock > 0);
 }
+
+export const stockCountPaths = {
+  base: "/stock-counts",
+  zeroCheck: "/zero-check",
+  detail: "/:id",
+  correction: "/:id/items/:productId/corrections",
+} as const;
+
+export type SaveStockCountBody = {
+  countedAt?: string;
+  items: { productId: string; quantity: number; note?: string | null }[];
+};
+
+export type CorrectStockCountBody = {
+  revision: number;
+  quantity: number;
+  note?: string | null;
+  openingUnitCostMinor?: number | null;
+  reason?: string | null;
+};
+
+export type SavedStockCount = StockCountSummary & { accountId: string | null };
+export type StockCountDetail = StockCount & { accountId: string | null };
+export type StockCountCorrectionResult = { id: string };
+
+export type StockCountErrorCode =
+  | "INVALID_INPUT"
+  | "NOT_FOUND"
+  | "STALE_REVISION"
+  | "CORRECTION_WINDOW_CLOSED"
+  | "OPENING_COST_CONFLICT"
+  | "STOCK_COUNTS_UNAVAILABLE"
+  | "STOCK_COUNT_REQUEST_FAILED";
+
+export type StockCountErrorBody = { code: StockCountErrorCode; error: string };

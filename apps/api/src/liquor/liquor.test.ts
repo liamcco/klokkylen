@@ -1,7 +1,7 @@
 import { afterAll, expect, test } from "bun:test";
 import postgres from "postgres";
-import type { LiquorBottle, LiquorProduct } from "../../../../shared/liquor";
-import type { StockPurchase } from "../../../../shared/stock-purchases";
+import type { LiquorBottle, LiquorProduct } from "@klokkylen/contracts/liquor";
+import type { StockPurchase } from "@klokkylen/contracts/stock-purchases";
 import { createApp } from "../app";
 import { signedInAsAdmin } from "../auth/test-access";
 
@@ -216,4 +216,17 @@ integrationTest("backdated emptying uses eligible bottles and reversing a mistak
   await correct(emptied, "reverse-opening", "The opening was entered by mistake");
   expect((await bottles(productId))[0]).toMatchObject({ openedAt: null, emptiedAt: emptied.emptiedAt });
   expect(await counts(productId)).toMatchObject({ opened: 0, unopened: 0 });
+});
+
+integrationTest("reads restored bottle history with legacy attribution and fractional cost", async () => {
+  const product = await register();
+  await post(`/liquor/${product}/opening-stock`, { opened: 1, unopened: 0, costMinor: 18500 });
+  const [bottle] = await bottles(product);
+  const previous = { openedAt: null, emptiedAt: null, costMinor: 18500.5 };
+  await client!`insert into klokkylen.liquor_bottle_history
+    (bottle_id, revision, action, previous, reason, recorded_by)
+    values (${bottle!.id}, 1, 'open', ${client!.json(previous)}, null, 'Restored admin')`;
+  expect((await bottles(product))[0]?.history).toMatchObject([{
+    revision: 1, previous, action: "open", reason: null, recordedBy: "Restored admin", recordedAt: expect.any(String),
+  }]);
 });

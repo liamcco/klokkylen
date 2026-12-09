@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { Product, ProductDetails } from "../../../../shared/catalogue";
+import type { Product, ProductDetails } from "@klokkylen/contracts/catalogue";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
 import { AppDialog } from "~/shared/ui/dialog";
-import { barcodeLookupQuery, productsQuery, productTagsQuery } from "./api";
+import { liquorProductsQuery } from "~/liquor/api";
+import { barcodeLookupQuery, fridgeQuery, productsQuery, productTagsQuery } from "./api";
 import { ProductForm } from "./product-form";
 
 /** Registers a product for a scanned barcode that isn't in the catalogue, prefilled from Open Food Facts when it knows it. */
@@ -49,10 +50,10 @@ export function RegisterScannedProduct({ barcode, kind, draft, onSave, onCancel 
           today={catalogue.data!.today}
           refresh={async () => {
             await Promise.all([
-              queryClient.invalidateQueries({ queryKey: ["products"] }),
+              queryClient.invalidateQueries({ queryKey: productsQuery.queryKey }),
               queryClient.invalidateQueries({ queryKey: productTagsQuery.queryKey }),
-              queryClient.invalidateQueries({ queryKey: ["fridge"] }),
-              queryClient.invalidateQueries({ queryKey: ["liquor"] }),
+              queryClient.invalidateQueries({ queryKey: fridgeQuery.queryKey }),
+              queryClient.invalidateQueries({ queryKey: liquorProductsQuery.queryKey }),
             ]);
           }}
           onSave={(id) => {

@@ -1,0 +1,15 @@
+{
+  "name": "@klokkylen/contracts",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./catalogue": "./catalogue.ts",
+    "./corrections": "./corrections.ts",
+    "./history": "./history.ts",
+    "./liquor": "./liquor.ts",
+    "./stock-purchases": "./stock-purchases.ts",
+    "./stock-counts": "./stock-counts.ts",
+    "./valuation": "./valuation.ts",
+    "./wishes": "./wishes.ts"
+  }
+}

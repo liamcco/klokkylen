@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import type { PriceEntry, Product } from "../../../../shared/catalogue";
+import type { PriceEntry, Product } from "@klokkylen/contracts/catalogue";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Field, FieldLabel } from "~/shared/ui/field";
 import { Textarea } from "~/shared/ui/textarea";

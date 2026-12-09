@@ -9,7 +9,7 @@ export function valuationRoutes(db: PostgresJsDatabase | undefined) {
     c.header("Cache-Control", "no-store");
     if (!db) return c.json({ error: "Valuation database is unavailable." }, 503);
     const requestedAt = c.req.query("at");
-    const at = requestedAt === undefined ? new Date() : readEventTime(requestedAt, "valuation time");
+    const at = requestedAt === undefined ? undefined : readEventTime(requestedAt, "valuation time");
     return c.json(await valuationAt(db, at));
   });
   routes.onError((error, c) => {

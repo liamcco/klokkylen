@@ -4,10 +4,15 @@
   "workspaces": {
     "": {
       "name": "klokkylen",
+      "devDependencies": {
+        "@types/bun": "1.4.4",
+        "typescript": "5.9.3",
+      },
     },
     "apps/api": {
       "name": "@klokkylen/api",
       "dependencies": {
+        "@klokkylen/contracts": "workspace:*",
         "drizzle-orm": "1.0.0-rc.6",
         "hono": "4.13.19",
         "openid-client": "6.8.9",
@@ -23,6 +28,7 @@
       "name": "@klokkylen/web",
       "dependencies": {
         "@base-ui/react": "1.9.0",
+        "@klokkylen/contracts": "workspace:*",
         "@tanstack/charts": "1.5.0",
         "@tanstack/react-query": "5.108.0",
         "@tanstack/react-router": "1.170.46",
@@ -39,6 +45,7 @@
       },
       "devDependencies": {
         "@tailwindcss/vite": "4.3.5",
+        "@types/bun": "1.4.4",
         "@types/d3-shape": "3.2.0",
         "@types/node": "22.20.5",
         "@types/react": "19.3.0",
@@ -48,6 +55,9 @@
         "typescript": "5.9.3",
         "vite": "7.3.1",
       },
+    },
+    "shared": {
+      "name": "@klokkylen/contracts",
     },
   },
   "packages": {
@@ -168,6 +178,8 @@
     "@jridgewell/trace-mapping": ["@jridgewell/trace-mapping@0.3.31", "", { "dependencies": { "@jridgewell/resolve-uri": "^3.1.0", "@jridgewell/sourcemap-codec": "^1.4.14" } }, "sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw=="],
 
     "@klokkylen/api": ["@klokkylen/api@workspace:apps/api"],
+
+    "@klokkylen/contracts": ["@klokkylen/contracts@workspace:shared"],
 
     "@klokkylen/web": ["@klokkylen/web@workspace:apps/web"],
 

@@ -1,6 +1,6 @@
 import { afterAll, expect, test } from "bun:test";
 import postgres from "postgres";
-import type { HistoryEventPage, InventoryHistory } from "../../../../shared/history";
+import type { HistoryEventPage, InventoryHistory } from "@klokkylen/contracts/history";
 import { createApp } from "../app";
 import { signedInAsAdmin } from "../auth/test-access";
 

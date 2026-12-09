@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
-import { maxLiquorBottlesPerEntry } from "../../../../shared/liquor";
-import { readOptionalDecimal } from "../catalogue/format";
+import { maxLiquorBottlesPerEntry } from "@klokkylen/contracts/liquor";
+import { readOptionalDecimal } from "~/catalogue/format";
 import { localDateTime, readLocalDateTime } from "~/shared/date-time";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";

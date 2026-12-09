@@ -1,13 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
-import type { HistoryEvent } from "../../../../shared/history";
+import type { HistoryEvent } from "@klokkylen/contracts/history";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
-import { productsQuery, sellingPricesQuery } from "../catalogue/api";
-import { formatDate, formatPrice } from "../catalogue/format";
-import { PriceEntryAudit } from "../catalogue/price-history";
-import { BottleHistory } from "../liquor/bottle-history";
-import { StockPurchaseDetails } from "../stock-purchases/stock-purchase-details";
-import { CountDetails } from "../stock-counts/count-details";
+import { productsQuery, sellingPricesQuery } from "~/catalogue/api";
+import { formatDate, formatPrice } from "~/catalogue/format";
+import { PriceEntryAudit } from "~/catalogue/price-history";
+import { BottleHistory } from "~/liquor/bottle-history";
+import { StockPurchaseDetails } from "~/stock-purchases/stock-purchase-details";
+import { CountDetails } from "~/stock-counts/count-details";
 
 function RecordError({ message, retry }: { message: string; retry: () => void }) {
   return <Alert variant="destructive">

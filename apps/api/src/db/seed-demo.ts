@@ -1,8 +1,8 @@
 import { sql } from "drizzle-orm";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
-import { stockAvailability } from "../../../../shared/catalogue";
-import { recordedReceiptAmount } from "../../../../shared/stock-purchases";
+import { stockAvailability } from "@klokkylen/contracts/catalogue";
+import { recordedReceiptAmount } from "@klokkylen/contracts/stock-purchases";
 import { demoCatalogue } from "./demo-catalogue";
 import {
   liquorBottleHistory, liquorBottles, liquorOpeningStock, products, sellingPrices,

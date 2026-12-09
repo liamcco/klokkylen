@@ -6,6 +6,12 @@ export function onAccessLost(handler: () => void) {
   accessLost = handler;
 }
 
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number, readonly code?: string) {
+    super(message);
+  }
+}
+
 export async function apiRequest<T>(path: string, fallback: string, init?: RequestInit): Promise<T> {
   const response = await fetch("/api" + path, init);
   if (!response.ok) {
@@ -15,7 +21,7 @@ export async function apiRequest<T>(path: string, fallback: string, init?: Reque
       if (body.code === "HUB_RENEWAL_REQUIRED") throw new Error("Din CSK Hub-inloggning har gått ut. Förnya den för att fortsätta.");
       throw new Error(body.code === "SIGN_IN_REQUIRED" ? "Logga in med CSK Hub igen." : "Bara Klokkylens administratörer kan göra det här.");
     }
-    throw new Error(body?.error ?? fallback);
+    throw new ApiError(body?.error ?? fallback, response.status, body?.code);
   }
   return response.json();
 }

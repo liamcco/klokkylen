@@ -1,13 +1,18 @@
 {
   "name": "klokkylen",
   "private": true,
-  "workspaces": ["apps/*"],
+  "workspaces": ["apps/*", "shared"],
   "packageManager": "bun@1.4.5",
+  "devDependencies": {
+    "@types/bun": "1.4.4",
+    "typescript": "5.9.3"
+  },
   "scripts": {
     "dev": "docker compose -f deploy/compose.dev.yaml up -d --wait && env -u DATABASE_URL bun run db:migrate && env -u DATABASE_URL bun --env-file=.env run --parallel --workspaces dev",
     "build": "bun run --workspaces build",
-    "typecheck": "bun run --workspaces typecheck",
+    "typecheck": "tsc --noEmit && bun run --workspaces typecheck",
     "db:generate": "bun run --cwd apps/api db:generate",
+    "check:generated": "bun scripts/check-generated.ts && bun run db:check",
     "db:check": "bun run --cwd apps/api db:check",
     "db:migrate": "bun --env-file=../../.env run --cwd apps/api db:migrate",
     "db:seed:demo": "bun apps/api/src/db/seed-demo.ts",

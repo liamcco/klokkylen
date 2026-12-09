@@ -1,5 +1,5 @@
 import { queryOptions } from "@tanstack/react-query";
-import type { PendingEmptyReport } from "../../../../shared/stock-counts";
+import type { PendingEmptyReport } from "@klokkylen/contracts/stock-counts";
 import { apiRequest } from "~/shared/api";
 
 export function reportRequest<T>(path: string, init?: RequestInit) {

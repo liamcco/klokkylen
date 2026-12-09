@@ -2,18 +2,18 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { ChevronRight, ClipboardList, Package, Plus } from "lucide-react";
 import { useState } from "react";
-import type { StockPurchaseSummary } from "../../../../shared/stock-purchases";
-import type { StockCountSummary } from "../../../../shared/stock-counts";
+import type { StockPurchaseSummary } from "@klokkylen/contracts/stock-purchases";
+import type { StockCountSummary } from "@klokkylen/contracts/stock-counts";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
 import { AppDialog } from "~/shared/ui/dialog";
-import { productsQuery } from "../catalogue/api";
-import { stockPurchasesQuery } from "../stock-purchases/api";
-import { StockPurchaseDetails } from "../stock-purchases/stock-purchase-details";
-import { StockPurchaseForm } from "../stock-purchases/stock-purchase-form";
-import { stockCountsQuery } from "../stock-counts/api";
-import { CountDetails } from "../stock-counts/count-details";
-import { CountForm } from "../stock-counts/count-form";
+import { productsQuery } from "~/catalogue/api";
+import { stockPurchasesQuery } from "~/stock-purchases/api";
+import { StockPurchaseDetails } from "~/stock-purchases/stock-purchase-details";
+import { StockPurchaseForm } from "~/stock-purchases/stock-purchase-form";
+import { stockCountsQuery } from "~/stock-counts/api";
+import { CountDetails } from "~/stock-counts/count-details";
+import { CountForm } from "~/stock-counts/count-form";
 
 const recordTypes = {
   count: { name: "Inventering", create: "Ny inventering", icon: ClipboardList, color: "bg-[#f5ead8] text-[#704719]" },

@@ -1,0 +1,17 @@
+import type { QueryClient } from "@tanstack/react-query";
+import { fridgeQuery, productsQuery } from "~/catalogue/api";
+import { historyQueryKey } from "~/history/api";
+import { pendingReportsQuery } from "~/reports/api";
+import { stockCountsQuery } from "~/stock-counts/api";
+import { valuationQuery } from "~/valuation/api";
+
+export async function refreshInventory(queryClient: QueryClient) {
+  await Promise.all([
+    stockCountsQuery.queryKey,
+    pendingReportsQuery.queryKey,
+    productsQuery.queryKey,
+    fridgeQuery.queryKey,
+    historyQueryKey,
+    valuationQuery.queryKey,
+  ].map((queryKey) => queryClient.invalidateQueries({ queryKey })));
+}

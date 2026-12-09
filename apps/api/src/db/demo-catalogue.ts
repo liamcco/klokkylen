@@ -1,5 +1,5 @@
-import type { ProductDetails } from "../../../../shared/catalogue";
-import { defaultCanPantMinor } from "../../../../shared/stock-purchases";
+import type { ProductDetails } from "@klokkylen/contracts/catalogue";
+import { defaultCanPantMinor } from "@klokkylen/contracts/stock-purchases";
 
 type DemoDrink = Pick<ProductDetails, "name" | "kind" | "shelf" | "container" | "imageUrl"> & {
   volumeMl: number;

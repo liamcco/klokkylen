@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Combobox } from "@base-ui/react/combobox";
 import { useQuery } from "@tanstack/react-query";
 import { X } from "lucide-react";
-import { maxProductTagLength, maxProductTags, productTagKey } from "../../../../shared/catalogue";
+import { maxProductTagLength, maxProductTags, productTagKey } from "@klokkylen/contracts/catalogue";
 import { Badge } from "~/shared/ui/badge";
 import { Button } from "~/shared/ui/button";
 import { Field, FieldDescription, FieldLabel } from "~/shared/ui/field";

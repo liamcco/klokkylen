@@ -1,8 +1,8 @@
 import { getRouteApi, Link } from "@tanstack/react-router";
-import { inventoryViewLabels, inventoryViews } from "../../../../shared/valuation";
+import { inventoryViewLabels, inventoryViews } from "@klokkylen/contracts/valuation";
 import { buttonVariants } from "~/shared/ui/button";
-import { InventoryHistorySection } from "../history/inventory-history-section";
-import { InventoryValuationSection } from "../valuation/inventory-valuation-section";
+import { InventoryHistorySection } from "~/history/inventory-history-section";
+import { InventoryValuationSection } from "~/valuation/inventory-valuation-section";
 
 const inventoryRoute = getRouteApi("/admin/inventory");
 

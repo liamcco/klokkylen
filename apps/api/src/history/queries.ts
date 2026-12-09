@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import type { DatedHistoryEvent, HistoryEventPage, HistoryRange, InventoryHistory } from "../../../../shared/history";
+import type { DatedHistoryEvent, HistoryEventPage, HistoryRange, InventoryHistory } from "@klokkylen/contracts/history";
 import { stockAndValueAt } from "../valuation/queries";
 import { estimatedProfitBetween } from "./profit";
 

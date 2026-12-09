@@ -1,15 +1,15 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { isOutsideCorrectionWindow } from "../../../../shared/corrections";
-import { maxStockQuantity, type StockCount, type StockCountItem } from "../../../../shared/stock-counts";
+import { isOutsideCorrectionWindow } from "@klokkylen/contracts/corrections";
+import { maxStockQuantity, type StockCountItem } from "@klokkylen/contracts/stock-counts";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { AppDialog } from "~/shared/ui/dialog";
 import { Button } from "~/shared/ui/button";
 import { Input } from "~/shared/ui/input";
 import { Label } from "~/shared/ui/label";
-import { jsonRequest } from "~/shared/api";
-import { formatPrice, readOptionalDecimal } from "../catalogue/format";
-import { refreshStock, stockCountRequest } from "./api";
+import { formatPrice, readOptionalDecimal } from "~/catalogue/format";
+import { stockCountQuery } from "./api";
+import { correctStockCountOptions } from "./mutations";
 
 const dateTime = new Intl.DateTimeFormat("sv-SE", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Oslo" });
 
@@ -23,10 +23,7 @@ function CountTime({ value }: { value: string }) {
 
 export function CountDetails({ id }: { id: string }) {
   const [editing, setEditing] = useState<StockCountItem | null>(null);
-  const count = useQuery({
-    queryKey: ["stock-counts", id],
-    queryFn: ({ signal }) => stockCountRequest<StockCount>(`/${id}`, { signal }),
-  });
+  const count = useQuery(stockCountQuery(id));
   const locked = count.data && isOutsideCorrectionWindow(count.data.countedAt);
 
   return (
@@ -109,30 +106,37 @@ export function CountDetails({ id }: { id: string }) {
 
 function CorrectionForm({ id, original, close }: { id: string; original: StockCountItem; close: () => void }) {
   const queryClient = useQueryClient();
-  const save = useMutation({
-    mutationFn: (data: FormData) => {
+  const save = useMutation(correctStockCountOptions(queryClient));
+  const [inputError, setInputError] = useState<string | null>(null);
+
+  function submit(data: FormData) {
+    setInputError(null);
+    save.reset();
+    try {
       const cost = data.get("openingUnitCost");
       const amount = typeof cost === "string" ? readOptionalDecimal(cost, "inköpspris per enhet", 2) : null;
       const amountMinor = amount === null ? null : Math.round(amount * 100);
       if (amountMinor !== null && amountMinor > maxStockQuantity) {
         throw new Error("Inköpspriset per enhet är för högt.");
       }
-      return stockCountRequest(`/${id}/items/${original.productId}/corrections`, jsonRequest("POST", {
-        quantity: Number(data.get("quantity")),
-        revision: original.revision,
-        openingUnitCostMinor: cost === null ? undefined : amountMinor,
-      }));
-    },
-    onSuccess: async () => {
-      await refreshStock(queryClient);
-      close();
-    },
-  });
+      save.mutate({
+        id,
+        productId: original.productId,
+        body: {
+          quantity: Number(data.get("quantity")),
+          revision: original.revision,
+          openingUnitCostMinor: cost === null ? undefined : amountMinor,
+        },
+      }, { onSuccess: close });
+    } catch (error) {
+      setInputError((error as Error).message);
+    }
+  }
 
   return (
     <form onSubmit={(event) => {
       event.preventDefault();
-      save.mutate(new FormData(event.currentTarget));
+      submit(new FormData(event.currentTarget));
     }}>
       <fieldset disabled={save.isPending} className="grid min-w-0 gap-3">
         <Label className="grid gap-2">
@@ -149,7 +153,9 @@ function CorrectionForm({ id, original, close }: { id: string; original: StockCo
           </Label>
         )}
         <div className="dialog-actions mt-2">
-          {save.isError && <Alert variant="destructive" className="w-full"><AlertTitle>{save.error.message}</AlertTitle></Alert>}
+          {(inputError || save.error) && <Alert variant="destructive" className="w-full">
+            <AlertTitle>{inputError ?? save.error?.message}</AlertTitle>
+          </Alert>}
           <Button type="button" variant="outline" className="h-11" onClick={close}>Avbryt</Button>
           <Button type="submit" className="h-11" disabled={save.isPending}>{save.isPending ? "Sparar…" : "Spara korrigering"}</Button>
         </div>

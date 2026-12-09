@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { Hono } from "hono";
-import { maxWishUrlLength } from "../../../../shared/wishes";
+import { maxWishUrlLength } from "@klokkylen/contracts/wishes";
 import { signInRequired, type ViewerEnv } from "../auth/viewer";
 import { drinkWishes, wishGroups } from "../db/schema";
 import { RequestError, readBody, recordId } from "../http-input";

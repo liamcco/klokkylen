@@ -1,5 +1,5 @@
 import { queryOptions } from "@tanstack/react-query";
-import type { BarcodeSuggestion, FridgeDrink, PriceEntry, ProductList } from "../../../../shared/catalogue";
+import type { BarcodeSuggestion, FridgeDrink, PriceEntry, ProductList } from "@klokkylen/contracts/catalogue";
 import { apiRequest } from "~/shared/api";
 
 export { jsonRequest } from "~/shared/api";

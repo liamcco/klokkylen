@@ -1,6 +1,6 @@
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { Hono } from "hono";
-import { historyEventKinds, readHistoryRange } from "../../../../shared/history";
+import { historyEventKinds, readHistoryRange } from "@klokkylen/contracts/history";
 import { RequestError, readEventTime, recordId } from "../http-input";
 import { historyEvents, inventoryHistory, type EventCursor } from "./queries";
 

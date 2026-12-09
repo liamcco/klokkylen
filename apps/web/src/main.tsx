@@ -12,10 +12,11 @@ import { historyEventsQuery, inventoryHistoryQuery, type EventLogSearch } from "
 import { liquorProductsQuery } from "./liquor/api";
 import { pendingReportsQuery } from "./reports/api";
 import { stockPurchasesQuery } from "./stock-purchases/api";
+import { readStockRecordsSearch } from "~/stock-records/search";
 import { stockCountsQuery } from "./stock-counts/api";
 import { valuationQuery } from "./valuation/api";
-import { readHistoryRange, type HistoryRange } from "../../../shared/history";
-import type { InventoryView } from "../../../shared/valuation";
+import { readHistoryRange, type HistoryRange } from "@klokkylen/contracts/history";
+import type { InventoryView } from "@klokkylen/contracts/valuation";
 import { onAccessLost } from "./shared/api";
 import { Alert, AlertTitle } from "./shared/ui/alert";
 import { Button } from "./shared/ui/button";
@@ -60,12 +61,7 @@ const catalogueRoute = createRoute({
 const stockRecordsRoute = createRoute({
   getParentRoute: () => adminRoute,
   path: "/stock-records",
-  validateSearch: (search: Record<string, unknown>): { liquorBarcode?: string } => {
-    const barcode = search.liquorBarcode;
-    return typeof barcode === "string" && barcode.trim() && barcode.length <= 128 && !/[\r\n\0]/.test(barcode)
-      ? { liquorBarcode: barcode.trim() }
-      : {};
-  },
+  validateSearch: readStockRecordsSearch,
   loader: () => {
     void queryClient.prefetchQuery(stockCountsQuery);
     void queryClient.prefetchQuery(stockPurchasesQuery);

@@ -2,7 +2,7 @@ import { Combobox } from "@base-ui/react/combobox";
 import { Link } from "@tanstack/react-router";
 import { Check, ChevronDown } from "lucide-react";
 import { useState } from "react";
-import type { Product } from "../../../../shared/catalogue";
+import type { Product } from "@klokkylen/contracts/catalogue";
 import { Input } from "~/shared/ui/input";
 import { Label } from "~/shared/ui/label";
 

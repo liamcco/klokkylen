@@ -1,9 +1,9 @@
 import { Plus, ScanBarcode, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { maxStockQuantity } from "../../../../shared/stock-counts";
-import { canPant, defaultCanPantMinor, isStockPurchaseProduct, recordedReceiptAmount, stockPurchaseUnits, type StockPurchase } from "../../../../shared/stock-purchases";
-import type { Product, ProductList } from "../../../../shared/catalogue";
+import { maxStockQuantity } from "@klokkylen/contracts/stock-counts";
+import { defaultCanPantMinor, isStockPurchaseProduct, type StockPurchase } from "@klokkylen/contracts/stock-purchases";
+import type { Product, ProductList } from "@klokkylen/contracts/catalogue";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
 import { DateTimeField } from "~/shared/ui/date-picker";
@@ -12,69 +12,12 @@ import { Input } from "~/shared/ui/input";
 import { Label } from "~/shared/ui/label";
 import { Textarea } from "~/shared/ui/textarea";
 import { localDateTime, readLocalDateTime } from "~/shared/date-time";
-import { jsonRequest } from "~/shared/api";
-import { formatPrice } from "../catalogue/format";
-import { ProductScanner, ScannedProductActions } from "../catalogue/product-scanner";
-import { RegisterScannedProduct } from "../catalogue/register-scanned-product";
-import { refreshStock } from "../stock-counts/api";
-import { stockPurchaseRequest } from "./api";
+import { formatPrice } from "~/catalogue/format";
+import { ProductScanner, ScannedProductActions } from "~/catalogue/product-scanner";
+import { RegisterScannedProduct } from "~/catalogue/register-scanned-product";
+import { saveStockPurchaseOptions } from "./mutations";
+import { amountText, applyStockPurchaseScan, draftLine, findStockPurchaseScan, minorAmount, receiptAmounts, type LineDraft } from "./receipt-draft";
 import { StockPurchaseProductPicker } from "./stock-purchase-product-picker";
-
-type LineDraft = {
-  key: string;
-  original?: StockPurchase["lines"][number];
-  productId: string;
-  quantity: string;
-  unitPrice: string;
-  pantPerCan: string;
-};
-
-function amountText(minor: number | null | undefined) {
-  return minor == null ? "" : (minor / 100).toFixed(2).replace(".", ",");
-}
-
-function draftLine(original?: StockPurchase["lines"][number]): LineDraft {
-  const units = original ? stockPurchaseUnits(original) : 1;
-  const price = original && Math.round(original.netAmountMinor / units);
-  const pant = original?.pantMinor != null ? original.pantMinor / units : defaultCanPantMinor;
-  return {
-    key: crypto.randomUUID(),
-    original,
-    productId: original?.productId ?? "",
-    quantity: String(units),
-    unitPrice: amountText(price),
-    pantPerCan: amountText(pant === defaultCanPantMinor ? null : pant),
-  };
-}
-
-function minorAmount(text: string) {
-  const value = text.trim().replace(",", ".");
-  if (!value) return null;
-  if (!/^\d+(\.\d{1,2})?$/.test(value)) return NaN;
-  return Math.round(Number(value) * 100);
-}
-
-function receiptLine(draft: LineDraft, isCan: boolean) {
-  const quantity = Number(draft.quantity);
-  const unitPrice = minorAmount(draft.unitPrice) ?? NaN;
-  const original = draft.original;
-  const originalUnits = original && stockPurchaseUnits(original);
-  const sameProduct = original?.productId === draft.productId;
-  const sameQuantity = sameProduct && quantity === originalUnits;
-  const samePrice = original && sameProduct && unitPrice === Math.round(original.netAmountMinor / stockPurchaseUnits(original));
-
-  return {
-    id: original?.id ?? null,
-    productId: draft.productId,
-    // Keep pack breakdown and exact net amounts from saved receipts when their values stay the same.
-    quantity: original && sameQuantity ? original.quantity : quantity,
-    unitsPerPack: sameQuantity ? original?.unitsPerPack ?? null : null,
-    netAmountMinor: samePrice && sameQuantity ? original.netAmountMinor : quantity * unitPrice,
-    purchasePriceMinor: samePrice ? undefined : unitPrice,
-    pantPerCanMinor: isCan ? minorAmount(draft.pantPerCan) : null,
-    note: sameProduct ? original.note : null,
-  };
-}
 
 export function StockPurchaseForm({ catalogue, original, initialLiquorBarcode, onCancel, onSave }: {
   catalogue: ProductList;
@@ -91,8 +34,7 @@ export function StockPurchaseForm({ catalogue, original, initialLiquorBarcode, o
   const [scanning, setScanning] = useState(false);
   const [liquorScan, setLiquorScan] = useState<{ barcode: string } | { product: Product } | null>(() => {
     if (!initialLiquorBarcode) return null;
-    const product = catalogue.products.find(({ barcodes }) => barcodes.includes(initialLiquorBarcode));
-    return product ? { product } : { barcode: initialLiquorBarcode };
+    return findStockPurchaseScan(catalogue.products, initialLiquorBarcode);
   });
   const closeLiquorScan = () => setLiquorScan(null);
 
@@ -102,14 +44,9 @@ export function StockPurchaseForm({ catalogue, original, initialLiquorBarcode, o
 
   const productsById = new Map(catalogue.products.map((product) => [product.id, product]));
   const stockPurchaseProducts = catalogue.products.filter(isStockPurchaseProduct);
-  const lineAmounts = lines.map((line) => receiptLine(line, productsById.get(line.productId)?.container === "can"));
-  const previewLines = lineAmounts.map((line) => ({
-    ...line,
-    pantMinor: productsById.get(line.productId)?.container === "can"
-      ? canPant(line, line.pantPerCanMinor ?? defaultCanPantMinor) : null,
-  }));
-  const totalPant = previewLines.reduce((sum, line) => sum + (line.pantMinor ?? 0), 0);
-  const recorded = recordedReceiptAmount({ lines: previewLines });
+  const { amounts, totalPant, recorded } = receiptAmounts(lines.map((draft) => ({
+    draft, isCan: productsById.get(draft.productId)?.container === "can",
+  })));
   const originalTotal = original?.receiptTotalMinor ?? null;
 
   function chooseProduct(key: string, product: Product | undefined) {
@@ -120,46 +57,32 @@ export function StockPurchaseForm({ catalogue, original, initialLiquorBarcode, o
     });
   }
 
-  const blankFirstLine = lines.length === 1 && lines[0]!.quantity === "1"
-    && !lines[0]!.productId && !lines[0]!.unitPrice;
+  const save = useMutation(saveStockPurchaseOptions(queryClient, original?.id));
+  const [inputError, setInputError] = useState<string | null>(null);
 
-  function applyScan(product: Product, quantity: string, unitPrice: string) {
-    const existing = lines.find((line) => line.productId === product.id);
-    if (existing) {
-      updateLine(existing.key, { quantity, unitPrice });
-      return true;
-    }
-    if (lines.length >= 100) return false;
-    const line = { ...draftLine(), productId: product.id, quantity, unitPrice };
-    setLines(blankFirstLine ? [line] : [...lines, line]);
-    return true;
-  }
-
-  const save = useMutation({
-    mutationFn: async (arrival: string) => {
-      const date = readLocalDateTime(arrival, "ankomsttid", initialArrival);
-      if (lineAmounts.some((line) => !Number.isFinite(line.netAmountMinor))) {
+  function submit(arrival: string) {
+    setInputError(null);
+    save.reset();
+    try {
+      const arrivedAt = readLocalDateTime(arrival, "ankomsttid", initialArrival).toISOString();
+      const lines = amounts.map(({ submitted }) => submitted);
+      if (lines.some(({ netAmountMinor }) => !Number.isFinite(netAmountMinor))) {
         throw new Error("Ange inköpspris med högst två decimaler på varje rad.");
       }
-      if (lineAmounts.some(({ netAmountMinor }) => netAmountMinor > maxStockQuantity)) {
+      if (lines.some(({ netAmountMinor }) => netAmountMinor > maxStockQuantity)) {
         throw new Error("Radbeloppet är för högt.");
       }
       if (!Number.isFinite(recorded)) {
         throw new Error("Ange pant med högst två decimaler.");
       }
       if (lines.some(({ productId }) => !productId)) throw new Error("Välj en produkt på varje kvittorad.");
-      const arrivedAt = date.toISOString();
-      const { id } = await stockPurchaseRequest<{ id: string }>(original ? `/${original.id}/corrections` : "", jsonRequest("POST", {
-        arrivedAt, lines: lineAmounts, receiptTotalMinor: originalTotal, receiptNote,
-        revision: original?.revision, reason,
-      }));
-      return { id, arrivedAt };
-    },
-    onSuccess: async ({ id, arrivedAt }) => {
-      await Promise.all([refreshStock(queryClient), queryClient.invalidateQueries({ queryKey: ["stock-purchases"] })]);
-      onSave(id, arrivedAt);
-    },
-  });
+      save.mutate({
+        arrivedAt, lines, receiptTotalMinor: originalTotal, receiptNote, revision: original?.revision, reason,
+      }, { onSuccess: ({ id }) => onSave(id, arrivedAt) });
+    } catch (error) {
+      if (error instanceof Error) setInputError(error.message);
+    }
+  }
 
   function addLine() {
     const line = draftLine();
@@ -189,7 +112,11 @@ export function StockPurchaseForm({ catalogue, original, initialLiquorBarcode, o
         priceInput.reportValidity();
         return;
       }
-      if (applyScan(product, quantity, unitPrice)) close();
+      const updated = applyStockPurchaseScan(lines, product.id, quantity, unitPrice);
+      if (updated) {
+        setLines(updated);
+        close();
+      }
     }}>
       <Label className="grid gap-2">Antal
         <Input name="quantity" type="number" className="h-11 tabular-nums" inputMode="numeric" required
@@ -210,7 +137,7 @@ export function StockPurchaseForm({ catalogue, original, initialLiquorBarcode, o
   return <>
     <form onSubmit={(event) => {
       event.preventDefault();
-      save.mutate(String(new FormData(event.currentTarget).get("arrival")));
+      submit(String(new FormData(event.currentTarget).get("arrival")));
     }}>
       <fieldset disabled={save.isPending} className="grid min-w-0 gap-5">
         <div className="max-w-xs">
@@ -220,8 +147,8 @@ export function StockPurchaseForm({ catalogue, original, initialLiquorBarcode, o
           <legend className="text-lg font-semibold tracking-tight">Kvittorader</legend>
           <div className="mt-2 grid gap-3">
             {lines.map((line, index) => {
-              const amounts = previewLines[index]!;
-              const net = amounts.netAmountMinor;
+              const { submitted, pantMinor } = amounts[index]!;
+              const net = submitted.netAmountMinor;
               const product = productsById.get(line.productId);
               const unit = product?.container === "can" ? "burk" : product ? "flaska" : "enhet";
               const options = product && product.id === line.original?.productId && !isStockPurchaseProduct(product)
@@ -252,20 +179,21 @@ export function StockPurchaseForm({ catalogue, original, initialLiquorBarcode, o
                         </Label>
                       </div>
                       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                        {amounts.pantMinor !== null && <details className="min-w-36 flex-1 text-sm open:basis-full">
+                        {product?.container === "can" && <details className="min-w-36 flex-1 text-sm open:basis-full">
                           <summary className="w-fit cursor-pointer font-medium text-primary">
                             Pant
                           </summary>
                           <div className="mt-2 grid gap-3 sm:grid-cols-2">
                             <Label className="grid gap-2">Pant per burk (SEK)
-                              <Input inputMode="decimal" className="h-11" placeholder={(defaultCanPantMinor / 100).toFixed(2)}
+                              <Input inputMode="decimal" className="h-11" placeholder={line.original?.productId === line.productId && line.original.pantMinor === null
+                                ? "Okänd" : amountText(defaultCanPantMinor)}
                                 value={line.pantPerCan} onChange={(event) => updateLine(line.key, { pantPerCan: event.target.value })} />
                             </Label>
                           </div>
                         </details>}
                         <div className="flex flex-wrap gap-x-3 text-xs text-muted-foreground tabular-nums">
                           {Number.isFinite(net) && <span>{formatPrice(net)} exkl. pant</span>}
-                          {amounts.pantMinor !== null && Number.isFinite(amounts.pantMinor) && <span>Pant {formatPrice(amounts.pantMinor)}</span>}
+                          {pantMinor !== null && Number.isFinite(pantMinor) && <span>Pant {formatPrice(pantMinor)}</span>}
                         </div>
                       </div>
                     </div>
@@ -302,7 +230,9 @@ export function StockPurchaseForm({ catalogue, original, initialLiquorBarcode, o
           <Textarea required maxLength={1000} value={reason} onChange={(event) => setReason(event.target.value)} />
         </Label>}
         <div className="dialog-actions">
-          {save.error && <Alert variant="destructive" className="w-full"><AlertTitle>{save.error.message}</AlertTitle></Alert>}
+          {(inputError || save.error) && <Alert variant="destructive" className="w-full">
+            <AlertTitle>{inputError ?? save.error?.message}</AlertTitle>
+          </Alert>}
           <div className="mr-auto text-sm leading-tight tabular-nums max-[479px]:w-full" role="status">
             <span className="mr-2 text-muted-foreground sm:block">Beräknad kvittosumma</span>
             <strong>{Number.isFinite(recorded) ? formatPrice(recorded) : "—"}</strong>

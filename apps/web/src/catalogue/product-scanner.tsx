@@ -1,7 +1,7 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { useQuery } from "@tanstack/react-query";
 import { useRef, useState, type ReactNode } from "react";
-import type { Product, ProductDetails } from "../../../../shared/catalogue";
+import type { Product, ProductDetails } from "@klokkylen/contracts/catalogue";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { BarcodeCamera } from "~/shared/ui/barcode-camera";
 import { Button } from "~/shared/ui/button";

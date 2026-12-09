@@ -1,5 +1,5 @@
 import { queryOptions } from "@tanstack/react-query";
-import type { InventoryValuation } from "../../../../shared/valuation";
+import type { InventoryValuation } from "@klokkylen/contracts/valuation";
 import { apiRequest } from "~/shared/api";
 
 export const valuationQuery = queryOptions({

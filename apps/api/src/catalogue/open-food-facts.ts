@@ -1,4 +1,4 @@
-import type { BarcodeSuggestion } from "../../../../shared/catalogue";
+import type { BarcodeSuggestion } from "@klokkylen/contracts/catalogue";
 
 export const openFoodFactsImagePrefix = "https://images.openfoodfacts.org/images/products/";
 const fields = "product_name,quantity,product_quantity,product_quantity_unit,nutriments,image_front_url,packaging_tags,categories_tags";

@@ -132,7 +132,8 @@ export function FridgePage() {
                 if (view === "fridge" && !drinks.length) return null;
                 return view === "fridge" ? (
                   <FridgeShelf key={`${shelf}-${perPage}`} name={shelfLabels[shelf]} items={drinks} perPage={perPage}
-                    emptyMessage="Inga drycker på den här hyllan." renderItem={(drink) => <DrinkSlot drink={drink} onSelect={setSelected} />} />
+                    emptyMessage="Inga drycker på den här hyllan."
+                    renderItem={(drink, pageIndex) => <DrinkSlot drink={drink} onSelect={setSelected} firstPage={pageIndex === 0} />} />
                 ) : <DrinkList key={shelf} id={shelf} title={shelfLabels[shelf]} drinks={drinks} onSelect={setSelected}
                   emptyMessage="Inga drycker på den här hyllan." />;
               })}
@@ -173,13 +174,15 @@ function DrinkDetails({ drink }: { drink: FridgeDrink }) {
   </div>;
 }
 
-function DrinkSlot({ drink, onSelect }: { drink: FridgeDrink; onSelect: (id: string) => void }) {
+function DrinkSlot({ drink, onSelect, firstPage }: { drink: FridgeDrink; onSelect: (id: string) => void; firstPage: boolean }) {
   const soldOut = drink.availability === "Sold out";
+  const isCan = drink.container === "can";
   return (
     <div className="relative flex h-full min-w-0 flex-col">
       <div className="relative">
         <div className={cn("fridge-art w-full", soldOut && "opacity-35 grayscale")}>
-          <ProductArt container={drink.container} imageUrl={drink.imageUrl} className="h-full w-auto max-w-full" />
+          <ProductArt container={drink.container} imageUrl={drink.imageUrl} className="h-full w-auto max-w-full"
+            loading={isCan ? "eager" : "lazy"} fetchPriority={isCan && !firstPage ? "low" : undefined} />
         </div>
         {drink.reportedEmpty && <span className="absolute top-2 right-1/4"><ReportedEmptyBadge /></span>}
       </div>
@@ -215,7 +218,7 @@ function DrinkList({ id, title, drinks, onSelect, emptyMessage = "Inga drycker i
         {drinks.map((drink) => (
           <li key={drink.id} className="flex items-center gap-3 py-2 text-sm">
             <div className="relative flex min-w-0 flex-1 items-center gap-3">
-              <ProductArt container={drink.container} imageUrl={drink.imageUrl} className={cn(
+              <ProductArt container={drink.container} imageUrl={drink.imageUrl} loading={drink.container === "can" ? "eager" : "lazy"} className={cn(
                 "h-9 w-6 shrink-0 text-primary/75",
                 drink.availability === "Sold out" && "opacity-35 grayscale",
               )} />

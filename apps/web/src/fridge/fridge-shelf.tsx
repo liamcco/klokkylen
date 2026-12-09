@@ -7,7 +7,7 @@ export function FridgeShelf<Item extends { id: string }>({ name, items, perPage,
   items: Item[];
   perPage: number;
   emptyMessage: string;
-  renderItem: (item: Item) => ReactNode;
+  renderItem: (item: Item, pageIndex: number) => ReactNode;
 }) {
   const headingId = useId();
   const [page, setPage] = useState(0);
@@ -44,7 +44,7 @@ export function FridgeShelf<Item extends { id: string }>({ name, items, perPage,
           {Array.from({ length: pageCount }, (_, index) => (
             <ul className="fridge-page" key={index}>
               {items.slice(index * perPage, (index + 1) * perPage).map((item) => (
-                <li key={item.id} className="fridge-slot">{renderItem(item)}</li>
+                <li key={item.id} className="fridge-slot">{renderItem(item, index)}</li>
               ))}
             </ul>
           ))}

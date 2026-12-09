@@ -1,7 +1,7 @@
 import { sql, type SQLWrapper } from "drizzle-orm";
-import { sellingPriceAt } from "../catalogue/pricing";
+import { liquorSellingPriceAt, sellingPriceAt } from "../catalogue/pricing";
 import { purchaseCostAt, reconciledCounts } from "../inventory/stock";
-import { equivalentShotPriceMinor, liquorShots } from "../valuation/queries";
+import { liquorShots } from "../valuation/queries";
 
 export function estimatedProfitBetween(from: SQLWrapper, through: SQLWrapper) {
   return sql`
@@ -14,7 +14,7 @@ export function estimatedProfitBetween(from: SQLWrapper, through: SQLWrapper) {
       ) as margin
       from can_sales sale where sale.inferred_sales > 0
       union all
-      select 'liquor', 1, ${liquorShots} * ${equivalentShotPriceMinor} - bottle.cost_minor
+      select 'liquor', 1, ${liquorShots} * ${liquorSellingPriceAt(sql`product.id`, sql`bottle.emptied_at`)} - bottle.cost_minor
       from klokkylen.liquor_bottles bottle
       join klokkylen.products product on product.id = bottle.product_id
       where bottle.removed_at is null and bottle.emptied_at between ${from} and ${through}

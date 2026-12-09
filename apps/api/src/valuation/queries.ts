@@ -1,12 +1,11 @@
 import { sql, type SQLWrapper } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type { InventoryValuation } from "@klokkylen/contracts/valuation";
-import { sellingPriceAt } from "../catalogue/pricing";
+import { liquorSellingPriceAt, sellingPriceAt } from "../catalogue/pricing";
 import { purchaseCostAt, stockAt } from "../inventory/stock";
 
 // The ABV column stores percentage points. A 40 mL shot at 40% ABV has 1,600 mL × percentage points.
 export const liquorShots = sql`product.volume_ml::numeric * product.alcohol_by_volume / 1600`;
-export const equivalentShotPriceMinor = 2000;
 
 function inventoryFigures(totals: SQLWrapper) {
   return sql`jsonb_build_object(
@@ -44,7 +43,8 @@ export function stockAndValueAt(time: SQLWrapper) {
         coalesce(sum(quantity), 0) as quantity, 0 as unknown_measurements
       from drinks where container = 'can'
     ), liquor as (
-      select bottle.cost_minor, ${liquorShots} as shots
+      select bottle.cost_minor, ${liquorShots} as shots,
+        ${liquorSellingPriceAt(product, time)} as selling_price
       from klokkylen.liquor_bottles bottle
       join klokkylen.products product on product.id = bottle.product_id
       where bottle.arrived_at <= ${time} and bottle.removed_at is null
@@ -53,7 +53,7 @@ export function stockAndValueAt(time: SQLWrapper) {
       select coalesce(sum(cost_minor), 0) as known_purchase,
         sum(cost_minor) filter (where shots > 0) / nullif(sum(shots) filter (where cost_minor is not null), 0) as average_purchase,
         count(*) filter (where cost_minor is null) as unknown_cost,
-        coalesce(sum(shots * ${equivalentShotPriceMinor}), 0) as selling,
+        coalesce(sum(shots * selling_price), 0) as selling,
         0 as missing_price,
         coalesce(sum(shots), 0) as quantity,
         count(*) filter (where shots is null) as unknown_measurements,

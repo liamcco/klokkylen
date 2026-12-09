@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { defaultLiquorSellingPriceMinor } from "@klokkylen/contracts/catalogue";
 import type { PriceEntry, Product } from "@klokkylen/contracts/catalogue";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Field, FieldLabel } from "~/shared/ui/field";
@@ -59,10 +60,10 @@ export function PriceHistory({ id, today, kind, onSave }: {
   }
 
   return (
-    <section className="mt-6 border-t border-border/60 pt-5" aria-label="Försäljningspriser">
+    <section className="mt-6 border-t border-border/60 pt-5" aria-label="Försäljningspris">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-lg font-semibold">Försäljningspriser</h3>
-        {!editing && <Button variant="outline" size="sm" onClick={() => setEditing("new")}>Lägg till prisändring</Button>}
+        <h3 className="text-lg font-semibold">Försäljningspris</h3>
+        {!editing && <Button variant="outline" size="sm" onClick={() => setEditing("new")}>Prisändring</Button>}
       </div>
       {kind === "liquor" && <p className="mt-1 text-sm text-muted-foreground">Pris per motsvarande 4 cl-snaps med 40 % alkohol.</p>}
       {editing && (
@@ -86,6 +87,10 @@ export function PriceHistory({ id, today, kind, onSave }: {
           <Button variant="link" className="w-fit px-0" onClick={() => void history.refetch()}>Försök igen</Button>
         </Alert>
       )}
+      {kind === "liquor" && history.data && !current && <p className="mt-3">
+        <span className="font-semibold tabular-nums">{formatPrice(defaultLiquorSellingPriceMinor)}</span>{" "}
+        <span className="text-sm text-muted-foreground">Standardpris</span>
+      </p>}
       {(current || upcoming.length > 0) && (
         <ul className="mt-3 divide-y divide-border/50">
           {current && renderPrice(current)}
@@ -165,7 +170,7 @@ function PriceForm({ path, today, label, entry, onSave, onCancel }: {
 
   return (
     <form className="mt-3 grid gap-3 rounded-md border border-border/60 bg-background p-3" onSubmit={submit}>
-      <h4 className="font-semibold">{entry ? `Korrigera pris från ${formatDate(entry.effectiveDate)}` : "Lägg till prisändring"}</h4>
+      <h4 className="font-semibold">{entry ? `Korrigera pris från ${formatDate(entry.effectiveDate)}` : "Prisändring"}</h4>
       <PriceFields today={today} price={entry} label={label} />
       {entry && (
         <Field>

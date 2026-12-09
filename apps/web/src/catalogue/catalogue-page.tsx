@@ -195,14 +195,14 @@ function ProductSummary({ product, onEdit, onSave }: {
         </div>
         <div>
           <dt className="text-muted-foreground">Volym</dt>
-          <dd>{product.volumeMl == null ? "—" : `${product.volumeMl / 10} cL`}</dd>
+          <dd>{product.volumeMl == null ? "—" : `${product.volumeMl / 10} cl`}</dd>
         </div>
         <div>
           <dt className="text-muted-foreground">Alkohol</dt>
           <dd>{product.alcoholByVolume == null ? "—" : `${product.alcoholByVolume}% ABV`}</dd>
         </div>
         <div>
-          <dt className="text-muted-foreground">Förvalt inköpspris per enhet exkl. pant</dt>
+          <dt className="text-muted-foreground">Inköpspris exkl. pant</dt>
           <dd>{product.purchasePriceMinor == null ? "Pris saknas" : formatPrice(product.purchasePriceMinor)}</dd>
         </div>
         {product.expectedStock !== null && (
@@ -246,7 +246,7 @@ function ProductSummary({ product, onEdit, onSave }: {
         </a>
       </p>}
       <div className="mt-4 flex flex-wrap gap-2">
-        <Button size="sm" variant="outline" onClick={onEdit}>Redigera uppgifter</Button>
+        <Button size="sm" variant="outline" onClick={onEdit}>Redigera</Button>
         <Button size="sm" variant="outline" onClick={() => status.mutate()} disabled={status.isPending}>
           {product.active ? "Inaktivera" : "Återaktivera"}
         </Button>
@@ -266,24 +266,20 @@ const changeLabels: Record<CatalogueChange["action"], string> = {
 const changeTime = new Intl.DateTimeFormat("sv-SE", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Oslo" });
 
 function CatalogueChanges({ id }: { id: string }) {
-  const [open, setOpen] = useState(false);
-  const changes = useQuery({
-    ...catalogueChangesQuery(id),
-    enabled: open,
-  });
-  return <details className="mt-4 text-sm" onToggle={(event) => setOpen(event.currentTarget.open)}>
-    <summary className="w-fit cursor-pointer font-medium">Katalogändringar</summary>
-    {changes.isPending && <p role="status" className="mt-2 text-muted-foreground">Läser in ändringar…</p>}
+  const changes = useQuery(catalogueChangesQuery(id));
+  return <>
     {changes.isError && <Alert variant="destructive" className="mt-2">
       <AlertTitle>{changes.error.message}</AlertTitle>
       <Button variant="link" onClick={() => void changes.refetch()}>Försök igen</Button>
     </Alert>}
-    {changes.data?.length === 0 && <p className="mt-2 text-muted-foreground">Inga registrerade katalogändringar.</p>}
-    {changes.data && <ul className="mt-2 divide-y">
-      {changes.data.map(({ id: changeId, action, recordedAt, recordedBy }) => <li key={changeId} className="py-2">
-        {changeLabels[action]}{recordedBy && ` av ${recordedBy}`}
-        <time className="ml-2 text-muted-foreground" dateTime={recordedAt}>{changeTime.format(new Date(recordedAt))}</time>
-      </li>)}
-    </ul>}
-  </details>;
+    {changes.data && changes.data.length > 0 && <details className="mt-4 text-sm">
+      <summary className="w-fit cursor-pointer font-medium">Katalogändringar</summary>
+      <ul className="mt-2 divide-y">
+        {changes.data.map(({ id: changeId, action, recordedAt, recordedBy }) => <li key={changeId} className="py-2">
+          {changeLabels[action]}{recordedBy && ` av ${recordedBy}`}
+          <time className="ml-2 text-muted-foreground" dateTime={recordedAt}>{changeTime.format(new Date(recordedAt))}</time>
+        </li>)}
+      </ul>
+    </details>}
+  </>;
 }

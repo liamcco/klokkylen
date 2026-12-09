@@ -29,11 +29,17 @@ export const historyEventLabels: Record<HistoryEventKind, string> = {
   "bottle-empty-restored": "Tömning ångrad",
 };
 
-export const liquorHistoryEventKinds = ["stock-purchase", "bottle-open", "bottle-empty"] as const;
+export const liquorHistoryEventKinds = ["stock-purchase", "bottle-open", "bottle-empty", "price"] as const;
 export const historyEventSearchLimit = 100;
 
 export function readHistoryEventKind(value: unknown) {
   return historyEventKinds.find((kind) => kind === value);
+}
+
+export function readHistoryProductId(value: unknown) {
+  if (typeof value === "string" && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value)) {
+    return value.toLowerCase();
+  }
 }
 
 export function readHistoryDate(value: unknown) {
@@ -43,6 +49,7 @@ export function readHistoryDate(value: unknown) {
 }
 
 export type HistoryEventFilters = {
+  productId?: string;
   kind?: HistoryEventKind;
   from?: string;
   through?: string;

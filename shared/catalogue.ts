@@ -6,6 +6,7 @@ export const maxProductUrlLength = 4096;
 export const maxProductDescriptionLength = 500;
 export const maxProductTagLength = 80;
 export const maxProductTags = 100;
+export const defaultLiquorSellingPriceMinor = 2000;
 
 export function productTagKey(name: string) {
   return name.trim().normalize().toLowerCase();

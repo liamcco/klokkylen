@@ -18,7 +18,7 @@ import { DrinkHeart } from "./drink-heart";
 import { DrinkTags } from "./drink-tags";
 import { EmptyReport, ReportedEmptyBadge } from "./empty-report";
 import { FridgeShelf } from "./fridge-shelf";
-import { LiquorDrawer } from "./liquor-drawer";
+import { LiquorCompartment } from "./liquor-compartment";
 
 const wideFridge = "(min-width: 640px)";
 const drinkSorts = {
@@ -140,7 +140,7 @@ export function FridgePage() {
             </div>
           </div>
         )}
-        {session?.admin && <LiquorDrawer view={view} perPage={perPage} />}
+        <LiquorCompartment view={view} perPage={perPage} admin={session?.admin === true} />
       </div>
       <AppDialog open={scanning || Boolean(drink)} centered={!scanning} onClose={() => { setScanning(false); setSelected(null); }}
         title={scanning ? "Skanna" : drink?.name ?? "Dryck"}

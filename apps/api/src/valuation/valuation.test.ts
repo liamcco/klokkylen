@@ -231,6 +231,19 @@ integrationTest("separates cans and liquor and estimates profit from events with
     unvalued: baseline.estimatedProfit.liquor.unvalued,
   };
   expect(history.estimatedProfit.liquor).toEqual(expectedLiquorProfit);
-  await post(`/products/${liquor}/prices`, { effectiveDate: priceDate, amountMinor: 3000 });
+
+  const atEmptying = await valuation(closedAt);
+  await post(`/products/${liquor}/prices`, { effectiveDate: daysAgo(1).slice(0, 10), amountMinor: 2500 });
+  expect((await valuation()).inventory.liquor.sellingValueMinor).toBe(after.inventory.liquor.sellingValueMinor + 5000);
+  expect((await valuation(closedAt)).inventory.liquor.sellingValueMinor).toBe(atEmptying.inventory.liquor.sellingValueMinor);
   expect((await recent()).estimatedProfit.liquor).toEqual(expectedLiquorProfit);
+
+  await post(`/products/${liquor}/prices`, { effectiveDate: priceDate, amountMinor: 3000 });
+  const repriced = await recent();
+  expect(repriced.points.at(-1)?.inventory.liquor.sellingValueMinor).toBe(after.inventory.liquor.sellingValueMinor + 5000);
+  expect((await valuation(closedAt)).inventory.liquor.sellingValueMinor).toBe(atEmptying.inventory.liquor.sellingValueMinor + 10000);
+  expect(repriced.estimatedProfit.liquor).toEqual({
+    amountMinor: expectedLiquorProfit.amountMinor + 10000,
+    unvalued: expectedLiquorProfit.unvalued,
+  });
 });

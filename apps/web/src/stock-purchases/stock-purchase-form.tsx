@@ -218,7 +218,7 @@ export function StockPurchaseForm({ catalogue, original, initialLiquorBarcode, o
             </Button>
             <Button type="button" variant="outline" className="h-11 max-sm:flex-1" aria-haspopup="dialog"
               onClick={() => setScanning(true)}>
-              <ScanBarcode aria-hidden="true" /> Skanningsläge
+              <ScanBarcode aria-hidden="true" /> Skanna
             </Button>
           </div>
         </fieldset>

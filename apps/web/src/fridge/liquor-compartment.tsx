@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { ChevronDown } from "lucide-react";
+import { Lock } from "lucide-react";
 import type { LiquorProduct } from "@klokkylen/contracts/liquor";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
@@ -9,7 +9,30 @@ import { ProductArt } from "./drink-art";
 import { DrinkTags } from "./drink-tags";
 import { FridgeShelf } from "./fridge-shelf";
 
-export function LiquorDrawer({ view, perPage }: { view: "fridge" | "list"; perPage: number }) {
+export function LiquorCompartment({ view, perPage, admin }: {
+  view: "fridge" | "list";
+  perPage: number;
+  admin: boolean;
+}) {
+  if (view === "list") {
+    return admin ? <LiquorStock view={view} perPage={perPage} /> : null;
+  }
+
+  return (
+    <div className="fridge-shell liquor-compartment">
+      {admin ? <LiquorStock view={view} perPage={perPage} /> : (
+        <section aria-labelledby="liquor-cover-title" className="liquor-cover">
+          <Lock aria-hidden="true" className="size-6 text-primary" />
+          <h2 id="liquor-cover-title" className="text-sm font-semibold">
+            Spritförråd<span className="sr-only"> (låst)</span>
+          </h2>
+        </section>
+      )}
+    </div>
+  );
+}
+
+function LiquorStock({ view, perPage }: { view: "fridge" | "list"; perPage: number }) {
   const liquor = useQuery(liquorProductsQuery);
   const bottles = liquor.data?.filter(({ opened, unopened }) => opened + unopened > 0);
   const emptyMessage = "Inga spritflaskor i lådan.";
@@ -50,25 +73,19 @@ export function LiquorDrawer({ view, perPage }: { view: "fridge" | "list"; perPa
   }
 
   return (
-    <details className="liquor-drawer group" open>
-      <summary className="liquor-drawer-front">
-        <span aria-hidden="true" className="liquor-drawer-handle" />
-        Spritförråd
-        <ChevronDown aria-hidden="true" className="size-4 group-open:rotate-180" />
-      </summary>
-      <div className="liquor-drawer-interior">
-        {status}
-        {bottles && (
-          <FridgeShelf key={perPage} name="Sprit" items={bottles} perPage={perPage} emptyMessage={emptyMessage}
-            renderItem={(product) => (
-              <>
-                <div className="fridge-art"><ProductArt container="bottle" imageUrl={product.imageUrl} className="h-full w-auto max-w-full" /></div>
-                <div className="fridge-tag"><BottleLabel product={product} /></div>
-              </>
-            )} />
-        )}
-      </div>
-    </details>
+    <div className="liquor-interior">
+      {bottles === undefined && <h2 className="px-1 text-sm font-semibold">Spritförråd</h2>}
+      {status}
+      {bottles && (
+        <FridgeShelf key={perPage} name="Spritförråd" items={bottles} perPage={perPage} emptyMessage={emptyMessage}
+          renderItem={(product) => (
+            <>
+              <div className="fridge-art"><ProductArt container="bottle" imageUrl={product.imageUrl} className="h-full w-auto max-w-full" /></div>
+              <div className="fridge-tag"><BottleLabel product={product} /></div>
+            </>
+          )} />
+      )}
+    </div>
   );
 }
 

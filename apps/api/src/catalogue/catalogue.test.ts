@@ -122,7 +122,16 @@ integrationTest("validates product kind, shelf and barcode type", async () => {
   const { id } = await registered.json();
   expect(await (await request(`/${id}/prices`)).json()).toEqual([]);
   expect(await (await request("?q=" + encodeURIComponent(name))).json()).toMatchObject({
-    products: [{ name, kind: "liquor", shelf: null, container: null, volumeMl: 700, alcoholByVolume: 40, currentPriceMinor: null }],
+    products: [{ name, kind: "liquor", shelf: null, container: null, volumeMl: 700, alcoholByVolume: 40, currentPriceMinor: 2000 }],
+  });
+  const search = "?q=" + encodeURIComponent(name);
+  expect((await request(`/${id}/prices`, "POST", { effectiveDate: "2099-01-01", amountMinor: 3000 })).status).toBe(201);
+  expect(await (await request(search)).json()).toMatchObject({
+    products: [{ currentPriceMinor: 2000 }],
+  });
+  expect((await request(`/${id}/prices`, "POST", { effectiveDate: "2025-01-01", amountMinor: 0 })).status).toBe(201);
+  expect(await (await request(search)).json()).toMatchObject({
+    products: [{ currentPriceMinor: 0 }],
   });
   expect((await request("/invalid/prices")).status).toBe(404);
 });

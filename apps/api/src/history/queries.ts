@@ -79,7 +79,7 @@ function cursorFor({ at, kind, id }: DatedHistoryEvent) {
 }
 
 export async function historyEvents(db: PostgresJsDatabase, range: HistoryRange, {
-  at, older, newer, liquorOnly, kind, from, through, q,
+  at, older, newer, liquorOnly, kind, productId, from, through, q,
 }: HistoryEventFilters & { at?: string; older?: EventCursor; newer?: EventCursor; liquorOnly?: boolean }): Promise<HistoryEventPage> {
   const cursor = older ?? newer;
   const direction = newer ? sql`asc` : sql`desc`;
@@ -88,10 +88,22 @@ export async function historyEvents(db: PostgresJsDatabase, range: HistoryRange,
     (${cursor.at}::timestamptz, ${cursor.kind}, ${cursor.id}::uuid)` : sql``;
   const liquorFilter = liquorOnly ? sql`and (
     event.kind in ('bottle-open', 'bottle-empty')
+    or (event.kind = 'price' and product.kind = 'liquor')
     or (event.kind = 'stock-purchase' and exists (
       select 1 from klokkylen.stock_purchase_lines line
       join klokkylen.products product on product.id = line.product_id
       where line.stock_purchase_id = event.id and product.kind = 'liquor'
+    ))
+  )` : sql``;
+  const productFilter = productId ? sql`and (
+    event.product_id = ${productId}::uuid
+    or (event.kind = 'stock-purchase' and exists (
+      select 1 from klokkylen.stock_purchase_lines line
+      where line.stock_purchase_id = event.id and line.product_id = ${productId}::uuid
+    ))
+    or (event.kind = 'stock-count' and exists (
+      select 1 from klokkylen.stock_count_items item
+      where item.count_id = event.id and item.product_id = ${productId}::uuid
     ))
   )` : sql``;
   const matchingKinds = q ? historyEventKinds.filter((kind) =>
@@ -122,6 +134,7 @@ export async function historyEvents(db: PostgresJsDatabase, range: HistoryRange,
         ${at ? sql`and event.at = ${at}::timestamptz`
           : sql`and event.at >= coalesce(${rangeStart(range)}, '-infinity')`}
         ${liquorFilter}
+        ${productFilter}
         ${kind ? sql`and event.kind = ${kind}` : sql``}
         ${from ? sql`and event.at >= (${from}::date::timestamp at time zone 'Europe/Oslo')` : sql``}
         ${through ? sql`and event.at < ((${through}::date + 1)::timestamp at time zone 'Europe/Oslo')` : sql``}

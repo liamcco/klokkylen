@@ -7,6 +7,7 @@ export type LiquorProduct = Pick<Product, "id" | "name" | "imageUrl" | "tags"> &
   unopened: number;
   hasOpeningStock: boolean;
   hasBottleHistory: boolean;
+  hasPastStock: boolean;
 };
 
 export type BottleState = {

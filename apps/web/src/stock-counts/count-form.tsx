@@ -123,7 +123,7 @@ export function CountForm({ onSave, onCancel }: {
           <p className="text-sm text-muted-foreground">Räkna dryckerna i kylen och reservlagret. En delinventering sparar bara de antal du har fyllt i. Välj Fortsätt för att gå vidare.</p>
           <Button type="button" variant="outline" className="h-11" aria-haspopup="dialog"
             disabled={!drinks.length} onClick={() => setScanning(true)}>
-            <ScanBarcode aria-hidden="true" /> Skanningsläge
+            <ScanBarcode aria-hidden="true" /> Skanna
           </Button>
         </div>
         {catalogue.isPending && <p role="status" className="mt-4 text-sm text-muted-foreground">Läser in drycker…</p>}

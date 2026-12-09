@@ -151,7 +151,7 @@ export function HistoryChart({ kind, view, history, selected, onSelect }: {
   const displayed = (selected ?? history.points.at(-1))?.inventory[view];
   return <section aria-labelledby={heading} className="min-w-0 rounded-xl border bg-card p-3 sm:p-4">
     <h3 id={heading} className="font-semibold">{title} <span className="text-sm font-normal text-muted-foreground">({displayedUnit})</span></h3>
-    <ul aria-label={selected ? "Värden vid vald händelse" : "Senaste värden"} className="mt-1 flex flex-wrap gap-x-5 gap-y-1 text-sm">
+    <ul aria-live="polite" aria-atomic="true" aria-label={selected ? "Värden vid vald händelse" : "Senaste värden"} className="mt-1 flex flex-wrap gap-x-5 gap-y-1 text-sm">
       {series.map(({ key, label, color, dashed }) => <li key={key} className="flex items-center gap-2">
         <span aria-hidden="true" className="w-4 border-t-2" style={{ borderColor: color, borderTopStyle: dashed ? "dashed" : "solid" }} />
         {label}{displayed && <strong className="tabular-nums">{displayed[key] === null ? "Ej tillgängligt" : format(displayed[key])}</strong>}

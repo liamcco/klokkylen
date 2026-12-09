@@ -1,29 +1,26 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useLocation, useRouter } from "@tanstack/react-router";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { useLocation } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "~/shared/ui/card";
-import { hubSignInHref, signInLocally, signInMethodsQuery, sessionQuery } from "./api";
+import { hubSignInHref, signInLocally, signInMethodsQuery } from "./api";
 
 export function SignInPage() {
   const location = useLocation();
-  const router = useRouter();
   const methods = useQuery(signInMethodsQuery);
-  const queryClient = useQueryClient();
-  const local = useMutation({
-    mutationFn: signInLocally,
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: sessionQuery.queryKey });
-      await router.invalidate();
-      if (returnTo !== location.href) await router.history.push(returnTo);
-    },
-  });
   const search = new URLSearchParams(location.searchStr);
   const hubFailed = search.get("hub") === "failed";
   const signedOut = search.get("hub") === "signed-out";
-  const returnTo = search.get("returnTo") ?? (hubFailed || signedOut ? "/" : location.href);
+  const requested = URL.parse(search.get("returnTo") ?? (hubFailed || signedOut ? "/" : location.href), window.location.origin);
+  const returnTo = requested?.origin === window.location.origin && !requested.pathname.startsWith("//")
+    ? requested.pathname + requested.search + requested.hash
+    : "/";
   const hubHref = hubSignInHref(returnTo);
+  const local = useMutation({
+    mutationFn: signInLocally,
+    onSuccess: () => window.location.replace(returnTo),
+  });
   const autoSignIn = methods.data?.hub && !methods.data.local && !hubFailed && !signedOut;
   const redirecting = useRef(false);
 

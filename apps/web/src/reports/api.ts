@@ -7,6 +7,7 @@ export function reportRequest<T>(path: string, init?: RequestInit) {
 }
 
 export const pendingReportsQuery = queryOptions({
+  staleTime: 30_000,
   queryKey: ["empty-reports"],
   queryFn: ({ signal }) => reportRequest<PendingEmptyReport[]>("", { signal }),
 });

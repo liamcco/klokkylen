@@ -27,11 +27,12 @@ async function stockCountRequest<T>(path: string, init?: RequestInit) {
   } catch (error) {
     if (error instanceof TypeError) throw new Error(fallback, { cause: error });
     if (!(error instanceof ApiError)) throw error;
-    throw new ApiError(messages.get(error.code ?? "") ?? fallback, error.status, error.code);
+    throw new ApiError(messages.get(error.code ?? "") ?? (error.status === 401 || error.status === 403 ? error.message : fallback), error.status, error.code);
   }
 }
 
 export const stockCountsQuery = queryOptions({
+  staleTime: 30_000,
   queryKey: ["stock-counts"],
   queryFn: ({ signal }) => stockCountRequest<SavedStockCount[]>("", { signal }),
 });

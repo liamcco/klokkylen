@@ -1,6 +1,6 @@
 import { useState, useSyncExternalStore } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { LayoutGrid, List, ScanBarcode } from "lucide-react";
+import { LayoutGrid, List, RefreshCw, ScanBarcode } from "lucide-react";
 import { shelves, type FridgeDrink } from "@klokkylen/contracts/catalogue";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
@@ -93,6 +93,9 @@ export function FridgePage() {
             Skanna kod
           </Button>
           <WishDialog />
+          <Button variant="ghost" disabled={query.isFetching} onClick={() => void query.refetch()}>
+            <RefreshCw aria-hidden="true" /> Uppdatera kylen
+          </Button>
         </div>
       </header>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">

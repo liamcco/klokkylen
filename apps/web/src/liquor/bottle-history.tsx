@@ -4,7 +4,7 @@ import type { BottleCorrection, LiquorBottle } from "@klokkylen/contracts/liquor
 import { formatPrice } from "~/catalogue/format";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
-import { liquorRequest, useLiquorSave } from "./api";
+import { liquorBottleHistoryQuery, useLiquorSave } from "./api";
 import { BottleCostField, CorrectionReason, EmptyingTimeField, FormActions, readCost, readEmptyingTime } from "./forms";
 
 const dateTime = new Intl.DateTimeFormat("sv-SE", { dateStyle: "medium", timeStyle: "medium" });
@@ -106,10 +106,7 @@ function BottleRow({ bottle, opening }: { bottle: LiquorBottle; opening: boolean
 }
 
 export function BottleHistory({ productId, bottleId }: { productId: string; bottleId?: string }) {
-  const history = useQuery({
-    queryKey: ["liquor", productId],
-    queryFn: ({ signal }) => liquorRequest<{ bottles: LiquorBottle[]; opening: { recordedAt: string; recordedBy: string | null } | null }>(`/${productId}`, { signal }),
-  });
+  const history = useQuery(liquorBottleHistoryQuery(productId));
   if (history.isPending) return <p role="status" className="text-sm text-muted-foreground">Läser in flaskor…</p>;
   if (history.isError) return <Alert variant="destructive">
     <AlertTitle>{history.error.message}</AlertTitle>

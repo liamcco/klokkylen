@@ -4,8 +4,8 @@ import type { Product, ProductDetails } from "@klokkylen/contracts/catalogue";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
 import { AppDialog } from "~/shared/ui/dialog";
-import { liquorProductsQuery } from "~/liquor/api";
-import { barcodeLookupQuery, fridgeQuery, productsQuery, productTagsQuery } from "./api";
+import { barcodeLookupQuery, productsQuery } from "./api";
+import { refreshCatalogue } from "./cache";
 import { ProductForm } from "./product-form";
 
 /** Registers a product for a scanned barcode that isn't in the catalogue, prefilled from Open Food Facts when it knows it. */
@@ -48,14 +48,7 @@ export function RegisterScannedProduct({ barcode, kind, draft, onSave, onCancel 
         </p>
         <ProductForm draft={{ ...draft, ...suggestion, name: suggestion?.name ?? draft?.name ?? "", kind, barcodes: [barcode] }}
           today={catalogue.data!.today}
-          refresh={async () => {
-            await Promise.all([
-              queryClient.invalidateQueries({ queryKey: productsQuery.queryKey }),
-              queryClient.invalidateQueries({ queryKey: productTagsQuery.queryKey }),
-              queryClient.invalidateQueries({ queryKey: fridgeQuery.queryKey }),
-              queryClient.invalidateQueries({ queryKey: liquorProductsQuery.queryKey }),
-            ]);
-          }}
+          refresh={() => refreshCatalogue(queryClient)}
           onSave={(id) => {
             setRegisteredId(id);
             resume.mutate({ id });

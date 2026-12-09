@@ -1,5 +1,5 @@
 import { queryOptions } from "@tanstack/react-query";
-import type { BarcodeSuggestion, FridgeDrink, PriceEntry, ProductList } from "@klokkylen/contracts/catalogue";
+import type { BarcodeSuggestion, CatalogueChange, FridgeDrink, PriceEntry, ProductList } from "@klokkylen/contracts/catalogue";
 import { apiRequest } from "~/shared/api";
 
 export { jsonRequest } from "~/shared/api";
@@ -11,12 +11,24 @@ export function catalogueRequest<T>(path: string, init?: RequestInit) {
 export const productsQuery = queryOptions({
   queryKey: ["products"],
   queryFn: ({ signal }) => catalogueRequest<ProductList>("", { signal }),
+  staleTime: 60_000,
   refetchOnWindowFocus: "always",
 });
+
+export function productSearchQuery(term: string) {
+  return queryOptions({
+    queryKey: [...productsQuery.queryKey, { term }],
+    queryFn: ({ signal }) => catalogueRequest<ProductList>("?q=" + encodeURIComponent(term), { signal }),
+    staleTime: 60_000,
+    enabled: Boolean(term),
+  });
+}
 
 export const fridgeQuery = queryOptions({
   queryKey: ["fridge"],
   queryFn: ({ signal }) => catalogueRequest<FridgeDrink[]>("/fridge", { signal }),
+  staleTime: 15_000,
+  refetchInterval: 30_000,
 });
 
 export async function findFridgeDrink(barcode: string, signal: AbortSignal) {
@@ -29,12 +41,20 @@ export async function findFridgeDrink(barcode: string, signal: AbortSignal) {
 export const productTagsQuery = queryOptions({
   queryKey: ["product-tags"],
   queryFn: ({ signal }) => catalogueRequest<string[]>("/tags", { signal }),
+  staleTime: 60_000,
 });
 
 export function sellingPricesQuery(productId: string) {
   return queryOptions({
     queryKey: ["selling-prices", productId],
     queryFn: ({ signal }) => catalogueRequest<PriceEntry[]>(`/${productId}/prices`, { signal }),
+  });
+}
+
+export function catalogueChangesQuery(productId: string) {
+  return queryOptions({
+    queryKey: ["catalogue-changes", productId],
+    queryFn: ({ signal }) => catalogueRequest<CatalogueChange[]>(`/${productId}/changes`, { signal }),
   });
 }
 

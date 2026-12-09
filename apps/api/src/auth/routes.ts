@@ -53,7 +53,7 @@ export function authRoutes({ sessions, hub, localSignIn }: AuthRouteOptions) {
     const viewer = await sessions?.resolveViewer(c.req.raw.headers);
     if (!viewer) return c.json(signInRequired, 401);
     const access = await viewer.adminAccess();
-    return c.json({ name: viewer.name, admin: access === "granted", renewalRequired: access === "renewal-required" });
+    return c.json({ accountId: viewer.accountId, name: viewer.name, admin: access === "granted", renewalRequired: access === "renewal-required" });
   });
 
   routes.post("/sign-out", async (c) => {

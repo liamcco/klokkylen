@@ -1,18 +1,27 @@
 import { queryOptions } from "@tanstack/react-query";
 
-export type Session = { name: string | null; admin: boolean; renewalRequired: boolean };
+export type Session = { accountId: string; name: string | null; admin: boolean; renewalRequired: boolean };
 export type SignInMethods = { hub: boolean; local: boolean };
 
 /** The signed-in member, or null when nobody is signed in. */
 export const sessionQuery = queryOptions({
   queryKey: ["session"],
-  queryFn: async ({ signal }): Promise<Session | null> => {
+  queryFn: async ({ signal, client, queryKey }): Promise<Session | null> => {
     const response = await fetch("/api/auth/session", { signal });
-    if (response.status === 401) return null;
-    if (!response.ok) throw new Error("Det gick inte att läsa inloggningen. Försök igen.");
-    return response.json();
+    if (!response.ok && response.status !== 401) throw new Error("Det gick inte att läsa inloggningen. Försök igen.");
+    const session: Session | null = response.status === 401 ? null : await response.json();
+    const previous = client.getQueryData<Session | null>(queryKey);
+    if (previous && previous.accountId !== session?.accountId) {
+      const accountQueries = { predicate: ({ queryKey: [key] }: { queryKey: readonly unknown[] }) =>
+        key !== queryKey[0] && key !== signInMethodsQuery.queryKey[0] };
+      await client.cancelQueries(accountQueries);
+      client.removeQueries(accountQueries);
+      client.getMutationCache().clear();
+    }
+    return session;
   },
   staleTime: 60_000,
+  refetchOnWindowFocus: "always",
 });
 
 export const signInMethodsQuery = queryOptions({

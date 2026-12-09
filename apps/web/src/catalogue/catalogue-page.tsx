@@ -2,13 +2,14 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { ChevronRight, Plus, Search } from "lucide-react";
-import type { CatalogueChange, Product, ProductList } from "@klokkylen/contracts/catalogue";
+import type { CatalogueChange, Product } from "@klokkylen/contracts/catalogue";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Badge } from "~/shared/ui/badge";
 import { AppDialog } from "~/shared/ui/dialog";
 import { Input } from "~/shared/ui/input";
 import { Button, buttonVariants } from "~/shared/ui/button";
-import { catalogueRequest, jsonRequest, productsQuery, productTagsQuery } from "./api";
+import { catalogueChangesQuery, catalogueRequest, jsonRequest, productsQuery, productSearchQuery } from "./api";
+import { refreshCatalogue } from "./cache";
 import { ProductArt } from "~/fridge/drink-art";
 import { drinkMeasurements, formatPrice, shelfLabels } from "./format";
 import { PriceHistory } from "./price-history";
@@ -18,44 +19,29 @@ const route = getRouteApi("/admin/products");
 
 export function CataloguePage() {
   const queryClient = useQueryClient();
-  const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<Product | { id: string } | null>(null);
-  const { create: creating } = route.useSearch();
+  const { create: creating, q: search = "" } = route.useSearch();
   const navigate = route.useNavigate();
   const [editing, setEditing] = useState(false);
   const catalogue = useQuery(productsQuery);
   const term = search.trim();
-  const results = useQuery({
-    queryKey: ["products", term],
-    queryFn: ({ signal }) => catalogueRequest<ProductList>("?q=" + encodeURIComponent(term), { signal }),
-    enabled: Boolean(term),
-  });
+  const results = useQuery(productSearchQuery(term));
   const listing = term ? results : catalogue;
   const product = catalogue.data?.products.find((item) => item.id === selected?.id)
     ?? (selected && "name" in selected ? selected : undefined);
 
-  async function refresh(id: string) {
-    await Promise.all([
-      queryClient.invalidateQueries({ queryKey: ["products"] }),
-      queryClient.invalidateQueries({ queryKey: productTagsQuery.queryKey }),
-      queryClient.invalidateQueries({ queryKey: ["fridge"] }),
-      queryClient.invalidateQueries({ queryKey: ["liquor"] }),
-      queryClient.invalidateQueries({ queryKey: ["history"] }),
-      queryClient.invalidateQueries({ queryKey: ["valuation"] }),
-      queryClient.invalidateQueries({ queryKey: ["selling-prices", id] }),
-      queryClient.invalidateQueries({ queryKey: ["catalogue-changes", id] }),
-    ]);
-  }
+  const refresh = (id: string) => refreshCatalogue(queryClient, id);
 
   function select(product: Product | { id: string } | null) {
-    if (creating) void navigate({ search: {}, replace: true });
+    if (creating) void navigate({ search: { q: search }, replace: true });
     setEditing(false);
     setSelected(product);
   }
 
   function showSavedProduct(id: string) {
-    if (creating) setSearch("");
-    select({ id });
+    if (creating) void navigate({ search: {}, replace: true });
+    setEditing(false);
+    setSelected({ id });
   }
 
   return (
@@ -63,7 +49,7 @@ export function CataloguePage() {
       <header className="mb-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1>Produktkatalog</h1>
-          <Link to="/admin/products" search={{ create: true }} aria-haspopup="dialog" disabled={!catalogue.data}
+          <Link to="/admin/products" search={{ create: true, q: search }} aria-haspopup="dialog" disabled={!catalogue.data}
             className={buttonVariants()} onClick={() => select(null)}>
             <Plus data-icon="inline-start" />Ny produkt
           </Link>
@@ -105,7 +91,7 @@ export function CataloguePage() {
             placeholder="Sök efter namn eller streckkod"
             maxLength={160}
             value={search}
-            onChange={(event) => setSearch(event.target.value)}
+            onChange={(event) => void navigate({ search: { q: event.target.value }, replace: true, resetScroll: false })}
           />
         </div>
         {listing.isPending && <p role="status" className="mt-4 text-sm text-muted-foreground">Läser in produkter…</p>}
@@ -281,8 +267,7 @@ const changeTime = new Intl.DateTimeFormat("sv-SE", { dateStyle: "medium", timeS
 function CatalogueChanges({ id }: { id: string }) {
   const [open, setOpen] = useState(false);
   const changes = useQuery({
-    queryKey: ["catalogue-changes", id],
-    queryFn: ({ signal }) => catalogueRequest<CatalogueChange[]>(`/${id}/changes`, { signal }),
+    ...catalogueChangesQuery(id),
     enabled: open,
   });
   return <details className="mt-4 text-sm" onToggle={(event) => setOpen(event.currentTarget.open)}>

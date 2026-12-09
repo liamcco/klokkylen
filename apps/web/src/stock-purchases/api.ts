@@ -7,6 +7,7 @@ export function stockPurchaseRequest<T>(path: string, init?: RequestInit) {
 }
 
 export const stockPurchasesQuery = queryOptions({
+  staleTime: 30_000,
   queryKey: ["stock-purchases"],
   queryFn: ({ signal }) => stockPurchaseRequest<StockPurchaseSummary[]>("", { signal }),
 });

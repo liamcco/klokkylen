@@ -7,6 +7,7 @@ export function wishRequest<T>(path: string, init?: RequestInit) {
 }
 
 export const wishesQuery = queryOptions({
+  staleTime: 30_000,
   queryKey: ["wishes"],
   queryFn: ({ signal }) => wishRequest<WishGroup[]>("", { signal }),
 });

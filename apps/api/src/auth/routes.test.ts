@@ -28,12 +28,12 @@ integrationTest("local sign-in issues real sessions for the local admin and memb
   const admin = await signInLocally(app, "admin");
   expect(admin.response.status).toBe(200);
   expect(await (await app.request("/api/auth/session", { headers: admin.headers })).json())
-    .toEqual({ name: "Lokal admin", admin: true, renewalRequired: false });
+    .toEqual({ accountId: expect.any(String), name: "Lokal admin", admin: true, renewalRequired: false });
   expect((await app.request("/api/liquor", { headers: admin.headers })).status).toBe(200);
 
   const member = await signInLocally(app, "member");
   expect(await (await app.request("/api/auth/session", { headers: member.headers })).json())
-    .toEqual({ name: "Lokal medlem", admin: false, renewalRequired: false });
+    .toEqual({ accountId: expect.any(String), name: "Lokal medlem", admin: false, renewalRequired: false });
   expect((await app.request("/api/products/fridge", { headers: member.headers })).status).toBe(200);
   expect((await app.request("/api/liquor", { headers: member.headers })).status).toBe(403);
 

@@ -1,8 +1,9 @@
-import { useState, useSyncExternalStore } from "react";
+import { useId, useState, useSyncExternalStore } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { LayoutGrid, List, ScanBarcode } from "lucide-react";
 import { shelves, type FridgeDrink } from "@klokkylen/contracts/catalogue";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
+import { Badge } from "~/shared/ui/badge";
 import { Button } from "~/shared/ui/button";
 import { AppDialog } from "~/shared/ui/dialog";
 import { Label } from "~/shared/ui/label";
@@ -10,7 +11,7 @@ import { NativeSelect, NativeSelectOption } from "~/shared/ui/native-select";
 import { cn } from "~/shared/utils";
 import { sessionQuery } from "~/auth/api";
 import { fridgeQuery } from "./api";
-import { drinkMeasurements, formatPrice, shelfLabels } from "~/catalogue/format";
+import { drinkMeasurements, formatDrinkVolume, formatPrice, shelfLabels } from "~/catalogue/format";
 import { WishDialog } from "~/wishes/wish-dialog";
 import { FridgeScanner } from "./fridge-scanner";
 import { ProductArt } from "./drink-art";
@@ -175,8 +176,10 @@ function DrinkDetails({ drink }: { drink: FridgeDrink }) {
 }
 
 function DrinkSlot({ drink, onSelect, firstPage }: { drink: FridgeDrink; onSelect: (id: string) => void; firstPage: boolean }) {
+  const badgeId = useId();
   const soldOut = drink.availability === "Sold out";
   const isCan = drink.container === "can";
+  const volume = drink.volumeMl;
   return (
     <div className="relative flex h-full min-w-0 flex-col">
       <div className="relative">
@@ -184,21 +187,34 @@ function DrinkSlot({ drink, onSelect, firstPage }: { drink: FridgeDrink; onSelec
           <ProductArt container={drink.container} imageUrl={drink.imageUrl} className="h-full w-auto max-w-full"
             loading={isCan ? "eager" : "lazy"} fetchPriority={isCan && !firstPage ? "low" : undefined} />
         </div>
-        {drink.reportedEmpty && <span className="absolute top-2 right-1/4"><ReportedEmptyBadge /></span>}
+        <div id={badgeId} className="pointer-events-none absolute inset-0">
+          {drink.availability !== "In stock" && (
+            <Badge className={cn("absolute top-1 right-0 px-1.5", soldOut ? "bg-foreground text-card" : "border-amber-200 bg-amber-50 text-amber-950")}>
+              {availabilityLabels[drink.availability]}
+            </Badge>
+          )}
+          {volume !== null && volume > 330 && (
+            <Badge variant="outline" className="absolute bottom-1 left-0 bg-card px-1.5 tabular-nums">{formatDrinkVolume(volume)}</Badge>
+          )}
+          {drink.reportedEmpty && <span className="absolute right-0 bottom-1"><ReportedEmptyBadge /></span>}
+        </div>
       </div>
-      <div className={cn("fridge-tag w-full", soldOut && "border-t-border text-muted-foreground")}>
-        <p className="break-words font-semibold">{drink.name}</p>
-        <p className={cn("font-medium tabular-nums", !soldOut && "text-primary")}>{priceLabel(drink)}</p>
-        <p className="font-medium">{availabilityLabels[drink.availability]}</p>
-        {drinkMeasurements(drink) && <p className="text-muted-foreground">{drinkMeasurements(drink)}</p>}
+      <div className={cn("fridge-tag flex flex-col gap-0.5", soldOut && "border-t-border text-muted-foreground")}>
+        <p className="line-clamp-2 font-semibold wrap-anywhere">{drink.name}</p>
+        <p className={cn("mt-auto font-medium tabular-nums", !soldOut && "text-primary")}>{priceLabel(drink)}</p>
       </div>
-      <DrinkDetailsTrigger drink={drink} onSelect={onSelect} />
+      <DrinkDetailsTrigger drink={drink} onSelect={onSelect} describedBy={badgeId} />
     </div>
   );
 }
 
-function DrinkDetailsTrigger({ drink, onSelect }: { drink: FridgeDrink; onSelect: (id: string) => void }) {
+function DrinkDetailsTrigger({ drink, onSelect, describedBy }: {
+  drink: FridgeDrink;
+  onSelect: (id: string) => void;
+  describedBy?: string;
+}) {
   return <button type="button" aria-haspopup="dialog" aria-label={`Visa ${drink.name}`}
+    aria-describedby={describedBy}
     onClick={() => onSelect(drink.id)}
     className="absolute inset-0 cursor-pointer rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none" />;
 }

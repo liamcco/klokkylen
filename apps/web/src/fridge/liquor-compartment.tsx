@@ -3,6 +3,7 @@ import { Lock } from "lucide-react";
 import type { LiquorProduct } from "@klokkylen/contracts/liquor";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
+import { cn } from "~/shared/utils";
 import { liquorProductsQuery } from "~/liquor/api";
 import { formatBottleCount } from "~/liquor/format";
 import { ProductArt } from "./drink-art";
@@ -81,7 +82,7 @@ function LiquorStock({ view, perPage }: { view: "fridge" | "list"; perPage: numb
           renderItem={(product) => (
             <>
               <div className="fridge-art"><ProductArt container="bottle" imageUrl={product.imageUrl} className="h-full w-auto max-w-full" /></div>
-              <div className="fridge-tag"><BottleLabel product={product} /></div>
+              <div className="fridge-tag"><BottleLabel product={product} compact /></div>
             </>
           )} />
       )}
@@ -89,11 +90,22 @@ function LiquorStock({ view, perPage }: { view: "fridge" | "list"; perPage: numb
   );
 }
 
-function BottleLabel({ product }: { product: LiquorProduct }) {
+function BottleLabel({ product, compact }: { product: LiquorProduct; compact?: boolean }) {
+  const counts = `${formatBottleCount(product.opened, "opened")}, ${formatBottleCount(product.unopened, "unopened")}`;
   return (
     <>
-      <p className="break-words font-semibold">{product.name}</p>
-      <p className="text-xs text-muted-foreground tabular-nums">{formatBottleCount(product.opened, "opened")}, {formatBottleCount(product.unopened, "unopened")}</p>
+      <p className={cn("font-semibold wrap-anywhere", compact && "line-clamp-2")} title={compact ? product.name : undefined}>
+        {product.name}
+      </p>
+      {compact ? (
+        <p className="-mx-0.5 text-[0.6875rem] leading-tight text-muted-foreground tabular-nums" title={counts}>
+          <span aria-hidden="true" className="inline-flex flex-wrap justify-center gap-x-0.5 tracking-tight">
+            <span className="whitespace-nowrap">{product.opened} öpp</span>
+            <span className="whitespace-nowrap">{product.unopened} oöpp</span>
+          </span>
+          <span className="sr-only">{counts}</span>
+        </p>
+      ) : <p className="text-xs text-muted-foreground tabular-nums">{counts}</p>}
     </>
   );
 }

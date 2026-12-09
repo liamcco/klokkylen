@@ -8,6 +8,8 @@ export const formatDate = (value: string) => date.format(new Date(`${value}T00:0
 
 const measurement = new Intl.NumberFormat("sv-SE", { maximumFractionDigits: 2 });
 
+export const formatDrinkVolume = (volumeMl: number) => `${measurement.format(volumeMl / 10)} cl`;
+
 export function readOptionalDecimal(value: string, label: string, decimalPlaces: number) {
   const decimal = value.trim().replace(",", ".");
   if (!decimal) return null;
@@ -41,7 +43,7 @@ export function drinkMeasurements({ volumeMl, alcoholByVolume }: {
   alcoholByVolume: number | null;
 }) {
   return [
-    volumeMl == null ? null : `${measurement.format(volumeMl / 10)} cl`,
+    volumeMl == null ? null : formatDrinkVolume(volumeMl),
     alcoholByVolume == null ? null : `${measurement.format(alcoholByVolume)} %`,
   ].filter(Boolean).join(" / ");
 }

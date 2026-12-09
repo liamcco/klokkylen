@@ -141,7 +141,7 @@ export function FridgePage() {
         )}
         {session?.admin && <LiquorDrawer view={view} perPage={perPage} />}
       </div>
-      <AppDialog open={scanning || Boolean(drink)} onClose={() => { setScanning(false); setSelected(null); }}
+      <AppDialog open={scanning || Boolean(drink)} centered={!scanning} onClose={() => { setScanning(false); setSelected(null); }}
         title={scanning ? "Skanna" : drink?.name ?? "Dryck"}
         description={scanning ? "Rikta kameran mot streckkoden på burken eller flaskan." : undefined}>
         {scanning ? <FridgeScanner onMatch={openScannedDrink} /> : drink && <DrinkDetails key={drink.id} drink={drink} />}

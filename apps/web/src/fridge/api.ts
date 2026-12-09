@@ -1,6 +1,7 @@
 import { queryOptions } from "@tanstack/react-query";
 import type { FridgeDrink } from "@klokkylen/contracts/catalogue";
 import { apiRequest } from "~/shared/api";
+import { pageQueryRefresh } from "~/shared/page-query";
 
 export function fridgeRequest<T>(path: string, init?: RequestInit) {
   return apiRequest<T>("/products/fridge" + path, "Det gick inte att nå kylen. Försök igen.", init);
@@ -9,8 +10,7 @@ export function fridgeRequest<T>(path: string, init?: RequestInit) {
 export const fridgeQuery = queryOptions({
   queryKey: ["fridge"],
   queryFn: ({ signal }) => fridgeRequest<FridgeDrink[]>("", { signal }),
-  staleTime: 15_000,
-  refetchInterval: 30_000,
+  ...pageQueryRefresh,
 });
 
 export async function findFridgeDrink(barcode: string, signal: AbortSignal) {

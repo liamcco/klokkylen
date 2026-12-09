@@ -4,12 +4,13 @@ import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { cn } from "~/shared/utils";
 import { Button } from "./button";
 
-export function AppDialog({ open, onClose, title, description, wide, children }: {
+export function AppDialog({ open, onClose, title, description, wide, centered, children }: {
   open: boolean;
   onClose: () => void;
   title: string;
   description?: string;
   wide?: boolean;
+  centered?: boolean;
   children: ReactNode;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
@@ -22,11 +23,14 @@ export function AppDialog({ open, onClose, title, description, wide, children }:
   }, [open, title]);
 
   return (
-    <Dialog.Root open={open} disablePointerDismissal onOpenChange={(next) => { if (!next) onClose(); }}>
+    <Dialog.Root open={open} disablePointerDismissal={!centered} onOpenChange={(next) => { if (!next) onClose(); }}>
       <Dialog.Portal>
         <Dialog.Backdrop className="fixed inset-0 z-40 bg-foreground/55" />
         <Dialog.Popup initialFocus={heading} className={cn(
-          "fixed inset-x-0 top-0 z-40 flex h-dvh flex-col overflow-hidden bg-card outline-none",
+          "fixed z-40 flex flex-col overflow-hidden bg-card outline-none",
+          centered
+            ? "inset-x-4 top-1/2 max-h-[calc(100dvh-2rem)] -translate-y-1/2 rounded-2xl border shadow-xl"
+            : "inset-x-0 top-0 h-dvh",
           "sm:inset-x-auto sm:top-1/2 sm:left-1/2 sm:h-auto sm:max-h-[calc(100dvh-3rem)] sm:w-[calc(100%-3rem)] sm:max-w-xl sm:-translate-1/2 sm:rounded-2xl sm:border sm:shadow-xl",
           wide && "sm:max-w-3xl",
         )}>

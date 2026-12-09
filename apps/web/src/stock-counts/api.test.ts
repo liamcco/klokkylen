@@ -34,7 +34,7 @@ test.skipIf(!available)("the browser queries and mutations share the live Stock 
     const saved = await save.execute({ countedAt, items });
     expect(saved).toEqual({ id: expect.any(String), countedAt, savedAt: expect.any(String), accountId: null });
     expect(new Date(saved.savedAt).toISOString()).toBe(saved.savedAt);
-    expect(await queryClient.fetchQuery(stockCountsQuery)).toContainEqual(saved);
+    expect(await queryClient.fetchQuery(stockCountsQuery)).toContainEqual({ ...saved, fromReport: false });
     expect((await queryClient.fetchQuery(zeroCheck)).find(({ id }) => id === productId)?.expectedStock).toBe(5);
 
     const detail = stockCountQuery(saved.id);

@@ -81,6 +81,7 @@ export type CorrectStockCountBody = {
 };
 
 export type SavedStockCount = StockCountSummary & { accountId: string | null };
+export type StockCountListItem = SavedStockCount & { fromReport: boolean };
 export type StockCountDetail = StockCount & { accountId: string | null };
 export type StockCountCorrectionResult = { id: string };
 

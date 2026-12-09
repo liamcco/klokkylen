@@ -1,11 +1,12 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft } from "lucide-react";
-import { useState } from "react";
+import { ArrowUp, ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { historyEventLabels, type DatedHistoryEvent, type HistoryEventPage } from "@klokkylen/contracts/history";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button, buttonVariants } from "~/shared/ui/button";
-import { EventDetails } from "./event-details";
+import { EventDetails, prefetchEventDetails } from "./event-details";
 import { EventLogFilters } from "./event-log-filters";
 import { historyEventsQuery, type EventLogSearch } from "./api";
 
@@ -14,14 +15,41 @@ const osloDate = new Intl.DateTimeFormat("sv-SE", { dateStyle: "medium", timeZon
 const osloTime = new Intl.DateTimeFormat("sv-SE", { timeStyle: "medium", timeZone: "Europe/Oslo" });
 const numbers = new Intl.NumberFormat("sv-SE");
 
+function eventKey(event: DatedHistoryEvent) {
+  return `${event.at}-${event.kind}-${event.id}`;
+}
+
 export function EventLogPage() {
   const search = eventRoute.useSearch();
   const navigate = eventRoute.useNavigate();
   const { range, scope, q, kind, from, through, at, older, newer } = search;
   const events = useQuery(historyEventsQuery(search));
-  const page = events.data;
+  const searchKey = JSON.stringify(search);
+  const list = useRef<HTMLUListElement>(null);
+  const [displayed, setDisplayed] = useState<{ searchKey: string; page: HistoryEventPage }>();
+  const latest = events.isPlaceholderData ? undefined : events.data;
+  const displayedPage = displayed?.searchKey === searchKey ? displayed.page : undefined;
+  const page = latest && displayedPage ? displayedPage : events.data;
+  const hasNewEvents = Boolean(latest && displayedPage && latest !== displayedPage);
   const hasCursor = Boolean(older || newer);
   const filtered = Boolean(q || kind || from || through || at || range !== "all");
+
+  useLayoutEffect(() => {
+    if (!latest || latest === displayedPage) return;
+    // The app header is sticky. Hold newly arrived rows once the start of the list is behind it.
+    if (displayedPage && list.current && list.current.getBoundingClientRect().top < 64) {
+      const displayedKeys = new Set(displayedPage.events.map(eventKey));
+      if (latest.events.some((event) => !displayedKeys.has(eventKey(event)))) return;
+    }
+    setDisplayed({ searchKey, page: latest });
+  }, [displayedPage, latest, searchKey]);
+
+  function showNewEvents() {
+    if (!latest) return;
+    flushSync(() => setDisplayed({ searchKey, page: latest }));
+    list.current?.focus({ preventScroll: true });
+    list.current?.scrollIntoView();
+  }
 
   function changeFilters(patch: Partial<EventLogSearch>) {
     void navigate({ search: { ...search, ...patch, older: undefined, newer: undefined }, resetScroll: false });
@@ -43,7 +71,13 @@ export function EventLogPage() {
         range: "all", q: undefined, kind: undefined, from: undefined, through: undefined, at: undefined,
       })}>Rensa filter</Button>}
     </div>}
-    <div className="mt-4 overflow-hidden rounded-xl border bg-card" aria-busy={events.isFetching}>
+    <p role="status" className="sr-only">{hasNewEvents ? "Nya händelser finns att visa." : ""}</p>
+    {hasNewEvents && <div className="sticky top-16 z-10 flex h-0 justify-center">
+      <Button type="button" className="mt-2 h-11 self-start shadow-md" onClick={showNewEvents}>
+        <ArrowUp aria-hidden="true" /> Nya händelser
+      </Button>
+    </div>}
+    <div className="mt-4 overflow-hidden rounded-xl border bg-card" aria-busy={events.isPending || events.isPlaceholderData}>
       {events.isPending && <p role="status" className="p-5 text-sm text-muted-foreground">Läser in händelser…</p>}
       {events.isError && <div className="p-4"><Alert variant="destructive">
         <AlertTitle>{events.error.message}</AlertTitle>
@@ -58,8 +92,8 @@ export function EventLogPage() {
         <div aria-hidden="true" className="hidden grid-cols-[9rem_minmax(0,1fr)_minmax(0,12rem)_1rem] gap-4 border-b bg-muted/70 px-5 py-2 text-xs font-medium text-muted-foreground sm:grid">
           <span>Datum och tid</span><span>Händelse</span><span>Registrerad av</span>
         </div>
-        <ul aria-label="Händelser" className="divide-y">
-          {page.events.map((event) => <li key={`${event.at}-${event.kind}-${event.id}`}>
+        <ul ref={list} tabIndex={-1} aria-label="Händelser" className="scroll-mt-20 divide-y">
+          {page.events.map((event) => <li key={eventKey(event)}>
             <EventRow event={event} />
           </li>)}
         </ul>
@@ -72,9 +106,23 @@ export function EventLogPage() {
 
 function EventRow({ event }: { event: DatedHistoryEvent }) {
   const [open, setOpen] = useState(false);
+  const queryClient = useQueryClient();
+  const hoverTimer = useRef<number>(undefined);
+  useEffect(() => () => window.clearTimeout(hoverTimer.current), []);
   const at = new Date(event.at);
   return <details className="group" onToggle={(toggle) => setOpen(toggle.currentTarget.open)}>
-    <summary className="grid cursor-pointer list-none grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-3 wrap-anywhere hover:bg-muted/55 focus-visible:-outline-offset-2 group-open:bg-muted/70 sm:grid-cols-[9rem_minmax(0,1fr)_minmax(0,12rem)_1rem] sm:gap-x-4 sm:px-5 [&::-webkit-details-marker]:hidden">
+    <summary
+      className="grid cursor-pointer list-none grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-3 wrap-anywhere hover:bg-muted/55 focus-visible:-outline-offset-2 group-open:bg-muted/70 sm:grid-cols-[9rem_minmax(0,1fr)_minmax(0,12rem)_1rem] sm:gap-x-4 sm:px-5 [&::-webkit-details-marker]:hidden"
+      onPointerEnter={(pointer) => {
+        if (!open && pointer.pointerType === "mouse") {
+          hoverTimer.current = window.setTimeout(() => prefetchEventDetails(queryClient, event), 120);
+        }
+      }}
+      onPointerLeave={() => window.clearTimeout(hoverTimer.current)}
+      onFocus={(focus) => {
+        if (!open && focus.currentTarget.matches(":focus-visible")) prefetchEventDetails(queryClient, event);
+      }}
+    >
       <time dateTime={event.at} className="col-span-2 text-xs tabular-nums text-muted-foreground sm:col-span-1 sm:text-sm">
         <span className="font-medium text-foreground">{osloDate.format(at)}</span>{" "}
         {event.kind !== "price" && <span className="sm:block">{osloTime.format(at)}</span>}

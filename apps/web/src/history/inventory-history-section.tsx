@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { historyRangeLabels, historyRanges, type HistoryRange } from "@klokkylen/contracts/history";
+import { historyRangeLabels, historyRanges, type HistoryPoint, type HistoryRange } from "@klokkylen/contracts/history";
 import type { InventoryView } from "@klokkylen/contracts/valuation";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button, buttonVariants } from "~/shared/ui/button";
@@ -18,10 +18,13 @@ export function InventoryHistorySection({ range, view }: { range: HistoryRange; 
   const history = useQuery({ ...inventoryHistoryQuery(range), placeholderData: keepPreviousData });
   const changingRange = history.isPlaceholderData;
   const scope = view === "liquor" ? "liquor" : undefined;
-  const eventPoints = history.data?.points.filter(({ hasEvent }) => hasEvent) ?? [];
-  const selected = eventPoints.find(({ at }) => at === selectedAt);
-  const selectedIndex = eventPoints.findIndex(({ at }) => at === selectedAt);
+  const selected = history.data?.points.find(({ at, hasEvent }) => hasEvent && at === selectedAt);
   const profit = history.data?.estimatedProfit[view];
+
+  function selectPoint({ at }: HistoryPoint) {
+    setSelectedAt((current) => current === at ? null : at);
+  }
+
   return <section aria-labelledby="inventory-history">
     <header className="mb-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -59,28 +62,15 @@ export function InventoryHistorySection({ range, view }: { range: HistoryRange; 
             : `${profit.unvalued.toLocaleString("sv-SE")} flaskor saknar uppgift om inköpspris, volym eller alkoholhalt.`}
         </p>}
       </section>}
-      {eventPoints.length > 0 && <div className="grid gap-2 rounded-lg border bg-card p-3">
-        <div role="group" aria-label="Välj tidpunkt i historiken" className="flex flex-wrap gap-2">
-          <Button size="sm" variant="outline" className="min-h-11" disabled={selectedIndex === 0}
-            onClick={() => setSelectedAt(eventPoints[selectedIndex < 0 ? eventPoints.length - 1 : selectedIndex - 1]!.at)}>
-            Föregående händelsetid
-          </Button>
-          <Button size="sm" variant="outline" className="min-h-11" disabled={selectedIndex < 0 || selectedIndex === eventPoints.length - 1}
-            onClick={() => setSelectedAt(eventPoints[selectedIndex + 1]!.at)}>
-            Nästa händelsetid
-          </Button>
-          {selected && <Button size="sm" variant="ghost" className="min-h-11" onClick={() => setSelectedAt(null)}>Rensa markering</Button>}
-        </div>
-        {selected && <div className="flex flex-wrap items-center gap-2">
-          <p role="status" className="text-sm">Vald tidpunkt: <time dateTime={selected.at}>{dateTime.format(new Date(selected.at))}</time></p>
-          <Link to="/admin/events" search={{ range, scope, at: selected.at }}
-            className={buttonVariants({ size: "sm", className: "min-h-11" })}>
-            Visa händelser vid tidpunkten
-          </Link>
-        </div>}
+      {selected && <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-card p-3">
+        <p role="status" className="text-sm">Vald tidpunkt <time dateTime={selected.at}>{dateTime.format(new Date(selected.at))}</time></p>
+        <Link to="/admin/events" search={{ range, scope, at: selected.at }}
+          className={buttonVariants({ size: "sm", className: "min-h-11" })}>
+          Visa händelser vid tidpunkten
+        </Link>
       </div>}
-      <HistoryChart kind="value" view={view} history={history.data} selected={selected} onSelect={(point) => setSelectedAt(point.at)} />
-      <HistoryChart kind="stock" view={view} history={history.data} selected={selected} onSelect={(point) => setSelectedAt(point.at)} />
+      <HistoryChart kind="value" view={view} history={history.data} selected={selected} onSelect={selectPoint} />
+      <HistoryChart kind="stock" view={view} history={history.data} selected={selected} onSelect={selectPoint} />
     </div>}
   </section>;
 }

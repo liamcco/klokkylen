@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { ChevronRight, ScanBarcode } from "lucide-react";
 import { useState } from "react";
 import type { LiquorProduct } from "@klokkylen/contracts/liquor";
+import { pageQueryRefresh } from "~/shared/page-query";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button, buttonVariants } from "~/shared/ui/button";
 import { AppDialog } from "~/shared/ui/dialog";
@@ -80,7 +81,7 @@ type LiquorDialog =
   | { kind: "unknown"; barcode: string };
 
 export function LiquorPage() {
-  const liquor = useQuery(liquorProductsQuery);
+  const liquor = useQuery({ ...liquorProductsQuery, refetchInterval: pageQueryRefresh.refetchInterval });
   const present = liquor.data?.filter(({ opened, unopened }) => opened + unopened > 0) ?? [];
   const needsOpeningStock = liquor.data?.filter(({ hasOpeningStock, hasBottleHistory }) => !hasOpeningStock && !hasBottleHistory) ?? [];
   const [recordOpening, setRecordOpening] = useState(false);

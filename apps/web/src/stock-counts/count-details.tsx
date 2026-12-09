@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isOutsideCorrectionWindow } from "@klokkylen/contracts/corrections";
 import { maxStockQuantity, type StockCountItem } from "@klokkylen/contracts/stock-counts";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
+import { Badge } from "~/shared/ui/badge";
 import { AppDialog } from "~/shared/ui/dialog";
 import { Button } from "~/shared/ui/button";
 import { Disclosure } from "~/shared/ui/disclosure";
@@ -40,14 +41,14 @@ export function CountDetails({ id, inline }: { id: string; inline?: boolean }) {
         {!(count.error instanceof ApiError && count.error.status === 404) && <Button variant="link" className="w-fit px-0" onClick={() => void count.refetch()}>Försök igen</Button>}
       </Alert>}
       {count.data && <>
+        {report && <Badge variant="secondary" className="mb-2">Från rapport</Badge>}
         <p className="text-muted-foreground">Inventerad <CountTime value={count.data.countedAt} /></p>
         {count.data.savedBy && <p className="mb-2 text-muted-foreground">Sparad av {count.data.savedBy}</p>}
         {report && <p className="mb-2 text-muted-foreground">
-          {report.decision === "confirmed" ? "Drycken rapporterades som slut och inventeringen bekräftade det. "
-            : "Drycken rapporterades som slut, men det fanns dryck kvar vid inventeringen. "}
+          <strong>{report.decision === "confirmed" ? "Slut bekräftat." : "Dryck fanns kvar."}</strong>{" "}
           Rapporterad <CountTime value={report.reportedAt} />{report.reportedBy && ` av ${report.reportedBy}`}.
           {resolvingItem && resolvingItem.revision > 1 &&
-            ` Beslutet grundades på det ursprungliga antalet (${report.resolvedQuantity}). Inventeringen har därefter korrigerats.`}
+            ` Ursprungligt antal var ${report.resolvedQuantity}.`}
         </p>}
         {locked && <p className="mb-2 text-muted-foreground">Inventeringar som är äldre än 30 dagar kan bara visas.</p>}
         <ul className="divide-y rounded-lg border px-3">
@@ -59,27 +60,15 @@ export function CountDetails({ id, inline }: { id: string; inline?: boolean }) {
                   Korrigera antal<span className="sr-only"> för {item.productName}</span>
                 </Button>}
               </div>
-              {item.previousCountedAt && <p className="text-muted-foreground">
-                Senast räknad <time dateTime={item.previousCountedAt}>{previousCountDate.format(new Date(item.previousCountedAt))}</time>
-              </p>}
-              <dl className="flex flex-wrap gap-x-6 gap-y-2">
-                <div><dt>{item.expectedQuantity === null ? "Ingångslager" : "Räknat"}</dt><dd className="font-semibold tabular-nums">{item.quantity}</dd></div>
-                {item.expectedQuantity !== null && <>
-                  <div><dt>Förväntat lager</dt><dd className="font-semibold tabular-nums">{item.expectedQuantity}</dd></div>
-                  <div><dt>Uppskattad försäljning</dt><dd className="font-semibold tabular-nums">{item.inferredSales}</dd></div>
-                  {item.stockAdjustment > 0 && <div><dt>Lagerjustering</dt><dd className="font-semibold tabular-nums">+{item.stockAdjustment}</dd></div>}
-                </>}
-              </dl>
-              {(item.openingUnitCostMinor !== null ||
-                (item.previousCountedAt === null && item.openingCostCountId === null)) && (
-                <p>Inköpspris per enhet {item.openingUnitCostMinor === null ? "okänt" : formatPrice(item.openingUnitCostMinor)}</p>
-              )}
-              {item.previousCountedAt === null && item.openingCostCountId !== null && item.openingCostCountId !== id && (
-                <p className="text-muted-foreground">Inköpspris per enhet registrerat vid en annan inventering.</p>
-              )}
+              {item === resolvingItem ? <>
+                <p>Räknat antal <strong className="tabular-nums">{item.quantity}</strong></p>
+                <Disclosure label="Lagerdetaljer" summaryClassName="w-fit cursor-pointer text-muted-foreground">
+                  <div className="mt-2 grid gap-2"><CountItemStockDetails id={id} item={item} hideQuantity /></div>
+                </Disclosure>
+              </> : <CountItemStockDetails id={id} item={item} />}
               {item.note && <p className="break-words">{item.note}</p>}
               {item.corrections.length > 0 && (
-                <Disclosure inline={inline} label={`Korrigeringshistorik (${item.corrections.length})`}
+                <Disclosure inline={inline && item !== resolvingItem} label={`Korrigeringshistorik (${item.corrections.length})`}
                   className="text-muted-foreground" summaryClassName="w-fit cursor-pointer">
                   <ul className="mt-2 grid gap-2 border-l pl-3">
                     {item.corrections.map((correction, index) => {
@@ -111,6 +100,30 @@ export function CountDetails({ id, inline }: { id: string; inline?: boolean }) {
       </AppDialog>
     </div>
   );
+}
+
+function CountItemStockDetails({ id, item, hideQuantity }: { id: string; item: StockCountItem; hideQuantity?: boolean }) {
+  return <>
+    {item.previousCountedAt && <p className="text-muted-foreground">
+      Senast räknad <time dateTime={item.previousCountedAt}>{previousCountDate.format(new Date(item.previousCountedAt))}</time>
+    </p>}
+    {(!hideQuantity || item.expectedQuantity !== null) && <dl className="flex flex-wrap gap-x-6 gap-y-2">
+      {!hideQuantity && <div>
+        <dt>{item.expectedQuantity === null ? "Ingångslager" : "Räknat"}</dt><dd className="font-semibold tabular-nums">{item.quantity}</dd>
+      </div>}
+      {item.expectedQuantity !== null && <>
+        <div><dt>Förväntat lager</dt><dd className="font-semibold tabular-nums">{item.expectedQuantity}</dd></div>
+        <div><dt>Uppskattad försäljning</dt><dd className="font-semibold tabular-nums">{item.inferredSales}</dd></div>
+        {item.stockAdjustment > 0 && <div><dt>Lagerjustering</dt><dd className="font-semibold tabular-nums">+{item.stockAdjustment}</dd></div>}
+      </>}
+    </dl>}
+    {(item.openingUnitCostMinor !== null || (item.previousCountedAt === null && item.openingCostCountId === null)) && (
+      <p>Inköpspris per enhet {item.openingUnitCostMinor === null ? "okänt" : formatPrice(item.openingUnitCostMinor)}</p>
+    )}
+    {item.previousCountedAt === null && item.openingCostCountId !== null && item.openingCostCountId !== id && (
+      <p className="text-muted-foreground">Inköpspris per enhet registrerat vid en annan inventering.</p>
+    )}
+  </>;
 }
 
 function CorrectionForm({ id, original, close }: { id: string; original: StockCountItem; close: () => void }) {

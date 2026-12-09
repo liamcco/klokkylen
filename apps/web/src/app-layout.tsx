@@ -6,8 +6,11 @@ import { useEffect, useState, type MouseEvent } from "react";
 import { hubSignInHref, sessionQuery, signOut } from "~/auth/api";
 import { SignInPage } from "~/auth/sign-in-page";
 import { readInventorySearch } from "~/inventory/search";
+import { pendingReportsQuery } from "~/reports/api";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
+import { Badge } from "~/shared/ui/badge";
 import { Button } from "~/shared/ui/button";
+import { wishesQuery } from "~/wishes/api";
 
 const rootRoute = getRouteApi("__root__");
 
@@ -18,11 +21,16 @@ const adminNavLinks = [
   { to: "/admin/reports", label: "Rapporter" },
   { to: "/admin/wishlist", label: "Önskemål" },
   { to: "/admin/liquor", label: "Sprit" },
+  { to: "/admin/inventory", label: "Lager", search: readInventorySearch },
+  { to: "/admin/events", label: "Händelselogg", search: { range: "all" } },
 ] as const;
 const navActiveOptions = { exact: true, includeSearch: false };
 
 function AdminMenu({ name }: { name: string | null }) {
   const [open, setOpen] = useState(false);
+  const reports = useQuery({ ...pendingReportsQuery, enabled: open, refetchInterval: false });
+  const wishes = useQuery({ ...wishesQuery, enabled: open, refetchInterval: false });
+
   function closeOnLinkClick(event: MouseEvent<HTMLAnchorElement>) {
     if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
       setOpen(false);
@@ -44,19 +52,20 @@ function AdminMenu({ name }: { name: string | null }) {
             </Dialog.Close>
           </div>
           <nav aria-label="Huvudmeny" className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain p-3">
-            {adminNavLinks.map(({ to, label }) => (
-              <Link key={to} to={to} activeOptions={navActiveOptions} className="nav-link" onClick={closeOnLinkClick}>
-                {label}
-              </Link>
-            ))}
-            <Link to="/admin/inventory" search={readInventorySearch} activeOptions={navActiveOptions}
-              className="nav-link" onClick={closeOnLinkClick}>
-              Lager
-            </Link>
-            <Link to="/admin/events" search={{ range: "all" }} activeOptions={navActiveOptions}
-              className="nav-link" onClick={closeOnLinkClick}>
-              Händelselogg
-            </Link>
+            {adminNavLinks.map(({ label, ...link }) => {
+              const count = link.to === "/admin/reports" ? reports.data?.length
+                : link.to === "/admin/wishlist" ? wishes.data?.length : undefined;
+              return (
+                <Link key={link.to} {...link} preload="render" activeOptions={navActiveOptions}
+                  className="nav-link gap-2" onClick={closeOnLinkClick}>
+                  {label}
+                  {Boolean(count) && <>
+                    <Badge variant="secondary" className="ml-auto min-w-5 px-1.5 tabular-nums" aria-hidden="true">{count}</Badge>
+                    <span className="sr-only">{count} {link.to === "/admin/reports" ? "väntande" : "aktiva"}</span>
+                  </>}
+                </Link>
+              );
+            })}
           </nav>
           <div className="shrink-0 border-t px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
             <AccountActions name={name} />

@@ -1,7 +1,7 @@
 import { afterAll, expect, test } from "bun:test";
 import postgres from "postgres";
 import type { FridgeDrink } from "@klokkylen/contracts/catalogue";
-import type { PendingEmptyReport } from "@klokkylen/contracts/stock-counts";
+import type { PendingEmptyReport, StockCountListItem } from "@klokkylen/contracts/stock-counts";
 import { memberTestApp, testDrink } from "../auth/member-test-app";
 
 const url = process.env.CATALOGUE_TEST_DATABASE_URL;
@@ -38,12 +38,17 @@ async function setup() {
     expect(response.status).toBe(200);
     return (await response.json() as PendingEmptyReport[]).find((report) => report.productId === id);
   }
+  async function listedCount(id: string) {
+    const response = await admin.request("/stock-counts");
+    expect(response.status).toBe(200);
+    return (await response.json() as StockCountListItem[]).find((count) => count.id === id);
+  }
 
-  return { app, admin, member, other, register, count, path, resolution, fridge, pending };
+  return { app, admin, member, other, register, count, path, resolution, fridge, pending, listedCount };
 }
 
 integrationTest("reports a drink once and confirms it through a single attributed stock count", async () => {
-  const { app, admin, member, other, register, path, resolution, fridge, pending } = await setup();
+  const { app, admin, member, other, register, path, resolution, fridge, pending, listedCount } = await setup();
   const id = await register();
 
   expect((await app.request("/api" + path(id), { method: "POST" })).status).toBe(401);
@@ -60,6 +65,7 @@ integrationTest("reports a drink once and confirms it through a single attribute
   const decisions = await Promise.all([otherCount(), otherCount()]);
   expect(decisions.map(({ status }) => status).sort()).toEqual([201, 409]);
   const { id: countId } = await decisions.find(({ status }) => status === 201)!.json();
+  expect(await listedCount(countId)).toMatchObject({ fromReport: true });
   expect(await (await admin.request(`/stock-counts/${countId}`)).json()).toMatchObject({
     savedBy: "Admin",
     report: { reportedBy: reporter, decision: "confirmed", resolvedQuantity: 0, productId: id },
@@ -71,7 +77,7 @@ integrationTest("reports a drink once and confirms it through a single attribute
 });
 
 integrationTest("preserves report decisions and supersedes pending reports with their stock record", async () => {
-  const { admin, member, register, count, path, resolution, fridge, pending } = await setup();
+  const { admin, member, register, count, path, resolution, fridge, pending, listedCount } = await setup();
   const id = await register();
   const unrelated = await register();
   expect((await member.request(path(id), "POST")).status).toBe(201);
@@ -89,6 +95,7 @@ integrationTest("preserves report decisions and supersedes pending reports with 
   const denied = await admin.request(resolution(report!.id), "POST", { decision: "denied", quantity: 3 });
   expect(denied.status).toBe(201);
   const { id: countId } = await denied.json();
+  expect(await listedCount(countId)).toMatchObject({ fromReport: true });
   expect(await (await admin.request(`/stock-counts/${countId}`)).json()).toMatchObject({
     report: { decision: "denied" },
     items: [{ productId: id, quantity: 3, inferredSales: 3 }],
@@ -121,6 +128,7 @@ integrationTest("preserves report decisions and supersedes pending reports with 
   expect((await member.request(path(id), "POST")).status).toBe(201);
   const pendingCount = await pending(id);
   const { id: supersedingCountId } = await count(id, 0);
+  expect(await listedCount(supersedingCountId)).toMatchObject({ fromReport: false });
   const [supersededByCount] = await client!`select superseded_at, superseded_by_count_id, decision
     from klokkylen.empty_reports where id = ${pendingCount!.id}`;
   expect(supersededByCount).toMatchObject({

@@ -1,6 +1,7 @@
 import { queryOptions } from "@tanstack/react-query";
 import type { BarcodeSuggestion, CatalogueChange, PriceEntry, ProductList } from "@klokkylen/contracts/catalogue";
 import { apiRequest } from "~/shared/api";
+import { pageQueryRefresh } from "~/shared/page-query";
 
 export { jsonRequest } from "~/shared/api";
 
@@ -11,7 +12,7 @@ export function catalogueRequest<T>(path: string, init?: RequestInit) {
 export const productsQuery = queryOptions({
   queryKey: ["products"],
   queryFn: ({ signal }) => catalogueRequest<ProductList>("", { signal }),
-  staleTime: 60_000,
+  staleTime: pageQueryRefresh.staleTime,
   refetchOnWindowFocus: "always",
 });
 
@@ -19,7 +20,7 @@ export function productSearchQuery(term: string) {
   return queryOptions({
     queryKey: [...productsQuery.queryKey, { term }],
     queryFn: ({ signal }) => catalogueRequest<ProductList>("?q=" + encodeURIComponent(term), { signal }),
-    staleTime: 60_000,
+    ...pageQueryRefresh,
     enabled: Boolean(term),
   });
 }

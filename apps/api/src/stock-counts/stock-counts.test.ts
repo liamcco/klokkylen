@@ -175,7 +175,7 @@ integrationTest("validates counts atomically and defaults counted-at time to the
   const saved = await saveCount([item]);
   expect(saved.countedAt).toBe(saved.savedAt);
   expect((await countDetails(saved.id)).items).toMatchObject([{ quantity: 0, expectedQuantity: null }]);
-  expect(await (await request("/stock-counts")).json()).toContainEqual(saved);
+  expect(await (await request("/stock-counts")).json()).toContainEqual({ ...saved, fromReport: false });
 });
 
 integrationTest("orders counts with the same effective time and reconciles the later save against the first", async () => {

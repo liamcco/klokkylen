@@ -6,23 +6,23 @@ import { cn } from "~/shared/utils";
 type ProductArtProps = Pick<ProductDetails, "container" | "imageUrl"> & {
   className?: string;
   warnOnError?: boolean;
+  loading?: "eager" | "lazy";
+  fetchPriority?: "auto" | "low";
 };
 
-export function ProductArt({ imageUrl, container, className, warnOnError }: ProductArtProps) {
+export function ProductArt({ imageUrl, container, ...imageProps }: ProductArtProps) {
   return imageUrl
-    ? <LinkedProductArt key={imageUrl} imageUrl={imageUrl} className={className} warnOnError={warnOnError} />
-    : <DrinkArt container={container} className={className} />;
+    ? <LinkedProductArt key={imageUrl} imageUrl={imageUrl} {...imageProps} />
+    : <DrinkArt container={container} className={imageProps.className} />;
 }
 
-function LinkedProductArt({ imageUrl, className, warnOnError }: {
+function LinkedProductArt({ imageUrl, className, warnOnError, loading = "lazy", fetchPriority }: Omit<ProductArtProps, "container" | "imageUrl"> & {
   imageUrl: string;
-  className?: string;
-  warnOnError?: boolean;
 }) {
   const [failed, setFailed] = useState(false);
 
   if (!failed) {
-    return <img src={imageUrl} alt="" loading="lazy" referrerPolicy="no-referrer"
+    return <img src={imageUrl} alt="" loading={loading} fetchPriority={fetchPriority} referrerPolicy="no-referrer"
       className={cn("object-contain object-bottom", className)} onError={() => setFailed(true)} />;
   }
 

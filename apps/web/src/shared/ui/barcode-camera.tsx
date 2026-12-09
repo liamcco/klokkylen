@@ -1,6 +1,6 @@
 import { Toast } from "@base-ui/react/toast";
 import type { IScannerControls } from "@zxing/browser";
-import { CircleAlert, LoaderCircle, X } from "lucide-react";
+import { CircleAlert, X } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
@@ -173,8 +173,19 @@ function CameraPreview({ onFrame }: CameraProps) {
           {ready ? (
             <div aria-hidden="true" className="pointer-events-none relative h-1/4 w-3/4 rounded-xl border-2 border-white/90 shadow-sm" />
           ) : (
-            <div role="status" className="absolute inset-0 grid place-content-center justify-items-center gap-3 bg-muted p-4 text-center text-sm text-muted-foreground">
-              <LoaderCircle aria-hidden="true" className="size-7 motion-safe:animate-spin" />
+            <div role="status" className="absolute inset-0 grid place-content-center justify-items-center gap-4 bg-muted p-4 text-center font-semibold text-foreground">
+              <div aria-hidden="true" className="camera-loading-art relative grid aspect-square place-items-center overflow-hidden rounded-[28%] bg-card/65">
+                <div className="absolute inset-[11%] grid grid-cols-2 grid-rows-2 text-primary">
+                  <span className="size-1/3 self-start justify-self-start rounded-tl-lg border-t-2 border-l-2 border-current" />
+                  <span className="size-1/3 self-start justify-self-end rounded-tr-lg border-t-2 border-r-2 border-current" />
+                  <span className="size-1/3 self-end justify-self-start rounded-bl-lg border-b-2 border-l-2 border-current" />
+                  <span className="size-1/3 self-end justify-self-end rounded-br-lg border-r-2 border-b-2 border-current" />
+                </div>
+                <div className="camera-loading-can relative h-[56%] w-[30%]">
+                  <span className="camera-loading-barcode absolute inset-x-[13%] top-[42%] h-[26%] rounded-sm bg-card p-[9%]" />
+                </div>
+                <div className="camera-loading-sweep absolute inset-0" />
+              </div>
               <span>Startar kameran…</span>
             </div>
           )}

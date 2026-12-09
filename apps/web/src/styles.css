@@ -96,6 +96,47 @@
     }
   }
 
+  .camera-loading-art {
+    width: min(13rem, 54vw, 35dvh);
+  }
+
+  .camera-loading-can {
+    transform: rotate(-9deg);
+    border-radius: 20% / 9%;
+    border-block: 0.3rem solid #8faab9;
+    background: linear-gradient(90deg, #eda53c, #ffd274 25% 72%, #efb049);
+    box-shadow: 0 0.25rem 0.5rem #162e4026;
+  }
+
+  .camera-loading-barcode::before {
+    content: "";
+    display: block;
+    height: 100%;
+    background: repeating-linear-gradient(
+      90deg, var(--foreground) 0 8%, transparent 8% 15%, var(--foreground) 15% 19%, transparent 19% 25%
+    );
+  }
+
+  .camera-loading-sweep::before {
+    content: "";
+    position: absolute;
+    inset: 50% 15% auto;
+    height: 2px;
+    border-radius: 1rem;
+    background: var(--primary);
+    box-shadow: 0 0 0.55rem #1d567a80;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .camera-loading-can {
+      animation: camera-loading-rock 800ms ease-in-out infinite alternate;
+    }
+
+    .camera-loading-sweep {
+      animation: camera-loading-scan 700ms ease-in-out infinite alternate;
+    }
+  }
+
   .fridge-shell {
     @apply rounded-[1.4rem] border-[3px] border-[#acc4d1] bg-[#d8e7ee] p-2.5 sm:p-3.5;
   }
@@ -198,4 +239,14 @@
   .fridge-empty {
     @apply flex min-h-14 items-center justify-center border-b-4 border-[#c4d7e1] px-2 text-center text-sm text-muted-foreground;
   }
+}
+
+@keyframes camera-loading-rock {
+  from { transform: translateY(3%) rotate(-9deg); }
+  to { transform: translateY(-5%) rotate(9deg); }
+}
+
+@keyframes camera-loading-scan {
+  from { transform: translateY(-28%); }
+  to { transform: translateY(28%); }
 }

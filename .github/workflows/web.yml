@@ -1,0 +1,21 @@
+name: Web checks
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: git diff --exit-code -- apps/web/src/routeTree.gen.ts
+      - run: bun test apps/web
+      - run: bun run --cwd apps/web build

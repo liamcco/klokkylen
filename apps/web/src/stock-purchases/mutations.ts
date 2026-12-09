@@ -1,9 +1,10 @@
 import { mutationOptions, type QueryClient } from "@tanstack/react-query";
+import { catalogueChangesQuery } from "~/catalogue/api";
 import { liquorProductsQuery } from "~/liquor/api";
 import { refreshInventory } from "~/inventory/cache";
 import { jsonRequest } from "~/shared/api";
 import type { receiptLine } from "./receipt-draft";
-import { stockPurchaseRequest, stockPurchasesQuery } from "./api";
+import { stockPurchaseQuery, stockPurchaseRequest, stockPurchasesQuery } from "./api";
 
 type StockPurchaseBody = {
   arrivedAt: string;
@@ -18,11 +19,16 @@ export function saveStockPurchaseOptions(queryClient: QueryClient, id?: string) 
   return mutationOptions({
     mutationFn: (body: StockPurchaseBody) =>
       stockPurchaseRequest<{ id: string }>(id ? `/${id}/corrections` : "", jsonRequest("POST", body)),
-    onSuccess: async () => {
+    onSuccess: async ({ id }, { lines }) => {
+      const updatedPrices = new Set(lines.filter(({ purchasePriceMinor }) => purchasePriceMinor !== undefined)
+        .map(({ productId }) => productId));
       await Promise.all([
         refreshInventory(queryClient),
         queryClient.invalidateQueries({ queryKey: liquorProductsQuery.queryKey }),
-        queryClient.invalidateQueries({ queryKey: stockPurchasesQuery.queryKey }),
+        queryClient.invalidateQueries({ queryKey: stockPurchasesQuery.queryKey, exact: true }),
+        queryClient.invalidateQueries({ queryKey: stockPurchaseQuery(id).queryKey, exact: true }),
+        ...[...updatedPrices].map((productId) =>
+          queryClient.invalidateQueries({ queryKey: catalogueChangesQuery(productId).queryKey, exact: true })),
       ]);
     },
   });

@@ -11,6 +11,8 @@ import { DateTimeField } from "~/shared/ui/date-picker";
 import { productsQuery } from "~/catalogue/api";
 import { drinkMeasurements } from "~/catalogue/format";
 import { ProductScanner, ScannedProductActions } from "~/catalogue/product-scanner";
+import { DraftRenewal } from "~/auth/draft-renewal";
+import { useDraftGuard } from "~/stock-records/use-draft-guard";
 import { zeroCheckQuery } from "./api";
 import { saveStockCountOptions } from "./mutations";
 
@@ -24,6 +26,7 @@ export function CountForm({ onSave, onCancel }: {
   onCancel: () => void;
 }) {
   const formId = useId();
+  const { markDirty, markSaved } = useDraftGuard();
   const [openedAt] = useState(() => new Date());
   const [search, setSearch] = useState("");
   const [entered, setEntered] = useState<Record<string, string>>({});
@@ -72,6 +75,7 @@ export function CountForm({ onSave, onCancel }: {
       setSavingPartial(partial);
       save.mutate({ countedAt, items }, {
         onSuccess: (saved) => {
+          markSaved();
           setStep({ kind: "saved" });
           onSave(saved.id, saved.countedAt);
         },
@@ -84,12 +88,14 @@ export function CountForm({ onSave, onCancel }: {
   }
 
   function setQuantity(id: string, value: string) {
+    markDirty();
     setEntered((current) => ({ ...current, [id]: value }));
   }
 
   if (step.kind === "saved") return null;
 
   return <>
+    <DraftRenewal />
     <form onSubmit={(event) => {
       event.preventDefault();
       void submit(new FormData(event.currentTarget, (event.nativeEvent as SubmitEvent).submitter));
@@ -104,7 +110,7 @@ export function CountForm({ onSave, onCancel }: {
       <fieldset disabled={busy} className="min-w-0">
         <div hidden={Boolean(zeroCheck)}>
         <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]">
-          <DateTimeField name="countedAt" label="Inventerad" defaultValue={localDateTime(openedAt)} />
+          <DateTimeField name="countedAt" label="Inventerad" defaultValue={localDateTime(openedAt)} onEdit={markDirty} />
           <Label className="grid gap-2">Hitta dryck
             <span className="relative">
               <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -151,7 +157,7 @@ export function CountForm({ onSave, onCancel }: {
                 </div>
                 <details className="mt-1 text-sm">
                   <summary className="w-fit cursor-pointer text-muted-foreground">Anteckning</summary>
-                  <Input aria-label={`Anteckning för ${drink.name}`} name={`note-${drink.id}`} className="mt-2 h-11" maxLength={1000} />
+                  <Input aria-label={`Anteckning för ${drink.name}`} name={`note-${drink.id}`} onChange={markDirty} className="mt-2 h-11" maxLength={1000} />
                 </details>
               </li>
             );
@@ -228,7 +234,7 @@ export function CountForm({ onSave, onCancel }: {
         close();
       }}>
         <Label htmlFor={`${formId}-scan-qty`}>Antal</Label>
-        <Input id={`${formId}-scan-qty`} name="quantity" defaultValue={entered[drink.id] ?? ""}
+        <Input id={`${formId}-scan-qty`} name="quantity" onChange={markDirty} defaultValue={entered[drink.id] ?? ""}
           type="number" className="h-11 tabular-nums" inputMode="numeric"
           min={0} max={maxStockQuantity} step={1} required />
         <ScannedProductActions />

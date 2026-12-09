@@ -8,6 +8,9 @@ import { Button } from "~/shared/ui/button";
 import { Input } from "~/shared/ui/input";
 import { Label } from "~/shared/ui/label";
 import { formatPrice, readOptionalDecimal } from "~/catalogue/format";
+import { ApiError } from "~/shared/api";
+import { DraftRenewal } from "~/auth/draft-renewal";
+import { useDraftGuard } from "~/stock-records/use-draft-guard";
 import { stockCountQuery } from "./api";
 import { correctStockCountOptions } from "./mutations";
 
@@ -30,10 +33,11 @@ export function CountDetails({ id }: { id: string }) {
     <div className="text-sm">
       {count.isPending && <p role="status" className="text-muted-foreground">Läser in inventering…</p>}
       {count.isError && <Alert variant="destructive">
-        <AlertTitle>{count.error.message}</AlertTitle>
-        <Button variant="link" className="w-fit px-0" onClick={() => void count.refetch()}>Försök igen</Button>
+        <AlertTitle>{count.error instanceof ApiError && count.error.status === 404 ? "Inventeringen finns inte." : count.error.message}</AlertTitle>
+        {!(count.error instanceof ApiError && count.error.status === 404) && <Button variant="link" className="w-fit px-0" onClick={() => void count.refetch()}>Försök igen</Button>}
       </Alert>}
       {count.data && <>
+        <p className="text-muted-foreground">Inventerad <CountTime value={count.data.countedAt} /></p>
         {count.data.savedBy && <p className="mb-2 text-muted-foreground">Sparad av {count.data.savedBy}</p>}
         {count.data.report && <p className="mb-2 text-muted-foreground">
           {count.data.report.decision === "confirmed" ? "Drycken rapporterades som slut och inventeringen bekräftade det. "
@@ -106,6 +110,7 @@ export function CountDetails({ id }: { id: string }) {
 
 function CorrectionForm({ id, original, close }: { id: string; original: StockCountItem; close: () => void }) {
   const queryClient = useQueryClient();
+  const { markDirty, markSaved } = useDraftGuard();
   const save = useMutation(correctStockCountOptions(queryClient));
   const [inputError, setInputError] = useState<string | null>(null);
 
@@ -127,17 +132,18 @@ function CorrectionForm({ id, original, close }: { id: string; original: StockCo
           revision: original.revision,
           openingUnitCostMinor: cost === null ? undefined : amountMinor,
         },
-      }, { onSuccess: close });
+      }, { onSuccess: () => { markSaved(); close(); } });
     } catch (error) {
       setInputError((error as Error).message);
     }
   }
 
   return (
-    <form onSubmit={(event) => {
+    <form onChange={markDirty} onSubmit={(event) => {
       event.preventDefault();
       submit(new FormData(event.currentTarget));
     }}>
+      <DraftRenewal />
       <fieldset disabled={save.isPending} className="grid min-w-0 gap-3">
         <Label className="grid gap-2">
           Korrigerat antal

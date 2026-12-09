@@ -1,11 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate, useSearch } from "@tanstack/react-router";
+import { getRouteApi, Link } from "@tanstack/react-router";
 import { ChevronRight, ClipboardList, Package, Plus } from "lucide-react";
 import { useState } from "react";
 import type { StockPurchaseSummary } from "@klokkylen/contracts/stock-purchases";
 import type { StockCountSummary } from "@klokkylen/contracts/stock-counts";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
-import { Button } from "~/shared/ui/button";
+import { Button, buttonVariants } from "~/shared/ui/button";
 import { AppDialog } from "~/shared/ui/dialog";
 import { productsQuery } from "~/catalogue/api";
 import { stockPurchasesQuery } from "~/stock-purchases/api";
@@ -14,16 +14,16 @@ import { StockPurchaseForm } from "~/stock-purchases/stock-purchase-form";
 import { stockCountsQuery } from "~/stock-counts/api";
 import { CountDetails } from "~/stock-counts/count-details";
 import { CountForm } from "~/stock-counts/count-form";
+import type { RecordKind } from "./search";
 
+const route = getRouteApi("/admin/stock-records");
 const recordTypes = {
   count: { name: "Inventering", create: "Ny inventering", icon: ClipboardList, color: "bg-[#f5ead8] text-[#704719]" },
   "stock-purchase": { name: "Inköp", create: "Nytt inköp", icon: Package, color: "bg-muted text-primary" },
 } as const;
 
-type RecordKind = keyof typeof recordTypes;
 type RecordFilter = RecordKind | "all";
 type StockRecord = { id: string; kind: RecordKind; at: Date };
-type RecordSelection = { kind: RecordKind; record?: StockRecord };
 
 const filters = [
   { value: "all", label: "Alla" },
@@ -55,28 +55,22 @@ function recordsByMonth(counts: StockCountSummary[], stockPurchases: StockPurcha
 }
 
 export function StockRecordsPage() {
-  const navigate = useNavigate({ from: "/admin/stock-records" });
-  const { liquorBarcode } = useSearch({ from: "/admin/stock-records" });
+  const navigate = route.useNavigate();
+  const { liquorBarcode, record, draft } = route.useSearch();
   const [filter, setFilter] = useState<RecordFilter>("all");
-  const [selection, setSelection] = useState<RecordSelection | null>(() => liquorBarcode ? { kind: "stock-purchase" } : null);
   const catalogue = useQuery(productsQuery);
   const counts = useQuery(stockCountsQuery);
   const stockPurchases = useQuery(stockPurchasesQuery);
   const months = recordsByMonth(counts.data ?? [], stockPurchases.data ?? [], filter);
-  const type = selection && recordTypes[selection.kind];
-  const record = selection?.record;
-  function clearLiquorBarcode() {
-    if (liquorBarcode) void navigate({ search: {}, replace: true });
-  }
+  const kind = record?.kind ?? (liquorBarcode ? "stock-purchase" : draft);
+  const type = kind && recordTypes[kind];
 
   function close() {
-    setSelection(null);
-    clearLiquorBarcode();
+    void navigate({ search: {}, replace: true, resetScroll: false });
   }
 
-  function showSavedRecord(kind: RecordKind, id: string, value: string) {
-    setSelection((current) => current === selection ? { kind, record: { id, kind, at: new Date(value) } } : current);
-    clearLiquorBarcode();
+  function showSavedRecord(kind: RecordKind, id: string) {
+    void navigate({ search: { record: { kind, id } }, replace: true, resetScroll: false });
   }
 
   return (
@@ -85,11 +79,11 @@ export function StockRecordsPage() {
         <h1>Inventeringar och inköp</h1>
         <div className="grid grid-cols-2 gap-2 sm:flex">
           <Button type="button" variant="outline" size="lg" className="h-11 px-2 sm:px-4"
-            aria-haspopup="dialog" onClick={() => setSelection({ kind: "count" })}>
+            aria-haspopup="dialog" onClick={() => void navigate({ search: { draft: "count" }, resetScroll: false })}>
             <Plus aria-hidden="true" /> Ny inventering
           </Button>
           <Button type="button" size="lg" className="h-11 px-2 sm:px-4" aria-haspopup="dialog"
-            disabled={!catalogue.data} onClick={() => setSelection({ kind: "stock-purchase" })}>
+            disabled={!catalogue.data} onClick={() => void navigate({ search: { draft: "stock-purchase" }, resetScroll: false })}>
             <Plus aria-hidden="true" /> Registrera inköp
           </Button>
         </div>
@@ -117,15 +111,12 @@ export function StockRecordsPage() {
           <section key={month} className="overflow-hidden rounded-xl border bg-card">
             <h2 className="border-b bg-muted/45 px-4 py-2.5 text-sm font-semibold capitalize sm:px-5">{month}</h2>
             <ul className="divide-y">
-              {records.map((entry) => {
-                const { id, kind, at } = entry;
+              {records.map(({ id, kind, at }) => {
                 const { name, icon: Icon, color } = recordTypes[kind];
                 return (
                   <li key={`${kind}-${id}`}>
-                    <Button type="button" variant="ghost" aria-haspopup="dialog"
-                      className="h-auto min-h-17 w-full justify-start gap-3 rounded-none px-3 py-2 text-left focus-visible:ring-inset sm:gap-4 sm:px-5"
-                      disabled={kind === "stock-purchase" && !catalogue.data}
-                      onClick={() => setSelection({ kind, record: entry })}>
+                    <Link to="/admin/stock-records" search={{ record: { kind, id } }} aria-haspopup="dialog"
+                      preload={false} resetScroll={false} className={buttonVariants({ variant: "ghost", className: "h-auto min-h-17 w-full justify-start gap-3 rounded-none px-3 py-2 text-left focus-visible:ring-inset sm:gap-4 sm:px-5" })}>
                       <time dateTime={at.toISOString()} className="grid w-12 shrink-0 justify-items-center border-r pr-2 leading-none sm:w-16 sm:pr-4">
                         <span className="sr-only">{dateTime.format(at)}</span>
                         <span aria-hidden="true" className="text-xl font-semibold tabular-nums">{day.format(at)}</span>
@@ -137,7 +128,7 @@ export function StockRecordsPage() {
                       <span className="font-semibold">{name}</span>
                       <span aria-hidden="true" className="ml-auto text-sm text-muted-foreground tabular-nums">{clock.format(at)}</span>
                       <ChevronRight aria-hidden="true" className="text-muted-foreground" />
-                    </Button>
+                    </Link>
                   </li>
                 );
               })}
@@ -146,21 +137,21 @@ export function StockRecordsPage() {
         ))}
       </div>
 
-      <AppDialog open={Boolean(selection)} onClose={close} wide
+      <AppDialog open={Boolean(kind)} onClose={close} wide
         title={(record ? type?.name : type?.create) ?? "Inventeringar och inköp"}
-        description={record ? dateTime.format(record.at) : undefined}>
-        {selection?.kind === "count" && (record
+        key={record ? record.kind + record.id : liquorBarcode}>
+        {kind === "count" && (record
           ? <CountDetails id={record.id} />
-          : <CountForm onCancel={close} onSave={(id, at) => showSavedRecord("count", id, at)} />)}
-        {selection?.kind === "stock-purchase" && !catalogue.data && <>
+          : <CountForm onCancel={close} onSave={(id) => showSavedRecord("count", id)} />)}
+        {kind === "stock-purchase" && !catalogue.data && <>
           {catalogue.isError ? <RecordsError message={catalogue.error.message} retry={() => void catalogue.refetch()} />
             : <p role="status">Läser in produktkatalogen…</p>}
         </>}
-        {selection?.kind === "stock-purchase" && catalogue.data && (record
+        {kind === "stock-purchase" && catalogue.data && (record
           ? <StockPurchaseDetails id={record.id} catalogue={catalogue.data}
-              onSave={(id, at) => showSavedRecord("stock-purchase", id, at)} />
+              onSave={(id) => showSavedRecord("stock-purchase", id)} />
           : <StockPurchaseForm catalogue={catalogue.data} initialLiquorBarcode={liquorBarcode} onCancel={close}
-              onSave={(id, at) => showSavedRecord("stock-purchase", id, at)} />)}
+              onSave={(id) => showSavedRecord("stock-purchase", id)} />)}
       </AppDialog>
     </>
   );

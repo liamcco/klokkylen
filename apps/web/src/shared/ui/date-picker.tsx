@@ -42,10 +42,11 @@ export function DatePicker({ id, value, onChange }: {
   );
 }
 
-export function DateTimeField({ name, label, defaultValue }: {
+export function DateTimeField({ name, label, defaultValue, onEdit }: {
   name: string;
   label: string;
   defaultValue: string;
+  onEdit?: () => void;
 }) {
   const id = useId();
   const [date, setDate] = useState(defaultValue.slice(0, 10));
@@ -56,12 +57,12 @@ export function DateTimeField({ name, label, defaultValue }: {
       <legend className="mb-2 text-sm font-medium">{label}</legend>
       <div className="min-w-0">
         <Label htmlFor={id + "-date"} className="sr-only">Datum</Label>
-        <DatePicker id={id + "-date"} value={date} onChange={setDate} />
+        <DatePicker id={id + "-date"} value={date} onChange={(value) => { setDate(value); onEdit?.(); }} />
       </div>
       <div>
         <Label htmlFor={id + "-time"} className="sr-only">Tid</Label>
         <Input id={id + "-time"} className="h-11 w-24 tabular-nums" type="time" step={1}
-          lang="sv-SE" required value={time} onChange={(event) => setTime(event.target.value)} />
+          lang="sv-SE" required value={time} onChange={(event) => { setTime(event.target.value); onEdit?.(); }} />
       </div>
       <input type="hidden" name={name} value={`${date}T${time}`} />
     </fieldset>

@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { ProductList } from "@klokkylen/contracts/catalogue";
 import { isOutsideCorrectionWindow } from "@klokkylen/contracts/corrections";
 import { recordedReceiptAmount, stockPurchaseUnits, type StockPurchase, type StockPurchaseReceipt } from "@klokkylen/contracts/stock-purchases";
+import { ApiError } from "~/shared/api";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { AppDialog } from "~/shared/ui/dialog";
 import { Button } from "~/shared/ui/button";
@@ -74,6 +75,7 @@ export function StockPurchaseDetails({ id, catalogue, onSave }: {
   const [original, setOriginal] = useState<StockPurchase | null>(null);
   const detail = useQuery(stockPurchaseQuery(id));
   if (detail.isPending) return <p role="status" className="text-muted-foreground">Läser in inköp…</p>;
+  if (detail.error instanceof ApiError && detail.error.status === 404) return <p role="status">Inköpet finns inte.</p>;
   if (detail.isError) return <Alert variant="destructive">
     <AlertTitle>{detail.error.message}</AlertTitle>
     <Button variant="link" onClick={() => void detail.refetch()}>Försök igen</Button>
@@ -84,6 +86,7 @@ export function StockPurchaseDetails({ id, catalogue, onSave }: {
   return (
     <div className="grid gap-4 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-muted-foreground">Ankom <StockPurchaseTime value={stockPurchase.arrivedAt} /></p>
         <p className="text-muted-foreground">Sparad <StockPurchaseTime value={stockPurchase.savedAt} />{stockPurchase.savedBy && ` av ${stockPurchase.savedBy}`}</p>
         {onSave && (locked
           ? <p className="text-muted-foreground">Inköp som är äldre än 30 dagar kan bara visas.</p>

@@ -7,7 +7,7 @@ import { Button, buttonVariants } from "~/shared/ui/button";
 import { EventDetails } from "./event-details";
 import { historyEventsQuery } from "./api";
 
-const eventRoute = getRouteApi("/admin/history/events");
+const eventRoute = getRouteApi("/admin/history_/events");
 const eventLabel: Record<HistoryEvent["kind"], string> = {
   "stock-purchase": "Inköp",
   "stock-count": "Inventering",
@@ -43,15 +43,16 @@ export function EventLogPage() {
       <AlertTitle>{events.error.message}</AlertTitle>
       <Button variant="link" className="w-fit px-0" onClick={() => void events.refetch()}>Försök igen</Button>
     </Alert>}
-    {page?.events.length === 0 && <p className="text-sm text-muted-foreground">
+    {events.isPlaceholderData && <p role="status" className="text-sm text-muted-foreground">Läser in nya händelser…</p>}
+    {!events.isPlaceholderData && page?.events.length === 0 && <p className="text-sm text-muted-foreground">
       {older || newer ? "Den här sidan har inga händelser." : at ? "Inga händelser vid den här tidpunkten." : "Inga händelser under den här perioden."}
     </p>}
-    {page && page.events.length > 0 && <ol className="divide-y rounded-xl border bg-card">
+    {page && page.events.length > 0 && <ol inert={events.isPlaceholderData} className="divide-y rounded-xl border bg-card inert:opacity-60">
       {page.events.map((event) => <li key={`${event.at}-${event.kind}-${event.id}`} className="px-3 sm:px-4">
         <EventRow event={event} />
       </li>)}
     </ol>}
-    {page && (page.newer || page.older || older || newer) && <nav aria-label="Händelsesidor" className="mt-4 flex flex-wrap gap-2">
+    {!events.isPlaceholderData && page && (page.newer || page.older || older || newer) && <nav aria-label="Händelsesidor" className="mt-4 flex flex-wrap gap-2">
       {page.newer && <Link to="/admin/history/events" search={{ range, scope, at, newer: page.newer }} className={pager}>Nyare händelser</Link>}
       {page.older && <Link to="/admin/history/events" search={{ range, scope, at, older: page.older }} className={pager}>Äldre händelser</Link>}
       {page.events.length === 0 && <Link to="/admin/history/events" search={{ range, scope, at }} className={pager}>Tillbaka till de senaste händelserna</Link>}

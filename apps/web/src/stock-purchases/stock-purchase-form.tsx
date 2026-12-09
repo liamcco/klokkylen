@@ -15,6 +15,8 @@ import { localDateTime, readLocalDateTime } from "~/shared/date-time";
 import { formatPrice } from "~/catalogue/format";
 import { ProductScanner, ScannedProductActions } from "~/catalogue/product-scanner";
 import { RegisterScannedProduct } from "~/catalogue/register-scanned-product";
+import { DraftRenewal } from "~/auth/draft-renewal";
+import { useDraftGuard } from "~/stock-records/use-draft-guard";
 import { saveStockPurchaseOptions } from "./mutations";
 import { amountText, applyStockPurchaseScan, draftLine, findStockPurchaseScan, minorAmount, receiptAmounts, type LineDraft } from "./receipt-draft";
 import { StockPurchaseProductPicker } from "./stock-purchase-product-picker";
@@ -27,6 +29,7 @@ export function StockPurchaseForm({ catalogue, original, initialLiquorBarcode, o
   onSave: (id: string, arrivedAt: string) => void;
 }) {
   const queryClient = useQueryClient();
+  const { markDirty, markSaved } = useDraftGuard();
   const [initialArrival] = useState(() => original ? new Date(original.arrivedAt) : new Date());
   const [lines, setLines] = useState(() => original?.lines.map(draftLine) ?? [draftLine()]);
   const [receiptNote, setReceiptNote] = useState(original?.receiptNote ?? "");
@@ -39,6 +42,7 @@ export function StockPurchaseForm({ catalogue, original, initialLiquorBarcode, o
   const closeLiquorScan = () => setLiquorScan(null);
 
   function updateLine(key: string, changes: Partial<LineDraft>) {
+    markDirty();
     setLines((current) => current.map((line) => line.key === key ? { ...line, ...changes } : line));
   }
 
@@ -78,13 +82,14 @@ export function StockPurchaseForm({ catalogue, original, initialLiquorBarcode, o
       if (lines.some(({ productId }) => !productId)) throw new Error("Välj en produkt på varje kvittorad.");
       save.mutate({
         arrivedAt, lines, receiptTotalMinor: originalTotal, receiptNote, revision: original?.revision, reason,
-      }, { onSuccess: ({ id }) => onSave(id, arrivedAt) });
+      }, { onSuccess: ({ id }) => { markSaved(); onSave(id, arrivedAt); } });
     } catch (error) {
       if (error instanceof Error) setInputError(error.message);
     }
   }
 
   function addLine() {
+    markDirty();
     const line = draftLine();
     setLines((current) => [...current, line]);
     requestAnimationFrame(() => document.getElementById(`product-${line.key}`)?.focus());
@@ -98,7 +103,7 @@ export function StockPurchaseForm({ catalogue, original, initialLiquorBarcode, o
     }
     const line = lines.find((draft) => draft.productId === product.id);
     const atLimit = !line && lines.length >= 100;
-    return <form className="mt-4 grid grid-cols-[minmax(5rem,1fr)_minmax(0,2fr)] items-end gap-x-3 gap-y-2" onSubmit={(event) => {
+    return <form onChange={markDirty} className="mt-4 grid grid-cols-[minmax(5rem,1fr)_minmax(0,2fr)] items-end gap-x-3 gap-y-2" onSubmit={(event) => {
       event.preventDefault();
       const form = event.currentTarget;
       const data = new FormData(form);
@@ -114,6 +119,7 @@ export function StockPurchaseForm({ catalogue, original, initialLiquorBarcode, o
       }
       const updated = applyStockPurchaseScan(lines, product.id, quantity, unitPrice);
       if (updated) {
+        markDirty();
         setLines(updated);
         close();
       }
@@ -135,13 +141,14 @@ export function StockPurchaseForm({ catalogue, original, initialLiquorBarcode, o
   }
 
   return <>
-    <form onSubmit={(event) => {
+    <DraftRenewal />
+    <form onChange={markDirty} onSubmit={(event) => {
       event.preventDefault();
       submit(String(new FormData(event.currentTarget).get("arrival")));
     }}>
       <fieldset disabled={save.isPending} className="grid min-w-0 gap-5">
         <div className="max-w-xs">
-          <DateTimeField name="arrival" label="Ankom" defaultValue={localDateTime(initialArrival)} />
+          <DateTimeField name="arrival" label="Ankom" defaultValue={localDateTime(initialArrival)} onEdit={markDirty} />
         </div>
         <fieldset className="min-w-0">
           <legend className="text-lg font-semibold tracking-tight">Kvittorader</legend>
@@ -161,7 +168,10 @@ export function StockPurchaseForm({ catalogue, original, initialLiquorBarcode, o
                       <span aria-hidden="true" className="text-sm font-semibold">Rad {index + 1}</span>
                       {lines.length > 1 && <Button type="button" variant="ghost" size="icon" className="size-10"
                         aria-label={`Ta bort kvittorad ${index + 1}`}
-                        onClick={() => setLines((current) => current.filter(({ key }) => key !== line.key))}>
+                        onClick={() => {
+                          markDirty();
+                          setLines((current) => current.filter(({ key }) => key !== line.key));
+                        }}>
                         <Trash2 aria-hidden="true" />
                       </Button>}
                     </div>

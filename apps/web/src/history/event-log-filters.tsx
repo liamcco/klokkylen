@@ -7,6 +7,7 @@ import {
 import { formatDate } from "~/catalogue/format";
 import { Button } from "~/shared/ui/button";
 import { Input } from "~/shared/ui/input";
+import { DatePicker } from "~/shared/ui/date-picker";
 import { Label } from "~/shared/ui/label";
 import { NativeSelect, NativeSelectOption } from "~/shared/ui/native-select";
 import { Popover, PopoverContent, PopoverTrigger } from "~/shared/ui/popover";
@@ -82,16 +83,16 @@ function EventDates({ filter: { range, from, through }, onChange }: { filter: Da
             </NativeSelectOption>)}
           </NativeSelect>
         </Label>
-        <Label className="grid min-w-0 gap-1.5">
-          Från datum
-          <Input type="date" lang="sv-SE" value={draft.from ?? ""} max={draft.through ?? "9999-12-31"}
-            onChange={(event) => setDraft({ ...draft, range: "all", from: event.target.value || undefined })} />
-        </Label>
-        <Label className="grid min-w-0 gap-1.5">
-          Till datum
-          <Input type="date" lang="sv-SE" value={draft.through ?? ""} min={draft.from} max="9999-12-31"
-            onChange={(event) => setDraft({ ...draft, range: "all", through: event.target.value || undefined })} />
-        </Label>
+        <div className="grid min-w-0 gap-1.5">
+          <Label htmlFor="event-log-from">Från datum</Label>
+          <DatePicker id="event-log-from" value={draft.from} placeholder="Välj datum" max={draft.through}
+            onChange={(from) => setDraft({ ...draft, range: "all", from })} />
+        </div>
+        <div className="grid min-w-0 gap-1.5">
+          <Label htmlFor="event-log-through">Till datum</Label>
+          <DatePicker id="event-log-through" value={draft.through} placeholder="Välj datum" min={draft.from}
+            onChange={(through) => setDraft({ ...draft, range: "all", through })} />
+        </div>
         <div className="flex justify-between gap-2">
           <Button type="button" variant="ghost" onClick={() => {
             setOpen(false);

@@ -8,24 +8,32 @@ import { Input } from "./input";
 import { Label } from "./label";
 import { Popover, PopoverContent, PopoverTrigger } from "./popover";
 
-export function DatePicker({ id, value, onChange }: {
+export function DatePicker({ id, value, onChange, placeholder, min, max }: {
   id: string;
-  value: string;
+  value?: string;
   onChange: (value: string) => void;
+  placeholder?: string;
+  min?: string;
+  max?: string;
 }) {
   const [open, setOpen] = useState(false);
-  const date = parseISO(value);
-  const formattedDate = format(date, "PPP", { locale: sv });
+  const date = value ? parseISO(value) : undefined;
+  const disabled = [
+    ...(min ? [{ before: parseISO(min) }] : []),
+    ...(max ? [{ after: parseISO(max) }] : []),
+  ];
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger render={<Button id={id} type="button" variant="outline" aria-describedby={id + "-value"}
         className="h-11 w-full justify-start px-3 text-left font-normal" />}>
         <CalendarDays aria-hidden="true" />
-        <span id={id + "-value"} className="min-w-0 whitespace-normal">{formattedDate}</span>
+        <span id={id + "-value"} className="min-w-0 whitespace-normal">
+          {date ? format(date, "PPP", { locale: sv }) : placeholder}
+        </span>
       </PopoverTrigger>
       <PopoverContent align="start" aria-label="Välj datum" className="w-auto border bg-card p-0 text-card-foreground">
-        <Calendar mode="single" required selected={date} defaultMonth={date} locale={sv} autoFocus
+        <Calendar mode="single" required selected={date} defaultMonth={date} disabled={disabled} locale={sv} autoFocus
           labels={{
             labelPrevious: () => "Föregående månad",
             labelNext: () => "Nästa månad",

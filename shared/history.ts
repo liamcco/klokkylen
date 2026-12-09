@@ -48,7 +48,19 @@ export function readHistoryDate(value: unknown) {
   if (!Number.isNaN(day.valueOf()) && day.toISOString().slice(0, 10) === value) return value;
 }
 
+export function readHistoryActor(value: unknown) {
+  if (typeof value === "string" && value.startsWith("name:") && value.length > 5 && !value.includes("\0")) {
+    return value;
+  }
+  return readHistoryProductId(value);
+}
+
+export type HistoryActorOption = { value: string; label: string };
+
 export type HistoryEventFilters = {
+  by?: string[];
+  actions?: HistoryEventKind[];
+  products?: string[];
   productId?: string;
   kind?: HistoryEventKind;
   from?: string;

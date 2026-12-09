@@ -4,7 +4,6 @@ import { ArrowUp, ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft } from "l
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { historyEventLabels, type DatedHistoryEvent, type HistoryEventPage } from "@klokkylen/contracts/history";
-import { productsQuery } from "~/catalogue/api";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button, buttonVariants } from "~/shared/ui/button";
 import { EventDetails, prefetchEventDetails } from "./event-details";
@@ -23,12 +22,8 @@ function eventKey(event: DatedHistoryEvent) {
 export function EventLogPage() {
   const search = eventRoute.useSearch();
   const navigate = eventRoute.useNavigate();
-  const { range, scope, productId, q, kind, from, through, at, older, newer } = search;
-  const { data: product } = useQuery({
-    ...productsQuery,
-    enabled: Boolean(productId),
-    select: (catalogue) => catalogue.products.find(({ id }) => id === productId),
-  });
+  const { range, scope, productId, q, kind, by, actions, products, from, through, at, older, newer } = search;
+  const [filterReset, setFilterReset] = useState(0);
   const events = useQuery(historyEventsQuery(search));
   const searchKey = JSON.stringify(search);
   const list = useRef<HTMLUListElement>(null);
@@ -38,7 +33,7 @@ export function EventLogPage() {
   const page = latest && displayedPage ? displayedPage : events.data;
   const hasNewEvents = Boolean(latest && displayedPage && latest !== displayedPage);
   const hasCursor = Boolean(older || newer);
-  const filtered = Boolean(productId || q || kind || from || through || at || range !== "all");
+  const filtered = Boolean(productId || q || kind || by?.length || actions?.length || products?.length || from || through || at || range !== "all");
 
   useLayoutEffect(() => {
     if (!latest || latest === displayedPage) return;
@@ -58,15 +53,14 @@ export function EventLogPage() {
   }
 
   function changeFilters(patch: Partial<EventLogSearch>) {
-    void navigate({ search: { ...search, ...patch, older: undefined, newer: undefined }, resetScroll: false });
+    void navigate({ search: (previous) => ({ ...previous, ...patch, older: undefined, newer: undefined }), resetScroll: false });
   }
 
   return <section aria-labelledby="event-log-title">
     <header className="mb-5">
       <h1 id="event-log-title">{scope === "liquor" ? "Händelselogg för sprit" : "Händelselogg"}</h1>
-      {productId && <p className="mt-1 font-medium wrap-anywhere">{product?.name ?? "Vald produkt"}</p>}
     </header>
-    <EventLogFilters search={search} onChange={changeFilters} />
+    <EventLogFilters key={filterReset} search={search} onChange={changeFilters} searching={events.isPlaceholderData} />
     {(at || filtered || scope) && <div className="mt-2 flex flex-wrap items-center gap-x-3 text-sm">
       {at && <div className="flex flex-wrap items-center gap-x-2 text-muted-foreground">
         <p>Vald tidpunkt <time dateTime={at}>{osloDate.format(new Date(at))} kl. {osloTime.format(new Date(at))}</time></p>
@@ -74,9 +68,13 @@ export function EventLogPage() {
       </div>}
       {scope && <Link to="/admin/events" search={{ ...search, scope: undefined, older: undefined, newer: undefined }}
         resetScroll={false} className={buttonVariants({ variant: "link", className: "px-0" })}>Visa alla lagerhändelser</Link>}
-      {filtered && <Button variant="ghost" onClick={() => changeFilters({
-        range: "all", productId: undefined, q: undefined, kind: undefined, from: undefined, through: undefined, at: undefined,
-      })}>Rensa filter</Button>}
+      {filtered && <Button variant="ghost" onClick={() => {
+        setFilterReset((count) => count + 1);
+        changeFilters({
+          range: "all", productId: undefined, q: undefined, kind: undefined, from: undefined, through: undefined, at: undefined,
+          by: undefined, actions: undefined, products: undefined,
+        });
+      }}>Rensa filter</Button>}
     </div>}
     <p role="status" className="sr-only">{hasNewEvents ? "Nya händelser finns att visa." : ""}</p>
     {hasNewEvents && <div className="sticky top-16 z-10 flex h-0 justify-center">

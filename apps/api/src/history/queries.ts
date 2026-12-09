@@ -8,7 +8,7 @@ import { estimatedProfitBetween } from "./profit";
 const events = sql`
   select arrived_at as at, 'stock-purchase' as kind, id, null::uuid as product_id from klokkylen.stock_purchases
   union all
-  select counted_at, 'stock-count', id, null from klokkylen.stock_counts
+  select counted_at, 'stock-count', id, null from klokkylen.stock_counts where withdrawn_at is null
   union all
   select effective_date::timestamp at time zone 'Europe/Oslo', 'price', id, product_id
   from klokkylen.selling_prices price

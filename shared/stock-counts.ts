@@ -89,9 +89,57 @@ export type StockCountErrorCode =
   | "INVALID_INPUT"
   | "NOT_FOUND"
   | "STALE_REVISION"
+  | "DRAFT_CHANGED"
+  | "DRAFT_CLOSED"
+  | "DRAFT_EXPIRED"
+  | "DRAFT_REVIEW_REQUIRED"
+  | "DRAFT_UNDO_UNAVAILABLE"
+  | "DRAFT_UNDO_AVAILABLE"
   | "CORRECTION_WINDOW_CLOSED"
   | "OPENING_COST_CONFLICT"
   | "STOCK_COUNTS_UNAVAILABLE"
   | "STOCK_COUNT_REQUEST_FAILED";
 
 export type StockCountErrorBody = { code: StockCountErrorCode; error: string };
+
+export type StockCountDraftItem = {
+  productId: string;
+  quantity: number | null;
+  note: string | null;
+  revision: number;
+  changedBy: string | null;
+  changedAt: string;
+  countedAt: string | null;
+  countedBy: string | null;
+};
+
+export type StockCountDraft = {
+  id: string;
+  openedAt: string;
+} & (
+  | { state: "active"; revision: number; items: StockCountDraftItem[] }
+  | { state: "expired"; activeEditors: number }
+  | { state: "finished"; countId: string; undoUntil: string | null }
+);
+
+export const stockCountDraftPaths = {
+  base: "/draft",
+  draft: "/draft/:draftId",
+  join: "/draft/:draftId/join",
+  item: "/draft/:draftId/items/:productId",
+  review: "/draft/:draftId/review",
+  finish: "/draft/:draftId/finish",
+  undo: "/draft/:draftId/undo",
+} as const;
+
+export type StockCountDraftEdit =
+  | { action: "add" }
+  | { action: "update"; revision: number | null; quantity: number | null; note: string | null }
+  | { action: "remove"; revision: number };
+
+export type StockCountDraftReview = {
+  revision: number;
+  zeroCheck: ZeroCheckDrink[];
+  purchaseProducts: string[];
+  purchaseToken: string;
+};

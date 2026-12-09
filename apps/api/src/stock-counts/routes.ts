@@ -12,6 +12,7 @@ import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { Hono } from "hono";
 import type { ViewerEnv } from "../auth/viewer";
 import { RequestError, readBody, readEventTime, recordId } from "../http-input";
+import { mountStockCountDraftRoutes } from "./draft-routes";
 import { StockCountError } from "./errors";
 import { readCorrection, readCountItems, readCountedAt } from "./input";
 import { listStockCounts, stockCountDetails, stockForZeroCheck } from "./queries";
@@ -21,6 +22,12 @@ const commandStatus = {
   INVALID_INPUT: 400,
   NOT_FOUND: 404,
   STALE_REVISION: 409,
+  DRAFT_CHANGED: 409,
+  DRAFT_CLOSED: 409,
+  DRAFT_EXPIRED: 409,
+  DRAFT_REVIEW_REQUIRED: 409,
+  DRAFT_UNDO_UNAVAILABLE: 409,
+  DRAFT_UNDO_AVAILABLE: 409,
   CORRECTION_WINDOW_CLOSED: 409,
   OPENING_COST_CONFLICT: 409,
 } as const;
@@ -84,6 +91,8 @@ export function stockCountRoutes(db: PostgresJsDatabase | undefined) {
     const drinks: ZeroCheckDrink[] = await stockForZeroCheck(db, countedAt);
     return c.json(drinks);
   });
+
+  mountStockCountDraftRoutes(routes, db);
 
   routes.get(stockCountPaths.detail, async (c) => {
     const count = await stockCountDetails(db, recordId(c.req.param("id")));

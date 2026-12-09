@@ -16,6 +16,14 @@ A count of one or more drinks sold by the can or bottle, including everything fo
 
 A stock count saved for the drinks already counted, without a zero check.
 
+**Stock count draft (Utkast)**
+
+The one shared, unsaved stock count that admins join and fill in together before finishing it. Newcomers can join for an hour after it opens. After that, they can only remove it.
+
+**Undo finish (Ångra slutförande)**
+
+Withdraws a stock count saved from the draft within two minutes and reopens the draft. A later stock count or a purchase arriving after the count for any of its drinks makes undo unavailable.
+
 **Stock records (Inventeringar och inköp)**
 
 The admin view that brings together saved stock counts and stock purchases.

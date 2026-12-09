@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "9837538d-daf0-4015-94c8-cc06311c8d39",
+  "prevIds": [
+    "27c5a16c-0a9d-4113-8325-44b1fccfd48a"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "klokkylen",
+        "accounts",
+        "has_admin_history"
+      ],
+      "writes": [
+        "s|col|klokkylen.accounts.has_admin_history",
+        "n|col|klokkylen.accounts.has_admin_history",
+        "e|col|klokkylen.accounts.has_admin_history"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.accounts",
+        "n|sch|klokkylen"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "accounts",
+        "name": "has_admin_history",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

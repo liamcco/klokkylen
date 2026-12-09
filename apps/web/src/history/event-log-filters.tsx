@@ -1,46 +1,26 @@
-import { CalendarDays, ChevronDown, Search } from "lucide-react";
-import { useEffect, useState } from "react";
+import { CalendarDays, ChevronDown } from "lucide-react";
+import { useState } from "react";
 import {
-  historyEventKinds, historyEventLabels, historyEventSearchLimit, historyRangeLabels, historyRanges,
-  liquorHistoryEventKinds, readHistoryEventKind, readHistoryRange, type HistoryEventFilters, type HistoryRange,
+  historyRangeLabels, historyRanges, readHistoryRange, type HistoryEventFilters, type HistoryRange,
 } from "@klokkylen/contracts/history";
 import { formatDate } from "~/catalogue/format";
 import { Button } from "~/shared/ui/button";
-import { Input } from "~/shared/ui/input";
 import { DatePicker } from "~/shared/ui/date-picker";
 import { Label } from "~/shared/ui/label";
 import { NativeSelect, NativeSelectOption } from "~/shared/ui/native-select";
 import { Popover, PopoverContent, PopoverTrigger } from "~/shared/ui/popover";
 import type { EventLogSearch } from "./api";
+import { EventLogSearchBox } from "./event-log-search-box";
 
 type DateFilter = Pick<HistoryEventFilters, "from" | "through"> & { range: HistoryRange };
 
-export function EventLogFilters({ search, onChange }: { search: EventLogSearch; onChange: (patch: Partial<EventLogSearch>) => void }) {
-  const kinds = search.scope === "liquor" ? liquorHistoryEventKinds : historyEventKinds;
-  const [query, setQuery] = useState(search.q ?? "");
-  useEffect(() => setQuery(search.q ?? ""), [search.q]);
-
-  return <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
-    <form role="search" aria-label="Sök händelser" className="flex min-w-0 gap-2" onSubmit={(event) => {
-      event.preventDefault();
-      const q = query.trim();
-      setQuery(q);
-      onChange({ q: q || undefined });
-    }}>
-      <div className="relative min-w-0 flex-1">
-        <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input type="search" name="q" aria-label="Sök efter produkt, person eller händelsetyp"
-          placeholder="Sök produkt, person eller händelsetyp" value={query} onChange={(event) => setQuery(event.target.value)}
-          maxLength={historyEventSearchLimit}
-          className="h-11 border-border bg-card pl-9" />
-      </div>
-      <Button type="submit" className="h-11">Sök</Button>
-    </form>
-    <NativeSelect aria-label="Händelsetyp" value={search.kind ?? ""} className="w-full sm:w-48 [&_select]:h-11 [&_select]:border-border [&_select]:bg-card"
-      onChange={(event) => onChange({ kind: readHistoryEventKind(event.target.value) })}>
-      <NativeSelectOption value="">Alla händelsetyper</NativeSelectOption>
-      {kinds.map((kind) => <NativeSelectOption key={kind} value={kind}>{historyEventLabels[kind]}</NativeSelectOption>)}
-    </NativeSelect>
+export function EventLogFilters({ search, onChange, searching }: {
+  search: EventLogSearch;
+  onChange: (patch: Partial<EventLogSearch>) => void;
+  searching: boolean;
+}) {
+  return <div className="grid items-start gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
+    <EventLogSearchBox search={search} onChange={onChange} searching={searching} />
     <EventDates filter={search} onChange={(dates) => onChange({ ...dates, at: undefined })} />
   </div>;
 }

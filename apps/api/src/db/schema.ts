@@ -243,6 +243,7 @@ export const accounts = klokkylen.table("accounts", {
   issuer: text().notNull(),
   subject: text().notNull(),
   displayName: text("display_name"),
+  hasAdminHistory: boolean("has_admin_history").notNull().default(false),
 }, (table) => [unique("accounts_issuer_subject").on(table.issuer, table.subject)]);
 
 export const emptyReports = klokkylen.table("empty_reports", {

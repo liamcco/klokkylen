@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import { historyEventKinds, historyEventLabels, type DatedHistoryEvent, type HistoryEventFilters, type HistoryEventPage, type HistoryRange, type InventoryHistory } from "@klokkylen/contracts/history";
+import { historyEventKinds, historyEventLabels, type DatedHistoryEvent, type HistoryActorOption, type HistoryEventFilters, type HistoryEventPage, type HistoryRange, type InventoryHistory } from "@klokkylen/contracts/history";
 import { cataloguePriceBasis } from "../catalogue/pricing";
 import { stockAndValueAt } from "../valuation/queries";
 import { estimatedProfitBetween } from "./profit";
@@ -80,8 +80,52 @@ function cursorFor({ at, kind, id }: DatedHistoryEvent) {
   return [at, kind, id].join(",");
 }
 
+const eventActor = sql`
+  left join klokkylen.stock_purchases purchase on event.kind = 'stock-purchase' and purchase.id = event.id
+  left join klokkylen.stock_counts count on event.kind = 'stock-count' and count.id = event.id
+  left join klokkylen.selling_prices price on event.kind = 'price' and price.id = event.id
+  left join klokkylen.liquor_bottles bottle on event.kind = 'bottle-arrival' and bottle.id = event.id
+  left join lateral (
+    select audit.account_id, coalesce(audit.recorded_by, audit.actor_name) as actor_name
+    from klokkylen.liquor_bottle_history audit
+    where audit.bottle_id = event.id and case event.kind
+      when 'bottle-open' then audit.action = 'open'
+      when 'bottle-empty' then audit.action in ('empty', 'correct-emptying')
+      when 'bottle-open-reversed' then audit.action = 'reverse-opening'
+        and (audit.previous->>'openedAt')::timestamptz = event.at
+      when 'bottle-empty-restored' then audit.action = 'restore'
+        and (audit.previous->>'emptiedAt')::timestamptz = event.at
+      else false end
+    order by audit.revision desc limit 1
+  ) audit on true
+  cross join lateral (values (
+    coalesce(purchase.account_id, count.account_id, price.account_id, bottle.account_id, audit.account_id),
+    coalesce(purchase.actor_name, count.actor_name, price.actor_name, bottle.actor_name, audit.actor_name)
+  )) actor(account_id, name)
+`;
+
+export async function historyActors(db: PostgresJsDatabase): Promise<HistoryActorOption[]> {
+  const rows = await db.execute<HistoryActorOption>(sql`
+    with actors as (
+      select distinct actor.account_id, actor.name
+      from (${events}) event
+      ${eventActor}
+      where actor.account_id is not null or nullif(btrim(actor.name), '') is not null
+    )
+    select account.id::text as value,
+      coalesce(nullif(btrim(account.display_name), ''), max(nullif(btrim(actor.name), '')), 'Admin') as label
+    from klokkylen.accounts account
+    left join actors actor on actor.account_id = account.id
+    where account.has_admin_history or actor.account_id is not null
+    group by account.id
+    union all
+    select 'name:' || name as value, name as label from actors where account_id is null
+  `);
+  return rows.sort((a, b) => a.label.localeCompare(b.label, "sv-SE"));
+}
+
 export async function historyEvents(db: PostgresJsDatabase, range: HistoryRange, {
-  at, older, newer, liquorOnly, kind, productId, from, through, q,
+  at, older, newer, liquorOnly, kind, productId, by = [], actions = [], products = [], from, through, q,
 }: HistoryEventFilters & { at?: string; older?: EventCursor; newer?: EventCursor; liquorOnly?: boolean }): Promise<HistoryEventPage> {
   const cursor = older ?? newer;
   const direction = newer ? sql`asc` : sql`desc`;
@@ -97,47 +141,43 @@ export async function historyEvents(db: PostgresJsDatabase, range: HistoryRange,
       where line.stock_purchase_id = event.id and product.kind = 'liquor'
     ))
   )` : sql``;
-  const productFilter = productId ? sql`and (
-    event.product_id = ${productId}::uuid
+  const productIds = productId ? [...products, productId] : products;
+  const kinds = kind ? [...actions, kind] : actions;
+  const productMatch = sql`any(array[${sql.join(productIds.map((id) => sql`${id}`), sql`, `)}]::uuid[])`;
+  const productFilter = productIds.length ? sql`and (
+    event.product_id = ${productMatch}
     or (event.kind = 'stock-purchase' and exists (
       select 1 from klokkylen.stock_purchase_lines line
-      where line.stock_purchase_id = event.id and line.product_id = ${productId}::uuid
+      where line.stock_purchase_id = event.id and line.product_id = ${productMatch}
     ))
     or (event.kind = 'stock-count' and exists (
       select 1 from klokkylen.stock_count_items item
-      where item.count_id = event.id and item.product_id = ${productId}::uuid
+      where item.count_id = event.id and item.product_id = ${productMatch}
     ))
+  )` : sql``;
+  const actorIds = by.filter((value) => !value.startsWith("name:"));
+  const legacyNames = by.filter((value) => value.startsWith("name:")).map((value) => value.slice(5));
+  const actorFilter = by.length ? sql`and (
+    actor.account_id = any(array[${sql.join(actorIds.map((id) => sql`${id}`), sql`, `)}]::uuid[])
+    or (actor.account_id is null and actor.name = any(array[${sql.join(legacyNames.map((name) => sql`${name}`), sql`, `)}]::text[]))
   )` : sql``;
   const matchingKinds = q ? historyEventKinds.filter((kind) =>
     historyEventLabels[kind].toLocaleLowerCase("sv-SE").includes(q.toLocaleLowerCase("sv-SE"))) : [];
   const rows = await db.execute<DatedHistoryEvent & { position: number; total: number }>(sql`
     with candidates as (
-      select event.*, product.name as "productName", case event.kind
-        when 'stock-purchase' then (select actor_name from klokkylen.stock_purchases where id = event.id)
-        when 'stock-count' then (select actor_name from klokkylen.stock_counts where id = event.id)
-        when 'price' then (select actor_name from klokkylen.selling_prices where id = event.id)
-        when 'bottle-arrival' then (select actor_name from klokkylen.liquor_bottles where id = event.id)
-        else (
-          select coalesce(audit.recorded_by, audit.actor_name) from klokkylen.liquor_bottle_history audit
-          where audit.bottle_id = event.id and case event.kind
-            when 'bottle-open' then audit.action = 'open'
-            when 'bottle-empty' then audit.action in ('empty', 'correct-emptying')
-            when 'bottle-open-reversed' then audit.action = 'reverse-opening'
-              and (audit.previous->>'openedAt')::timestamptz = event.at
-            when 'bottle-empty-restored' then audit.action = 'restore'
-              and (audit.previous->>'emptiedAt')::timestamptz = event.at
-            else false end
-          order by audit.revision desc limit 1
-        )
-      end as "actorName"
+      select event.*, product.name as "productName", coalesce(actor.name, account.display_name) as "actorName",
+        account.display_name as "currentActorName"
       from (${events}) event
       left join klokkylen.products product on product.id = event.product_id
+      ${eventActor}
+      left join klokkylen.accounts account on account.id = actor.account_id
       where event.at <= statement_timestamp()
         ${at ? sql`and event.at = ${at}::timestamptz`
           : sql`and event.at >= coalesce(${rangeStart(range)}, '-infinity')`}
         ${liquorFilter}
         ${productFilter}
-        ${kind ? sql`and event.kind = ${kind}` : sql``}
+        ${kinds.length ? sql`and event.kind = any(array[${sql.join(kinds.map((kind) => sql`${kind}`), sql`, `)}]::text[])` : sql``}
+        ${actorFilter}
         ${from ? sql`and event.at >= (${from}::date::timestamp at time zone 'Europe/Oslo')` : sql``}
         ${through ? sql`and event.at < ((${through}::date + 1)::timestamp at time zone 'Europe/Oslo')` : sql``}
     ), ranked as (
@@ -147,6 +187,7 @@ export async function historyEvents(db: PostgresJsDatabase, range: HistoryRange,
       from candidates event
       ${q ? sql`where strpos(lower(event."productName"), lower(${q})) > 0
         or strpos(lower(event."actorName"), lower(${q})) > 0
+        or strpos(lower(event."currentActorName"), lower(${q})) > 0
         or event.kind = any(array[${sql.join(matchingKinds.map((kind) => sql`${kind}`), sql`, `)}]::text[])
         or (event.kind = 'stock-count' and exists (
           select 1 from klokkylen.stock_count_items item

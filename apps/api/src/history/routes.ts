@@ -1,8 +1,8 @@
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { Hono } from "hono";
-import { historyEventSearchLimit, readHistoryDate, readHistoryEventKind, readHistoryProductId, readHistoryRange } from "@klokkylen/contracts/history";
+import { historyEventSearchLimit, readHistoryActor, readHistoryDate, readHistoryEventKind, readHistoryProductId, readHistoryRange } from "@klokkylen/contracts/history";
 import { RequestError, readEventTime, readText, recordId } from "../http-input";
-import { historyEvents, inventoryHistory, type EventCursor } from "./queries";
+import { historyActors, historyEvents, inventoryHistory, type EventCursor } from "./queries";
 
 function rangeFrom(value = "30") {
   const range = readHistoryRange(value);
@@ -34,6 +34,14 @@ function dateFrom(value: string | undefined) {
   return date;
 }
 
+function readFilters<T>(values: string[] | undefined, read: (value: string) => T | undefined, label: string) {
+  return values?.map((value) => {
+    const filter = read(value);
+    if (filter === undefined) throw new RequestError(`Choose a valid ${label}.`);
+    return filter;
+  });
+}
+
 export function historyRoutes(db: PostgresJsDatabase | undefined) {
   const routes = new Hono();
   routes.get("/", async (c) => {
@@ -41,6 +49,11 @@ export function historyRoutes(db: PostgresJsDatabase | undefined) {
     const range = rangeFrom(c.req.query("range"));
     if (!db) return c.json({ error: "History database is unavailable." }, 503);
     return c.json(await inventoryHistory(db, range));
+  });
+  routes.get("/events/actors", async (c) => {
+    c.header("Cache-Control", "no-store");
+    if (!db) return c.json({ error: "History database is unavailable." }, 503);
+    return c.json(await historyActors(db));
   });
   routes.get("/events", async (c) => {
     c.header("Cache-Control", "no-store");
@@ -63,7 +76,11 @@ export function historyRoutes(db: PostgresJsDatabase | undefined) {
     const q = query ? readText(query, "Search", historyEventSearchLimit) : undefined;
     if (!db) return c.json({ error: "History database is unavailable." }, 503);
     return c.json(await historyEvents(db, range, {
-      at, older, newer, kind, productId, from, through, q, liquorOnly: c.req.query("scope") === "liquor",
+      at, older, newer, kind, productId, from, through, q,
+      by: readFilters(c.req.queries("by"), readHistoryActor, "person"),
+      actions: readFilters(c.req.queries("actions"), readHistoryEventKind, "event type"),
+      products: readFilters(c.req.queries("products"), readHistoryProductId, "product"),
+      liquorOnly: c.req.query("scope") === "liquor",
     }));
   });
   routes.onError((error, c) => {

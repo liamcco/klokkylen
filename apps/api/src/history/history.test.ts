@@ -1,7 +1,8 @@
 import { afterAll, expect, test } from "bun:test";
 import postgres from "postgres";
-import type { HistoryEventPage, InventoryHistory } from "@klokkylen/contracts/history";
+import type { HistoryActorOption, HistoryEventPage, InventoryHistory } from "@klokkylen/contracts/history";
 import { createApp } from "../app";
+import { memberTestApp } from "../auth/member-test-app";
 import { signedInAsAdmin } from "../auth/test-access";
 
 const url = process.env.CATALOGUE_TEST_DATABASE_URL;
@@ -176,4 +177,55 @@ test.skipIf(!client)("searches and filters the entire event log before calculati
   expect((await events({ kind: "stock-purchase", q: "INKÖP", at: last })).events.some((event) => event.actorName === actor)).toBe(true);
   expect((await app.request("/api/history/events?from=2026-02-30")).status).toBe(400);
   expect((await app.request("/api/history/events?from=2026-03-30&through=2026-03-29")).status).toBe(400);
+});
+
+test.skipIf(!client)("combines selected actors, actions, products and free text", async () => {
+  const { signIn } = memberTestApp(client!);
+  const liam = await signIn({ admin: true, name: "Liam History" });
+  const other = await signIn({ admin: true, name: "Another admin" });
+  const member = await signIn({ name: "History member" });
+  const at = "2026-01-23T12:05:21Z";
+  const [gin, rum] = await client!`insert into klokkylen.products (name, kind)
+    values ('History gin', 'liquor'), ('History rum', 'liquor') returning id`;
+  const [first, second, someoneElse, legacy] = await client!`insert into klokkylen.liquor_bottles
+    (product_id, arrived_at, opened_at) values
+    (${gin!.id}, '2026-01-23T12:00:00Z', ${at}), (${rum!.id}, '2026-01-23T12:00:00Z', ${at}),
+    (${gin!.id}, '2026-01-23T12:00:00Z', ${at}), (${gin!.id}, '2026-01-23T12:00:00Z', ${at}) returning id`;
+  await client!`insert into klokkylen.liquor_bottle_history (bottle_id, revision, action, previous, account_id, recorded_by)
+    values (${first!.id}, 1, 'open', '{}', ${liam.accountId}, null),
+      (${second!.id}, 1, 'open', '{}', ${liam.accountId}, null),
+      (${someoneElse!.id}, 1, 'open', '{}', ${other.accountId}, null),
+      (${legacy!.id}, 1, 'open', '{}', null, 'Liam History')`;
+  const [arrival] = await client!`insert into klokkylen.liquor_bottles (product_id, arrived_at, account_id)
+    values (${gin!.id}, ${at}, ${liam.accountId}) returning id`;
+  const renamed = await signIn({ admin: true, name: "Liam Renamed", subject: liam.subject });
+  const unused = await signIn({ admin: true, name: "History admin with no events" });
+  await client!`delete from klokkylen.sessions where account_id = ${unused.accountId}`;
+
+  const suggestions = await renamed.request("/history/events/actors");
+  expect(suggestions.status).toBe(200);
+  const options = await suggestions.json() as HistoryActorOption[];
+  expect(options).toEqual(expect.arrayContaining([
+    { value: liam.accountId, label: "Liam Renamed" },
+    { value: other.accountId, label: "Another admin" },
+    { value: unused.accountId, label: "History admin with no events" },
+    { value: "name:Liam History", label: "Liam History" },
+  ]));
+  expect(options.some(({ value }) => value === member.accountId)).toBe(false);
+
+  async function events(filters: string[][]) {
+    const params = new URLSearchParams([["at", at], ["actions", "bottle-open"], ...filters]);
+    const response = await renamed.request(`/history/events?${params}`);
+    expect(response.status).toBe(200);
+    return (await response.json() as HistoryEventPage).events;
+  }
+
+  expect((await events([["q", "Liam"]])).map(({ id }) => id).sort())
+    .toEqual([first!.id, second!.id, legacy!.id].sort());
+  expect((await events([["by", liam.accountId], ["q", "Liam Renamed"]])).map(({ id }) => id).sort())
+    .toEqual([first!.id, second!.id].sort());
+  expect((await events([["by", liam.accountId], ["by", "name:Liam History"], ["products", gin!.id]]))
+    .map(({ id }) => id).sort()).toEqual([first!.id, legacy!.id].sort());
+  expect((await events([["by", liam.accountId], ["products", gin!.id], ["products", rum!.id], ["actions", "bottle-arrival"]]))
+    .map(({ id }) => id).sort()).toEqual([first!.id, second!.id, arrival!.id].sort());
 });

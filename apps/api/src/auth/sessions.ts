@@ -46,8 +46,13 @@ export function createSessions(
     const expiresAt = new Date(signedInAt.getTime() + sessionLifetimeMs);
     const accountId = await db.transaction(async (tx) => {
       const [account] = await tx.insert(accounts)
-        .values({ issuer: member.issuer, subject: member.subject, displayName: member.displayName })
-        .onConflictDoUpdate({ target: [accounts.issuer, accounts.subject], set: { displayName: member.displayName } })
+        .values({
+          issuer: member.issuer, subject: member.subject, displayName: member.displayName, hasAdminHistory: member.admin,
+        })
+        .onConflictDoUpdate({
+          target: [accounts.issuer, accounts.subject],
+          set: { displayName: member.displayName, ...(member.admin && { hasAdminHistory: true }) },
+        })
         .returning({ id: accounts.id });
       await tx.delete(sessions).where(lte(sessions.expiresAt, signedInAt));
       await tx.insert(sessions).values({
@@ -99,7 +104,13 @@ export function createSessions(
         console.error("Could not recheck the Klokkylen admin claim", error);
         return "denied";
       }
-      await db.update(sessions).set({ admin, adminCheckedAt: checkedAt }).where(eq(sessions.tokenDigest, tokenDigest));
+      await db.transaction(async (tx) => {
+        if (admin) {
+          await tx.update(accounts).set({ hasAdminHistory: true })
+            .where(and(eq(accounts.id, session!.accountId), eq(accounts.hasAdminHistory, false)));
+        }
+        await tx.update(sessions).set({ admin, adminCheckedAt: checkedAt }).where(eq(sessions.tokenDigest, tokenDigest));
+      });
       return admin ? "granted" : "denied";
     }
 

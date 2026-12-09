@@ -7,9 +7,11 @@ import {
   type StockCountCorrectionResult,
   type StockCountDetail,
   type StockCountErrorCode,
+  type StockCountListItem,
   type ZeroCheckDrink,
 } from "@klokkylen/contracts/stock-counts";
 import { ApiError, apiRequest, jsonRequest } from "~/shared/api";
+import { pageQueryRefresh } from "~/shared/page-query";
 
 const fallback = "Det gick inte att nå inventeringarna. Försök igen.";
 
@@ -32,9 +34,9 @@ async function stockCountRequest<T>(path: string, init?: RequestInit) {
 }
 
 export const stockCountsQuery = queryOptions({
-  staleTime: 30_000,
+  ...pageQueryRefresh,
   queryKey: ["stock-counts"],
-  queryFn: ({ signal }) => stockCountRequest<SavedStockCount[]>("", { signal }),
+  queryFn: ({ signal }) => stockCountRequest<StockCountListItem[]>("", { signal }),
 });
 
 export function stockCountQuery(id: string) {

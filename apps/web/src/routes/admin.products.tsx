@@ -15,7 +15,7 @@ export const Route = createFileRoute("/admin/products")({
       await queryClient.prefetchQuery(productSearchQuery(term));
       return;
     }
-    await queryClient.ensureQueryData(productsQuery);
+    await queryClient.ensureQueryData({ ...productsQuery, revalidateIfStale: true });
   },
   component: CataloguePage,
 });

@@ -5,6 +5,7 @@ import {
   type StockCountDetail,
   type StockCountErrorBody,
   type StockCountErrorCode,
+  type StockCountListItem,
   type ZeroCheckDrink,
 } from "@klokkylen/contracts/stock-counts";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
@@ -66,7 +67,9 @@ export function stockCountRoutes(db: PostgresJsDatabase | undefined) {
     return c.json(failure("STOCK_COUNT_REQUEST_FAILED", "Could not complete the stock count request."), 500);
   });
 
-  routes.get("/", async (c) => c.json((await listStockCounts(db)).map(serializeCount)));
+  routes.get("/", async (c) => c.json((await listStockCounts(db)).map((count): StockCountListItem => ({
+    ...serializeCount(count), fromReport: count.fromReport,
+  }))));
 
   routes.post("/", async (c) => {
     const body = await readBody(c);

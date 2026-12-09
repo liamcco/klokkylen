@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { ChevronRight, Plus, Search } from "lucide-react";
 import type { CatalogueChange, Product } from "@klokkylen/contracts/catalogue";
+import { pageQueryRefresh } from "~/shared/page-query";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Badge } from "~/shared/ui/badge";
 import { AppDialog } from "~/shared/ui/dialog";
@@ -23,8 +24,8 @@ export function CataloguePage() {
   const { create: creating, q: search = "" } = route.useSearch();
   const navigate = route.useNavigate();
   const [editing, setEditing] = useState(false);
-  const catalogue = useQuery(productsQuery);
   const term = search.trim();
+  const catalogue = useQuery({ ...productsQuery, refetchInterval: term ? false : pageQueryRefresh.refetchInterval });
   const results = useQuery(productSearchQuery(term));
   const listing = term ? results : catalogue;
   const product = catalogue.data?.products.find((item) => item.id === selected?.id)

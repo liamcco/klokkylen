@@ -4,7 +4,7 @@ import { ReportsPage } from "~/reports/reports-page";
 
 export const Route = createFileRoute("/admin/reports")({
   loader: async ({ context: { queryClient, session } }) => {
-    if (session?.admin) await queryClient.ensureQueryData(pendingReportsQuery);
+    if (session?.admin) await queryClient.ensureQueryData({ ...pendingReportsQuery, revalidateIfStale: true });
   },
   component: ReportsPage,
 });

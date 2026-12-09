@@ -2,14 +2,17 @@ import { alias } from "drizzle-orm/pg-core";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { auditActorName } from "../auth/audit-actor-name";
 import { StockCountError } from "./errors";
-import { and, asc, desc, eq, isNotNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, isNotNull, sql } from "drizzle-orm";
 import { emptyReports, products, stockCountCorrections, stockCountItems, stockCounts } from "../db/schema";
 import { countChronology, stockAt, stockCountReconciliation } from "../inventory/stock";
 
 const latestCountFirst = countChronology(stockCounts).map(desc);
 
 export function listStockCounts(db: PostgresJsDatabase) {
-  return db.select().from(stockCounts).orderBy(...latestCountFirst);
+  return db.select({
+    ...getTableColumns(stockCounts),
+    fromReport: sql<boolean>`exists (select 1 from ${emptyReports} where ${emptyReports.countId} = ${stockCounts.id})`,
+  }).from(stockCounts).orderBy(...latestCountFirst);
 }
 
 export function stockForZeroCheck(db: PostgresJsDatabase, countedAt: Date) {

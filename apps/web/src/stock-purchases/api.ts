@@ -1,13 +1,14 @@
 import { queryOptions } from "@tanstack/react-query";
 import type { StockPurchase, StockPurchaseSummary } from "@klokkylen/contracts/stock-purchases";
 import { apiRequest } from "~/shared/api";
+import { pageQueryRefresh } from "~/shared/page-query";
 
 export function stockPurchaseRequest<T>(path: string, init?: RequestInit) {
   return apiRequest<T>("/stock-purchases" + path, "Det gick inte att nå inköpen. Försök igen.", init);
 }
 
 export const stockPurchasesQuery = queryOptions({
-  staleTime: 30_000,
+  ...pageQueryRefresh,
   queryKey: ["stock-purchases"],
   queryFn: ({ signal }) => stockPurchaseRequest<StockPurchaseSummary[]>("", { signal }),
 });

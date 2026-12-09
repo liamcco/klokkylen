@@ -9,7 +9,7 @@ export const Route = createFileRoute("/")({
   }),
   loader: async ({ context: { queryClient, session } }) => {
     if (session?.admin) void queryClient.prefetchQuery(liquorProductsQuery);
-    if (session) await queryClient.ensureQueryData(fridgeQuery);
+    if (session) await queryClient.ensureQueryData({ ...fridgeQuery, revalidateIfStale: true });
   },
   component: FridgePage,
 });

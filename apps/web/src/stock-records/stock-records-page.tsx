@@ -3,8 +3,9 @@ import { getRouteApi, Link } from "@tanstack/react-router";
 import { ChevronRight, ClipboardList, Package, Plus } from "lucide-react";
 import { useState } from "react";
 import type { StockPurchaseSummary } from "@klokkylen/contracts/stock-purchases";
-import type { StockCountSummary } from "@klokkylen/contracts/stock-counts";
+import type { StockCountListItem } from "@klokkylen/contracts/stock-counts";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
+import { Badge } from "~/shared/ui/badge";
 import { Button, buttonVariants } from "~/shared/ui/button";
 import { AppDialog } from "~/shared/ui/dialog";
 import { productsQuery } from "~/catalogue/api";
@@ -23,7 +24,7 @@ const recordTypes = {
 } as const;
 
 type RecordFilter = RecordKind | "all";
-type StockRecord = { id: string; kind: RecordKind; at: Date };
+type StockRecord = { id: string; at: Date } & ({ kind: "count"; fromReport: boolean } | { kind: "stock-purchase" });
 
 const filters = [
   { value: "all", label: "Alla" },
@@ -37,9 +38,9 @@ const weekday = new Intl.DateTimeFormat("sv-SE", { weekday: "short", timeZone })
 const clock = new Intl.DateTimeFormat("sv-SE", { timeStyle: "short", timeZone });
 const dateTime = new Intl.DateTimeFormat("sv-SE", { dateStyle: "medium", timeStyle: "short", timeZone });
 
-function recordsByMonth(counts: StockCountSummary[], stockPurchases: StockPurchaseSummary[], filter: RecordFilter) {
+function recordsByMonth(counts: StockCountListItem[], stockPurchases: StockPurchaseSummary[], filter: RecordFilter) {
   const records: StockRecord[] = [
-    ...counts.map(({ id, countedAt }) => ({ id, kind: "count" as const, at: new Date(countedAt) })),
+    ...counts.map(({ id, countedAt, fromReport }) => ({ id, kind: "count" as const, at: new Date(countedAt), fromReport })),
     ...stockPurchases.map(({ id, arrivedAt }) => ({ id, kind: "stock-purchase" as const, at: new Date(arrivedAt) })),
   ];
   records.sort((a, b) => b.at.valueOf() - a.at.valueOf());
@@ -111,7 +112,8 @@ export function StockRecordsPage() {
           <section key={month} className="overflow-hidden rounded-xl border bg-card">
             <h2 className="border-b bg-muted/45 px-4 py-2.5 text-sm font-semibold capitalize sm:px-5">{month}</h2>
             <ul className="divide-y">
-              {records.map(({ id, kind, at }) => {
+              {records.map((entry) => {
+                const { id, kind, at } = entry;
                 const { name, icon: Icon, color } = recordTypes[kind];
                 return (
                   <li key={`${kind}-${id}`}>
@@ -125,7 +127,10 @@ export function StockRecordsPage() {
                       <span className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${color}`}>
                         <Icon aria-hidden="true" />
                       </span>
-                      <span className="font-semibold">{name}</span>
+                      <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 font-semibold">
+                        {name}
+                        {entry.kind === "count" && entry.fromReport && <Badge variant="secondary">Från rapport</Badge>}
+                      </span>
                       <span aria-hidden="true" className="ml-auto text-sm text-muted-foreground tabular-nums">{clock.format(at)}</span>
                       <ChevronRight aria-hidden="true" className="text-muted-foreground" />
                     </Link>

@@ -5,6 +5,12 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
 
+const previewAspectRatio = 3 / 4;
+
+function getVideoAspectRatio(video: HTMLVideoElement) {
+  if (video.videoWidth && video.videoHeight) return video.videoWidth / video.videoHeight;
+}
+
 type ScanSession = {
   signal: AbortSignal;
   stop: () => void;
@@ -27,6 +33,8 @@ function CameraPreview({ onFrame }: CameraProps) {
   const video = useRef<HTMLVideoElement>(null);
   const [cameraError, setCameraError] = useState("");
   const [ready, setReady] = useState(false);
+  const [videoAspectRatio, setVideoAspectRatio] = useState<number>();
+  const fitHeight = (videoAspectRatio ?? previewAspectRatio) >= previewAspectRatio;
   const { add, toasts } = Toast.useToastManager();
   const handleFrame = useEffectEvent(onFrame);
   const showError = useEffectEvent((title: string) => add({ title, priority: "high" }));
@@ -64,9 +72,11 @@ function CameraPreview({ onFrame }: CameraProps) {
         return;
       }
 
-      firstFrame = preview.requestVideoFrameCallback?.(() => {
+      firstFrame = preview.requestVideoFrameCallback?.((_, { width, height }) => {
         firstFrame = undefined;
-        if (!signal.aborted) setReady(true);
+        if (signal.aborted) return;
+        setVideoAspectRatio(getVideoAspectRatio(preview) ?? width / height);
+        setReady(true);
       });
       preview.srcObject = stream;
       await preview.play();
@@ -110,12 +120,26 @@ function CameraPreview({ onFrame }: CameraProps) {
       {cameraError ? (
         <Alert variant="destructive"><AlertTitle>{cameraError}</AlertTitle></Alert>
       ) : (
-        <div className="relative mx-auto grid aspect-[3/4] w-full max-w-[48.75dvh] place-items-center overflow-hidden rounded-xl bg-muted">
+        <div style={{ aspectRatio: previewAspectRatio }}
+          className="relative mx-auto grid w-full max-w-[48.75dvh] place-items-center overflow-hidden rounded-xl bg-muted">
+          {/* Size the video box to cover the preview before revealing the first frame. */}
           <video ref={video} autoPlay muted playsInline
             onPlaying={(event) => {
-              if (!event.currentTarget.requestVideoFrameCallback) setReady(true);
+              const preview = event.currentTarget;
+              if (typeof preview.requestVideoFrameCallback === "function") return;
+              setVideoAspectRatio(getVideoAspectRatio(preview));
+              setReady(true);
             }}
-            className="absolute inset-0 size-full object-cover" />
+            onResize={(event) => {
+              const aspectRatio = getVideoAspectRatio(event.currentTarget);
+              if (aspectRatio !== undefined) setVideoAspectRatio(aspectRatio);
+            }}
+            style={{
+              aspectRatio: videoAspectRatio ?? previewAspectRatio,
+              width: fitHeight ? "auto" : "100%",
+              height: fitHeight ? "100%" : "auto",
+            }}
+            className="absolute top-1/2 left-1/2 max-w-none -translate-1/2" />
           {ready ? (
             <div aria-hidden="true" className="pointer-events-none relative h-1/4 w-3/4 rounded-xl border-2 border-white/90 shadow-sm" />
           ) : (

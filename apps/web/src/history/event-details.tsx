@@ -3,7 +3,7 @@ import type { HistoryEvent } from "@klokkylen/contracts/history";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
 import { productsQuery, sellingPricesQuery } from "~/catalogue/api";
-import { formatDate, formatPrice } from "~/catalogue/format";
+import { formatPrice } from "~/catalogue/format";
 import { PriceEntryAudit } from "~/catalogue/price-history";
 import { BottleHistory } from "~/liquor/bottle-history";
 import { StockPurchaseDetails } from "~/stock-purchases/stock-purchase-details";
@@ -30,7 +30,7 @@ function HistoryPrice({ id, productId }: { id: string; productId: string }) {
   const entry = prices.data.find((price) => price.id === id);
   if (!entry) return <p role="status">Prisändringen kunde inte hittas.</p>;
   return <>
-    <p><strong>{formatPrice(entry.amountMinor)}</strong> gäller från <time>{formatDate(entry.effectiveDate)}</time></p>
+    <p><strong>{formatPrice(entry.amountMinor)}</strong></p>
     <PriceEntryAudit entry={entry} inline />
   </>;
 }

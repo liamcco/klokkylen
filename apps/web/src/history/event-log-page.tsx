@@ -77,7 +77,7 @@ function EventRow({ event }: { event: DatedHistoryEvent }) {
     <summary className="grid cursor-pointer list-none grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-3 wrap-anywhere hover:bg-muted/55 focus-visible:-outline-offset-2 group-open:bg-muted/70 sm:grid-cols-[9rem_minmax(0,1fr)_minmax(0,12rem)_1rem] sm:gap-x-4 sm:px-5 [&::-webkit-details-marker]:hidden">
       <time dateTime={event.at} className="col-span-2 text-xs tabular-nums text-muted-foreground sm:col-span-1 sm:text-sm">
         <span className="font-medium text-foreground">{osloDate.format(at)}</span>{" "}
-        <span className="sm:block">{osloTime.format(at)}</span>
+        {event.kind !== "price" && <span className="sm:block">{osloTime.format(at)}</span>}
       </time>
       <span className="font-medium">
         {historyEventLabels[event.kind]}

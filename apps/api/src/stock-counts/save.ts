@@ -3,12 +3,10 @@ import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type { StockObservation } from "@klokkylen/contracts/stock-counts";
 import { products, stockCountCorrections, stockCountItems, stockCounts } from "../db/schema";
 import { isOutsideCorrectionWindow } from "@klokkylen/contracts/corrections";
-import { lockInventory } from "../inventory/lock";
+import { withInventoryTransaction, type InventoryTransaction } from "../inventory/transaction";
 import { supersedePendingReports } from "../reports/reports";
 import { StockCountError } from "./errors";
-import { countChronology } from "./queries";
-
-type InventoryTransaction = Parameters<Parameters<PostgresJsDatabase["transaction"]>[0]>[0];
+import { countChronology } from "../inventory/stock";
 
 export async function insertStockCount(
   db: InventoryTransaction,
@@ -35,8 +33,7 @@ export function saveStockCount(
   accountId: string | null,
   countedAt?: Date,
 ) {
-  return db.transaction(async (tx) => {
-    await lockInventory(tx);
+  return withInventoryTransaction(db, async (tx) => {
     const count = await insertStockCount(tx, items, accountId, countedAt);
     await supersedePendingReports(tx, items.map(({ productId }) => productId), { countId: count.id });
     return count;
@@ -55,7 +52,7 @@ export async function correctStockCount(db: PostgresJsDatabase, {
   quantity: number;
   note?: string | null;
 }) {
-  await db.transaction(async (tx) => {
+  await withInventoryTransaction(db, async (tx) => {
     if (submittedCost !== undefined) {
       await tx.select({ id: products.id }).from(products).where(eq(products.id, productId)).for("update");
     }

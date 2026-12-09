@@ -1,5 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { fridgeQuery, productsQuery } from "~/catalogue/api";
+import { productsQuery } from "~/catalogue/api";
+import { fridgeQuery } from "~/fridge/api";
 import { historyQueryKey } from "~/history/api";
 import { pendingReportsQuery } from "~/reports/api";
 import { stockCountsQuery } from "~/stock-counts/api";

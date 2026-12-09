@@ -2,7 +2,8 @@ import type { QueryClient } from "@tanstack/react-query";
 import { historyQueryKey } from "~/history/api";
 import { liquorProductsQuery } from "~/liquor/api";
 import { valuationQuery } from "~/valuation/api";
-import { catalogueChangesQuery, fridgeQuery, productsQuery, productTagsQuery, sellingPricesQuery } from "./api";
+import { fridgeQuery } from "~/fridge/api";
+import { catalogueChangesQuery, productsQuery, productTagsQuery, sellingPricesQuery } from "./api";
 
 export async function refreshCatalogue(queryClient: QueryClient, id?: string) {
   const keys = [productsQuery.queryKey, productTagsQuery.queryKey, fridgeQuery.queryKey, liquorProductsQuery.queryKey];

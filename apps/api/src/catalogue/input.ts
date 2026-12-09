@@ -65,7 +65,7 @@ export function readProduct(
   description?: string | null;
   imageUrl?: string | null;
   productUrl?: string | null;
-  purchasePriceMinor?: number | null;
+  defaultPurchasePriceMinor?: number | null;
   tagEntries: ReturnType<typeof readTags>;
 } {
   const name = readText(input.name, "Name", 160);
@@ -74,10 +74,10 @@ export function readProduct(
   if (kind === "unit" && !isOneOf(containers, container)) throw new RequestError("Choose a container.");
   if (kind === "unit" && !isOneOf(shelves, shelf)) throw new RequestError("Choose a shelf.");
   if (kind === "liquor" && shelf != null) throw new RequestError("Liquor has no shelf.");
-  const { volumeMl = null, alcoholByVolume = null, purchasePriceMinor } = input;
-  if (purchasePriceMinor != null && (
-    typeof purchasePriceMinor !== "number" || !Number.isInteger(purchasePriceMinor) ||
-    purchasePriceMinor < 0 || purchasePriceMinor > maxStockQuantity
+  const { volumeMl = null, alcoholByVolume = null, purchasePriceMinor: defaultPurchasePriceMinor } = input;
+  if (defaultPurchasePriceMinor != null && (
+    typeof defaultPurchasePriceMinor !== "number" || !Number.isInteger(defaultPurchasePriceMinor) ||
+    defaultPurchasePriceMinor < 0 || defaultPurchasePriceMinor > maxStockQuantity
   )) {
     throw new RequestError("Ange ett giltigt inköpspris i SEK.");
   }
@@ -119,7 +119,7 @@ export function readProduct(
     alcoholByVolume,
     imageUrl: unchangedImage ? undefined : readImageUrl(imageUrl, source),
     productUrl: readProductUrl(input.productUrl),
-    purchasePriceMinor,
+    defaultPurchasePriceMinor,
     barcodes,
     tagEntries: readTags(input.tags),
   };

@@ -1,7 +1,7 @@
 import { useRef } from "react";
 import type { FridgeDrink } from "@klokkylen/contracts/catalogue";
 import { BarcodeCamera } from "~/shared/ui/barcode-camera";
-import { findFridgeDrink } from "~/catalogue/api";
+import { findFridgeDrink } from "./api";
 
 export function FridgeScanner({ onMatch }: { onMatch: (drink: FridgeDrink) => void }) {
   const checked = useRef(new Set<string>());

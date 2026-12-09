@@ -201,7 +201,7 @@ function ProductSummary({ product, onEdit, onSave }: {
           <dd>{product.alcoholByVolume == null ? "—" : `${product.alcoholByVolume}% ABV`}</dd>
         </div>
         <div>
-          <dt className="text-muted-foreground">Inköpspris per enhet exkl. pant</dt>
+          <dt className="text-muted-foreground">Förvalt inköpspris per enhet exkl. pant</dt>
           <dd>{product.purchasePriceMinor == null ? "Pris saknas" : formatPrice(product.purchasePriceMinor)}</dd>
         </div>
         {product.expectedStock !== null && (

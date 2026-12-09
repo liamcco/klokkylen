@@ -9,7 +9,7 @@ import { Label } from "~/shared/ui/label";
 import { NativeSelect, NativeSelectOption } from "~/shared/ui/native-select";
 import { cn } from "~/shared/utils";
 import { sessionQuery } from "~/auth/api";
-import { fridgeQuery } from "~/catalogue/api";
+import { fridgeQuery } from "./api";
 import { drinkMeasurements, formatPrice, shelfLabels } from "~/catalogue/format";
 import { WishDialog } from "~/wishes/wish-dialog";
 import { FridgeScanner } from "./fridge-scanner";

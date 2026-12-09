@@ -103,6 +103,35 @@ integrationTest("backdated packs recalculate reconciliation and values, and a co
   expect(await list.json() as ProductList).toMatchObject({ products: [{ expectedStock: 7 }] });
 });
 
+integrationTest("uses the same reconciliation in count detail and purchase audit at equal effective times", async () => {
+  const { id: productId } = await register();
+  const countedAt = new Date(Date.now() - 86_400_000).toISOString();
+  const lines = [{ productId, quantity: 10, netAmountMinor: 1000 }];
+  const arrival = await request("/stock-purchases", "POST", { arrivedAt: countedAt, lines });
+  expect(arrival.status).toBe(201);
+  const { id } = await arrival.json() as { id: string };
+
+  const first = await count(productId, 7, countedAt);
+  const second = await count(productId, 2, countedAt);
+  const correction = await request(`/stock-purchases/${id}/corrections`, "POST", {
+    arrivedAt: countedAt,
+    lines: [{ ...lines[0], quantity: 12 }],
+    revision: 1,
+    reason: "Correct the quantity on the receipt",
+  });
+  expect(correction.status).toBe(201);
+
+  const firstResult = { expectedQuantity: 10, inferredSales: 3, stockAdjustment: 0 };
+  const secondResult = { expectedQuantity: 7, inferredSales: 5, stockAdjustment: 0 };
+  expect((await details(id)).audit[0]?.previousInventory.counts).toMatchObject(expect.arrayContaining([
+    expect.objectContaining({ countId: first, ...firstResult }),
+    expect.objectContaining({ countId: second, ...secondResult }),
+  ]));
+  const check = async (countId: string) => (await (await request(`/stock-counts/${countId}`)).json() as StockCount).items;
+  expect(await check(first)).toMatchObject([{ ...firstResult, expectedQuantity: 12, inferredSales: 5 }]);
+  expect(await check(second)).toMatchObject([secondResult]);
+});
+
 integrationTest("locks old stock purchases and rejects corrections that move a recent arrival beyond the window", async () => {
   const { id: productId } = await register();
   const old = new Date(Date.now() - 31 * 86_400_000).toISOString();

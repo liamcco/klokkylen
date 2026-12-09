@@ -1,18 +1,16 @@
-import { and, asc, desc, eq, getColumns, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, getColumns, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { Hono } from "hono";
-import { signInRequired, type ViewerEnv } from "../auth/viewer";
 import { auditActorName } from "../auth/audit-actor-name";
-import { catalogueChanges, drinkHearts, liquorBottles, liquorOpeningStock, products, productBarcodes, productTags, tags, sellingPrices, priceCorrections, stockPurchaseLines, stockCountItems } from "../db/schema";
+import type { ViewerEnv } from "../auth/viewer";
+import { catalogueChanges, liquorBottles, liquorOpeningStock, products, productBarcodes, productTags, tags, sellingPrices, priceCorrections, stockPurchaseLines, stockCountItems } from "../db/schema";
 import { RequestError, readBody, readObject, readText, recordId } from "../http-input";
-import { stockAvailability } from "@klokkylen/contracts/catalogue";
-import { lockInventory } from "../inventory/lock";
-import { addEmptyReport, hasPendingReport } from "../reports/reports";
-import { expectedStock } from "../stock-counts/queries";
+import { currentStock } from "../inventory/stock";
+import { withInventoryTransaction } from "../inventory/transaction";
 import { readPrice, readProduct } from "./input";
 import { lookupBarcode } from "./open-food-facts";
-import { catalogueTags, visibleFridgeDrink } from "./queries";
-import { cataloguePriceBasis, priceBasisByProductKind } from "./price-basis";
+import { cataloguePriceAt, cataloguePriceBasis, priceBasisByProductKind } from "./pricing";
+import { catalogueTags } from "./queries";
 
 const osloDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Oslo", dateStyle: "short" });
 
@@ -51,80 +49,6 @@ export function catalogueRoutes(db: PostgresJsDatabase | undefined) {
     return c.json({ error: "Could not complete the catalogue request." }, 500);
   });
 
-  const currentPrice = (today: string) => {
-    const price = db.select({ amountMinor: sellingPrices.amountMinor })
-      .from(sellingPrices)
-      .where(and(eq(sellingPrices.productId, products.id), eq(sellingPrices.priceBasis, cataloguePriceBasis(products.kind)), lte(sellingPrices.effectiveDate, today)))
-      .orderBy(desc(sellingPrices.effectiveDate))
-      .limit(1);
-    return sql<number | null>`(${price})`;
-  };
-
-  routes.get("/fridge", async (c) => {
-    const accountId = c.get("viewer").accountId;
-    const code = c.req.query("barcode");
-    const barcode = code === undefined ? undefined : readText(code, "Barcode", 128);
-    const barcodeMatch = barcode === undefined ? undefined : eq(products.id, db
-      .select({ productId: productBarcodes.productId })
-      .from(productBarcodes)
-      .where(eq(productBarcodes.barcode, barcode)));
-    const drinks = await db.select({
-      id: products.id,
-      name: products.name,
-      description: products.description,
-      productUrl: products.productUrl,
-      shelf: products.shelf,
-      container: products.container,
-      volumeMl: products.volumeMl,
-      alcoholByVolume: products.alcoholByVolume,
-      imageUrl: products.imageUrl,
-      tags: catalogueTags,
-      currentPriceMinor: currentPrice(osloDate.format(new Date())),
-      expectedStock,
-      reportedEmpty: hasPendingReport,
-      heartCount: sql<number>`(select count(*)::int from ${drinkHearts} where ${drinkHearts.productId} = ${products.id})`,
-      hearted: sql<boolean>`exists (select 1 from ${drinkHearts}
-        where ${drinkHearts.productId} = ${products.id} and ${drinkHearts.accountId} = ${accountId})`,
-    }).from(products)
-      .where(and(visibleFridgeDrink, barcodeMatch))
-      .orderBy(asc(sql`${hasPendingReport} or ${expectedStock} = 0`), asc(sql`lower(${products.name})`), asc(products.id));
-    return c.json(drinks.map(({ expectedStock, ...drink }) => ({
-      ...drink,
-      availability: stockAvailability(drink.reportedEmpty ? 0 : expectedStock),
-    })));
-  });
-
-  routes.post("/fridge/:id/empty-report", async (c) => {
-    const accountId = c.get("viewer").accountId;
-    if (!accountId) return c.json(signInRequired, 401);
-    const productId = recordId(c.req.param("id"));
-    const report = await db.transaction(async (tx) => {
-      await lockInventory(tx);
-      return addEmptyReport(tx, productId, accountId);
-    });
-    return c.json({ id: report.id }, 201);
-  });
-
-  routes.put("/fridge/:id/heart", async (c) => {
-    const accountId = c.get("viewer").accountId;
-    if (!accountId) return c.json(signInRequired, 401);
-    const productId = recordId(c.req.param("id"));
-    const { hearted } = await readBody(c);
-    if (typeof hearted !== "boolean") throw new RequestError("Välj om du vill gilla drycken.");
-
-    await db.transaction(async (tx) => {
-      const [drink] = await tx.select({ id: products.id }).from(products)
-        .where(and(eq(products.id, productId), visibleFridgeDrink)).for("share");
-      if (!drink) throw new RequestError("Drycken finns inte i kylen.", 404);
-      if (hearted) {
-        await tx.insert(drinkHearts).values({ productId, accountId }).onConflictDoNothing();
-      } else {
-        await tx.delete(drinkHearts).where(and(eq(drinkHearts.productId, productId), eq(drinkHearts.accountId, accountId)));
-      }
-    });
-    return c.json({ hearted });
-  });
-
   routes.get("/barcode-lookup/:barcode", async (c) => {
     const barcode = c.req.param("barcode");
     if (!/^\d{8,14}$/.test(barcode)) throw new RequestError("Enter a barcode of 8 to 14 digits.");
@@ -142,20 +66,23 @@ export function catalogueRoutes(db: PostgresJsDatabase | undefined) {
   });
 
   routes.get("/", async (c) => {
-    const today = osloDate.format(new Date());
+    const now = new Date();
+    const today = osloDate.format(now);
     const search = c.req.query("q")?.trim();
     const query = search ? readText(search, "Search", 160) : "";
     const matchingBarcode = db.select({ productId: productBarcodes.productId })
       .from(productBarcodes).where(eq(productBarcodes.barcode, query));
+    const { defaultPurchasePriceMinor, ...productColumns } = getColumns(products);
     const result = await db.select({
-      ...getColumns(products),
+      ...productColumns,
+      purchasePriceMinor: defaultPurchasePriceMinor,
       barcodes: sql<string[]>`array(
         select ${productBarcodes.barcode} from ${productBarcodes}
         where ${productBarcodes.productId} = ${products.id} order by ${productBarcodes.barcode}
       )`,
       tags: catalogueTags,
-      currentPriceMinor: currentPrice(today),
-      expectedStock: sql<number | null>`case when ${products.kind} = 'unit' then ${expectedStock} end`,
+      currentPriceMinor: cataloguePriceAt(now),
+      expectedStock: sql<number | null>`case when ${products.kind} = 'unit' then ${currentStock} end`,
     }).from(products)
       .where(query ? sql`strpos(lower(${products.name}), lower(${query})) > 0 or ${products.id} in (${matchingBarcode})` : undefined)
       .orderBy(asc(sql`lower(${products.name})`), asc(products.id));
@@ -184,8 +111,7 @@ export function catalogueRoutes(db: PostgresJsDatabase | undefined) {
   routes.put("/:id", async (c) => {
     const id = recordId(c.req.param("id"));
     const body = await readBody(c);
-    await db.transaction(async (tx) => {
-      await lockInventory(tx);
+    await withInventoryTransaction(db, async (tx) => {
       const [product] = await tx.select({
         kind: products.kind, alcoholByVolume: products.alcoholByVolume, imageUrl: products.imageUrl,
       }).from(products).where(eq(products.id, id)).for("update");
@@ -283,8 +209,7 @@ export function catalogueRoutes(db: PostgresJsDatabase | undefined) {
   routes.post("/:id/prices", async (c) => {
     const productId = recordId(c.req.param("id"));
     const price = readPrice(await readBody(c));
-    await db.transaction(async (tx) => {
-      await lockInventory(tx);
+    await withInventoryTransaction(db, async (tx) => {
       const [product] = await tx.select({ kind: products.kind }).from(products).where(eq(products.id, productId));
       if (!product) throw new RequestError("Product not found.", 404);
       await tx.insert(sellingPrices).values({ ...price, productId, basis: product.kind, priceBasis: priceBasisByProductKind[product.kind], accountId: c.get("viewer").accountId });
@@ -298,8 +223,7 @@ export function catalogueRoutes(db: PostgresJsDatabase | undefined) {
     const body = await readBody(c);
     const price = readPrice(body);
     const reason = readText(body.reason, "Correction reason", 1000);
-    await db.transaction(async (tx) => {
-      await lockInventory(tx);
+    await withInventoryTransaction(db, async (tx) => {
       const [product] = await tx.select({ kind: products.kind }).from(products).where(eq(products.id, id));
       if (!product) throw new RequestError("Price entry not found.", 404);
       const target = and(eq(sellingPrices.id, priceId), eq(sellingPrices.productId, id), eq(sellingPrices.priceBasis, priceBasisByProductKind[product.kind]));

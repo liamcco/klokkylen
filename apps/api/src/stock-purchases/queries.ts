@@ -1,36 +1,13 @@
-import { asc, eq, sql, type SQLWrapper } from "drizzle-orm";
+import { asc, desc, eq, getColumns, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import { stockPurchaseLines } from "../db/schema";
-import type { StoredInventorySnapshot, StoredInventoryValue } from "./storage";
+import { auditActorName } from "../auth/audit-actor-name";
+import { stockPurchaseAudit, stockPurchaseLines, stockPurchases } from "../db/schema";
+import { StockPurchaseError } from "./errors";
+import { lineDetails } from "./lines";
+import { serializeReceipt, serializeStockPurchaseRevision, type StoredInventorySnapshot, type StoredInventoryValue } from "./storage";
 
-import { stockAt, unitsArrived } from "../inventory/stock";
-
-const units = sql`line.quantity::bigint * coalesce(line.units_per_pack, 1)`;
-
-export function purchaseCostAt(productId: SQLWrapper, through: SQLWrapper) {
-  return sql`coalesce((
-    select sum(line.net_amount_minor)::numeric / sum(${units})
-    from klokkylen.stock_purchase_lines line
-    join klokkylen.stock_purchases stockPurchase on stockPurchase.id = line.stock_purchase_id
-    where line.product_id = ${productId} and stockPurchase.arrived_at <= ${through}
-    group by stockPurchase.id
-    order by stockPurchase.arrived_at desc, stockPurchase.saved_at desc, stockPurchase.id desc
-    limit 1
-  ), (
-    select item.opening_unit_cost_minor
-    from klokkylen.stock_count_items item
-    where item.product_id = ${productId} and item.opening_unit_cost_minor is not null
-  ))`;
-}
-
-export function sellingPriceAt(productId: SQLWrapper, through: SQLWrapper) {
-  return sql`(
-    select price.amount_minor from klokkylen.selling_prices price
-    where price.product_id = ${productId} and price.price_basis = 'per-container'
-      and price.effective_date <= (${through} at time zone 'Europe/Oslo')::date
-    order by price.effective_date desc limit 1
-  )`;
-}
+import { sellingPriceAt } from "../catalogue/pricing";
+import { purchaseCostAt, reconciledCounts, stockAt } from "../inventory/stock";
 
 function valuesAtEvents() {
   const product = sql`event.product_id`;
@@ -38,7 +15,7 @@ function valuesAtEvents() {
   return sql`
     select event.product_id as "productId", event.at, stock.quantity,
       stock.quantity::numeric * ${purchaseCostAt(product, time)} as "purchaseValueMinor",
-      stock.quantity::numeric * ${sellingPriceAt(product, time)} as "sellingValueMinor"
+      stock.quantity::numeric * ${sellingPriceAt(product, "per-container", time)} as "sellingValueMinor"
     from events event
     cross join lateral (select ${stockAt(product, time)} as quantity) stock
   `;
@@ -49,7 +26,7 @@ function affectedDrinks(productIds: string[]) {
   return sql`select id as product_id from klokkylen.products where kind = 'unit' and id in (${ids})`;
 }
 
-export async function inventoryAt(db: PostgresJsDatabase, productIds: string[], at: Date) {
+async function inventoryAt(db: PostgresJsDatabase, productIds: string[], at: Date) {
   const [result] = await db.execute<{ values: StoredInventoryValue[] }>(sql`
     with events as (
       select product_id, ${at.toISOString()}::timestamptz as at from (${affectedDrinks(productIds)}) affected
@@ -63,33 +40,17 @@ export async function inventoryAt(db: PostgresJsDatabase, productIds: string[], 
 // Capture the existing event points before replacing stock purchase facts. Counts keep their physical observations.
 export async function snapshotInventory(db: PostgresJsDatabase, productIds: string[], from: Date) {
   const start = sql`${from.toISOString()}::timestamptz`;
-  const countTime = sql`counted.counted_at`;
-  const lowerBound = sql`counted.previous_at`;
-  const incoming = unitsArrived(sql`counted.product_id`, lowerBound, countTime);
-
   const [snapshot] = await db.execute<StoredInventorySnapshot>(sql`
     with affected as (
       ${affectedDrinks(productIds)}
-    ), observations as (
-      select item.product_id, item.count_id, item.quantity, count.counted_at,
-        lag(item.quantity) over chronological as previous_quantity,
-        lag(count.counted_at) over chronological as previous_at
-      from affected
-      join klokkylen.stock_count_items item using (product_id)
-      join klokkylen.stock_counts count on count.id = item.count_id
-      window chronological as (partition by item.product_id order by count.counted_at, count.saved_at, count.id)
     ), reconciliation as (
-      select counted.*, case when counted.previous_quantity is not null or delivery.units > 0
-        then coalesce(counted.previous_quantity, 0) + delivery.units end as expected
-      from observations counted
-      cross join lateral (select ${incoming} as units) delivery
-      where counted.counted_at >= ${start}
+      ${reconciledCounts(sql`select product_id from affected`, start)}
     ), events as (
       select product_id, ${start} as at from affected
       union
       select product_id, now() from affected where now() >= ${start}
       union
-      select product_id, counted_at from observations where counted_at >= ${start}
+      select product_id, counted_at from reconciliation
       union
       select line.product_id, stockPurchase.arrived_at
       from affected join klokkylen.stock_purchase_lines line using (product_id)
@@ -105,8 +66,8 @@ export async function snapshotInventory(db: PostgresJsDatabase, productIds: stri
     select
       coalesce((select jsonb_agg(jsonb_build_object(
         'productId', product_id, 'countId', count_id, 'countedAt', counted_at,
-        'expectedQuantity', expected, 'inferredSales', greatest(expected - quantity, 0),
-        'stockAdjustment', greatest(quantity - expected, 0)
+        'expectedQuantity', expected_quantity, 'inferredSales', inferred_sales,
+        'stockAdjustment', stock_adjustment
       ) order by counted_at, count_id, product_id) from reconciliation), '[]') as counts,
       coalesce((select jsonb_agg(to_jsonb(inventory) order by at, "productId") from inventory), '[]') as values
   `);
@@ -116,4 +77,16 @@ export async function snapshotInventory(db: PostgresJsDatabase, productIds: stri
 
 export function readLines(db: PostgresJsDatabase, id: string) {
   return db.select().from(stockPurchaseLines).where(eq(stockPurchaseLines.stockPurchaseId, id)).orderBy(asc(stockPurchaseLines.position));
+}
+
+export function stockPurchaseDetails(db: PostgresJsDatabase, id: string) {
+  return db.transaction(async (tx) => {
+    const [stockPurchase] = await tx.select({ ...getColumns(stockPurchases), savedBy: auditActorName(stockPurchases.actorName) }).from(stockPurchases).where(eq(stockPurchases.id, id));
+    if (!stockPurchase) throw new StockPurchaseError("Stock purchase not found.", 404);
+    const lines = (await readLines(tx, id)).map((line) => ({ id: line.id, ...lineDetails(line) }));
+    const audit = await tx.select({ ...getColumns(stockPurchaseAudit), recordedBy: auditActorName(stockPurchaseAudit.actorName, stockPurchaseAudit.recordedBy) }).from(stockPurchaseAudit).where(eq(stockPurchaseAudit.stockPurchaseId, id))
+      .orderBy(desc(stockPurchaseAudit.revision));
+    const inventoryAtArrival = await inventoryAt(tx, [...new Set(lines.map((line) => line.productId))], stockPurchase.arrivedAt);
+    return { id, savedAt: stockPurchase.savedAt, savedBy: stockPurchase.savedBy, revision: stockPurchase.revision, ...serializeReceipt(stockPurchase, lines), audit: audit.map(serializeStockPurchaseRevision), inventoryAtArrival };
+  }, { isolationLevel: "repeatable read", accessMode: "read only" });
 }

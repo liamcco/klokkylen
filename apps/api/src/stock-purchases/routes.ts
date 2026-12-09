@@ -1,16 +1,13 @@
-import { desc, eq, getColumns } from "drizzle-orm";
+import { desc } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { Hono } from "hono";
-import { auditActorName } from "../auth/audit-actor-name";
 import type { ViewerEnv } from "../auth/viewer";
-import { stockPurchaseAudit, stockPurchases } from "../db/schema";
+import { stockPurchases } from "../db/schema";
 import { RequestError, readBody, readText, recordId } from "../http-input";
 import { readStockPurchase } from "./input";
-import { lineDetails } from "./lines";
-import { inventoryAt, readLines } from "./queries";
+import { stockPurchaseDetails } from "./queries";
 import { StockPurchaseError } from "./errors";
 import { saveStockPurchase } from "./save";
-import { serializeReceipt, serializeStockPurchaseRevision } from "./storage";
 
 export function stockPurchaseRoutes(db: PostgresJsDatabase | undefined) {
   const routes = new Hono<ViewerEnv>();
@@ -32,16 +29,7 @@ export function stockPurchaseRoutes(db: PostgresJsDatabase | undefined) {
 
   routes.get("/:id", async (c) => {
     const id = recordId(c.req.param("id"));
-    const detail = await db.transaction(async (tx) => {
-      const [stockPurchase] = await tx.select({ ...getColumns(stockPurchases), savedBy: auditActorName(stockPurchases.actorName) }).from(stockPurchases).where(eq(stockPurchases.id, id));
-      if (!stockPurchase) throw new RequestError("Stock purchase not found.", 404);
-      const lines = (await readLines(tx, id)).map((line) => ({ id: line.id, ...lineDetails(line) }));
-      const audit = await tx.select({ ...getColumns(stockPurchaseAudit), recordedBy: auditActorName(stockPurchaseAudit.actorName, stockPurchaseAudit.recordedBy) }).from(stockPurchaseAudit).where(eq(stockPurchaseAudit.stockPurchaseId, id))
-        .orderBy(desc(stockPurchaseAudit.revision));
-      const inventoryAtArrival = await inventoryAt(tx, [...new Set(lines.map((line) => line.productId))], stockPurchase.arrivedAt);
-      return { id, savedAt: stockPurchase.savedAt, savedBy: stockPurchase.savedBy, revision: stockPurchase.revision, ...serializeReceipt(stockPurchase, lines), audit: audit.map(serializeStockPurchaseRevision), inventoryAtArrival };
-    }, { isolationLevel: "repeatable read", accessMode: "read only" });
-    return c.json(detail);
+    return c.json(await stockPurchaseDetails(db, id));
   });
 
   routes.post("/", async (c) => c.json(await saveStockPurchase(db, readStockPurchase(await readBody(c)), c.get("viewer").accountId), 201));

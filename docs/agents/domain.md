@@ -6,6 +6,14 @@ Use the glossary's terms in code, tests, tickets, and proposals. When a missing 
 
 Record agreed terminology in `GLOSSARY.md`. Add an ADR under `docs/adr/` when an architectural decision merits a record.
 
+## Inventory flows
+
+[Inventory](../../apps/api/src/inventory/stock.ts) supplies stock as of an effective cutoff and reconciles Stock count observations. Use the tuple of counted time, saved time, and count ID to order observations. Arrivals count through the cutoff and strictly after the prior observation. A count and an arrival at the same effective time leave the counted quantity as the stock at that time. Stock count, Stock purchase, Empty report resolution, and Liquor own their records and use the [inventory transaction](../../apps/api/src/inventory/transaction.ts) for writes that affect stock.
+
+[Catalogue pricing](../../apps/api/src/catalogue/pricing.ts) selects the latest applicable selling price by calendar date in Oslo. The catalogue's **Förvalt inköpspris** is a per-unit default for receipt entry, excluding pant. Actual acquisition costs come from the latest applicable Stock purchase, with an opening-cost fallback for unit drinks, or the individual bottle cost for Liquor. The [Fridge](../../apps/api/src/fridge/drinks.ts) combines expected stock with a pending Empty report to show member availability. Resolving the report records a Stock count.
+
+[Inventory valuation](../../apps/api/src/valuation/queries.ts) and [Inventory history](../../apps/api/src/history/queries.ts) recalculate from current records at each effective time. Overall unit-drink totals cover both cans and bottles, and the Cans breakdown covers cans. Liquor value uses the acquisition cost of each present bottle and a selling-value estimate of 20 SEK per equivalent shot of its full volume, including opened bottles. The top-level selling value covers unit drinks. [Estimated profit](../../apps/api/src/history/profit.ts) uses inferred sales of cans and the full equivalent-shot estimate for bottles recorded as emptied during the range. The Event log pages by effective timestamp, event kind, and ID.
+
 ## Change map
 
 Point `CATALOGUE_TEST_DATABASE_URL` at a disposable PostgreSQL database for the commands below. Apply migrations before running tests. See the [local development setup](../../README.md#local-development).

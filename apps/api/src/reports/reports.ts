@@ -1,29 +1,32 @@
 import { and, eq, inArray, isNull, lt, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import { visibleFridgeDrink } from "../catalogue/queries";
+import { visibleFridgeDrink } from "../fridge/visibility";
 import { emptyReports, products, stockCounts } from "../db/schema";
 import { RequestError } from "../http-input";
-import { expectedStock } from "../stock-counts/queries";
+import { currentStock } from "../inventory/stock";
+import { withInventoryTransaction } from "../inventory/transaction";
 
 export const pendingReport = and(isNull(emptyReports.countId), isNull(emptyReports.supersededAt));
 
 export const hasPendingReport = sql<boolean>`exists (select 1 from ${emptyReports}
   where ${emptyReports.productId} = ${products.id} and ${pendingReport})`;
 
-export async function addEmptyReport(db: PostgresJsDatabase, productId: string, reporterId: string) {
-  const [drink] = await db.select({ quantity: expectedStock }).from(products)
-    .where(and(eq(products.id, productId), visibleFridgeDrink));
-  if (!drink) throw new RequestError("Drycken finns inte i kylen.", 404);
-  if (drink.quantity <= 0) throw new RequestError("Drycken är redan slut.", 409);
+export function addEmptyReport(db: PostgresJsDatabase, productId: string, reporterId: string) {
+  return withInventoryTransaction(db, async (tx) => {
+    const [drink] = await tx.select({ quantity: currentStock }).from(products)
+      .where(and(eq(products.id, productId), visibleFridgeDrink));
+    if (!drink) throw new RequestError("Drycken finns inte i kylen.", 404);
+    if (drink.quantity <= 0) throw new RequestError("Drycken är redan slut.", 409);
 
-  const [report] = await db.insert(emptyReports).values({ productId, reporterId })
-    .onConflictDoNothing().returning({ id: emptyReports.id });
-  if (!report) throw new RequestError("Drycken har redan rapporterats som slut.", 409);
-  return report;
+    const [report] = await tx.insert(emptyReports).values({ productId, reporterId })
+      .onConflictDoNothing().returning({ id: emptyReports.id });
+    if (!report) throw new RequestError("Drycken har redan rapporterats som slut.", 409);
+    return report;
+  });
 }
 
 export function pendingReportStock(db: PostgresJsDatabase, productIds: string[]) {
-  return db.select({ id: products.id, quantity: expectedStock }).from(products)
+  return db.select({ id: products.id, quantity: currentStock }).from(products)
     .where(and(inArray(products.id, productIds), hasPendingReport));
 }
 

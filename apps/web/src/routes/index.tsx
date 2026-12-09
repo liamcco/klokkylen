@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { fridgeQuery } from "~/catalogue/api";
+import { fridgeQuery } from "~/fridge/api";
 import { FridgePage } from "~/fridge/fridge-page";
 import { liquorProductsQuery } from "~/liquor/api";
 

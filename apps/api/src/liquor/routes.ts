@@ -8,7 +8,7 @@ import { maxLiquorBottlesPerEntry, type LiquorBottle } from "@klokkylen/contract
 import { maxStockQuantity } from "@klokkylen/contracts/stock-counts";
 import { liquorBottleHistory, liquorBottles, liquorOpeningStock, products } from "../db/schema";
 import { RequestError, readBody, readEventTime, readText, recordId } from "../http-input";
-import { lockInventory } from "../inventory/lock";
+import { withInventoryTransaction } from "../inventory/transaction";
 import { serializeBottleHistory } from "./storage";
 import { updateBottle, type Bottle } from "./bottles";
 
@@ -121,8 +121,7 @@ export function liquorRoutes(db: PostgresJsDatabase | undefined) {
     const costs = Array.isArray(costsMinor) ? costsMinor.map(readCost) : Array<number | null>(quantity).fill(defaultCost);
 
     const accountId = c.get("viewer").accountId;
-    await db.transaction(async (tx) => {
-      await lockInventory(tx);
+    await withInventoryTransaction(db, async (tx) => {
       await requireLiquor(tx, productId);
       const recordedAt = await inventoryTime(tx);
       const [bottle] = await tx.select({ id: liquorBottles.id }).from(liquorBottles)
@@ -156,8 +155,7 @@ export function liquorRoutes(db: PostgresJsDatabase | undefined) {
     const productId = recordId(c.req.param("productId"));
     const { action, emptiedAt } = await readBody(c);
     if (action !== "open" && action !== "empty") throw new RequestError("Choose Open or Empty.");
-    const id = await db.transaction(async (tx) => {
-      await lockInventory(tx);
+    const id = await withInventoryTransaction(db, async (tx) => {
       await requireLiquor(tx, productId);
       const now = await inventoryTime(tx);
       const at = action === "empty" && emptiedAt !== undefined ? readEventTime(emptiedAt, "emptying time") : now;
@@ -178,8 +176,7 @@ export function liquorRoutes(db: PostgresJsDatabase | undefined) {
     const id = recordId(c.req.param("id"));
     const body = await readBody(c);
     const reason = readText(body.reason, "Correction reason", 1000);
-    await db.transaction(async (tx) => {
-      await lockInventory(tx);
+    await withInventoryTransaction(db, async (tx) => {
       const [bottle] = await tx.select().from(liquorBottles).where(and(eq(liquorBottles.id, id), isNull(liquorBottles.removedAt)));
       if (!bottle) throw new RequestError("Bottle not found.", 404);
       if (bottle.revision !== body.revision) throw new RequestError("This bottle changed. Reload it and try again.", 409);

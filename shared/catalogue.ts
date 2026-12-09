@@ -21,6 +21,7 @@ export type ProductDetails = {
   alcoholByVolume: number | null;
   imageUrl: string | null;
   productUrl: string | null;
+  /** Catalogue default for a future stock purchase, in SEK minor units per container excluding pant. */
   purchasePriceMinor: number | null;
   barcodes: string[];
   tags: string[];

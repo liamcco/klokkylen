@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { emptyReports } from "../db/schema";
-import { lockInventory } from "../inventory/lock";
+import { withInventoryTransaction } from "../inventory/transaction";
 import { insertStockCount } from "../stock-counts/save";
 import { pendingReport } from "./reports";
 
@@ -24,8 +24,7 @@ export function resolveEmptyReport(
     throw new EmptyReportResolutionError("Ange hur många som finns kvar, minst en.", 400);
   }
 
-  return db.transaction(async (tx) => {
-    await lockInventory(tx);
+  return withInventoryTransaction(db, async (tx) => {
     const [report] = await tx.select({ productId: emptyReports.productId }).from(emptyReports)
       .where(and(eq(emptyReports.id, id), pendingReport));
     if (!report) throw new EmptyReportResolutionError("Rapporten väntar inte längre på kontroll. Ladda om sidan.", 409);

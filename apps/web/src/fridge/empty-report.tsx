@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { TriangleAlert } from "lucide-react";
 import type { FridgeDrink } from "@klokkylen/contracts/catalogue";
 import { Button } from "~/shared/ui/button";
-import { catalogueRequest, fridgeQuery } from "~/catalogue/api";
+import { fridgeRequest, fridgeQuery } from "./api";
 import { pendingReportsQuery } from "~/reports/api";
 
 export function ReportedEmptyBadge() {
@@ -16,7 +16,7 @@ export function ReportedEmptyBadge() {
 export function EmptyReport({ drink }: { drink: FridgeDrink }) {
   const queryClient = useQueryClient();
   const report = useMutation({
-    mutationFn: () => catalogueRequest<{ id: string }>(`/fridge/${drink.id}/empty-report`, { method: "POST" }),
+    mutationFn: () => fridgeRequest<{ id: string }>(`/${drink.id}/empty-report`, { method: "POST" }),
     onSettled: () => Promise.all([
       queryClient.invalidateQueries({ queryKey: fridgeQuery.queryKey }),
       queryClient.invalidateQueries({ queryKey: pendingReportsQuery.queryKey }),

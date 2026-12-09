@@ -6,6 +6,7 @@ import { Hono } from "hono";
 import postgres from "postgres";
 import { catalogueRoutes } from "./catalogue/routes";
 import { klokkylen } from "./db/schema";
+import { fridgeRoutes } from "./fridge/routes";
 import { historyRoutes } from "./history/routes";
 import { liquorRoutes } from "./liquor/routes";
 import { reportRoutes } from "./reports/routes";
@@ -33,6 +34,7 @@ export function createApp(client: ReturnType<typeof postgres> | undefined, { res
     memberPaths: ["/api/products/fridge", "/api/products/fridge/*", "/api/wishes/submit"],
   }));
 
+  app.route("/products", fridgeRoutes(db));
   app.route("/products", catalogueRoutes(db));
   app.route(stockCountPaths.base, stockCountRoutes(db));
   app.route("/reports", reportRoutes(db));

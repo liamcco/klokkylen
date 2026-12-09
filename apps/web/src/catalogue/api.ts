@@ -1,5 +1,5 @@
 import { queryOptions } from "@tanstack/react-query";
-import type { BarcodeSuggestion, CatalogueChange, FridgeDrink, PriceEntry, ProductList } from "@klokkylen/contracts/catalogue";
+import type { BarcodeSuggestion, CatalogueChange, PriceEntry, ProductList } from "@klokkylen/contracts/catalogue";
 import { apiRequest } from "~/shared/api";
 
 export { jsonRequest } from "~/shared/api";
@@ -22,20 +22,6 @@ export function productSearchQuery(term: string) {
     staleTime: 60_000,
     enabled: Boolean(term),
   });
-}
-
-export const fridgeQuery = queryOptions({
-  queryKey: ["fridge"],
-  queryFn: ({ signal }) => catalogueRequest<FridgeDrink[]>("/fridge", { signal }),
-  staleTime: 15_000,
-  refetchInterval: 30_000,
-});
-
-export async function findFridgeDrink(barcode: string, signal: AbortSignal) {
-  if (barcode.length > 128 || /[\r\n\0]/.test(barcode)) return undefined;
-  const query = new URLSearchParams({ barcode });
-  const [drink] = await catalogueRequest<FridgeDrink[]>(`/fridge?${query}`, { signal });
-  return drink;
 }
 
 export const productTagsQuery = queryOptions({

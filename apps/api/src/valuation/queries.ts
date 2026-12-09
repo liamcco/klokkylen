@@ -1,8 +1,8 @@
 import { sql, type SQLWrapper } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type { InventoryValuation } from "@klokkylen/contracts/valuation";
-import { purchaseCostAt, sellingPriceAt } from "../stock-purchases/queries";
-import { stockAt } from "../inventory/stock";
+import { sellingPriceAt } from "../catalogue/pricing";
+import { purchaseCostAt, stockAt } from "../inventory/stock";
 
 // The ABV column stores percentage points. A 40 mL shot at 40% ABV has 1,600 mL × percentage points.
 export const liquorShots = sql`product.volume_ml::numeric * product.alcohol_by_volume / 1600`;
@@ -26,7 +26,7 @@ export function stockAndValueAt(time: SQLWrapper) {
     with drinks as (
       select product.container, ${stockAt(product, time)}::numeric as quantity,
         ${purchaseCostAt(product, time)} as purchase_cost,
-        ${sellingPriceAt(product, time)} as selling_price
+        ${sellingPriceAt(product, "per-container", time)} as selling_price
       from klokkylen.products product
       where product.kind = 'unit'
     ), drink_totals as (

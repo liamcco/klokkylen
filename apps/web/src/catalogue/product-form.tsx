@@ -39,8 +39,8 @@ export function ProductForm({ product, draft, today, refresh, onSave, onCancel }
   const save = useMutation({
     mutationFn: ({ data, barcodes }: { data: FormData; barcodes: string[] }) => {
       const volumeCl = readOptionalDecimal(String(data.get("volume")), "drink volume", 1);
-      const purchasePrice = readOptionalDecimal(String(data.get("purchasePrice")), "ett inköpspris", 2);
-      const purchasePriceMinor = purchasePrice === null ? null : Math.round(purchasePrice * 100);
+      const defaultPurchasePrice = readOptionalDecimal(String(data.get("purchasePrice")), "ett inköpspris", 2);
+      const defaultPurchasePriceMinor = defaultPurchasePrice === null ? null : Math.round(defaultPurchasePrice * 100);
       const details: Omit<ProductDetails, "purchasePriceMinor"> & { purchasePriceMinor?: number | null } = {
         name: String(data.get("name")),
         description: String(data.get("description")).trim() || null,
@@ -53,7 +53,7 @@ export function ProductForm({ product, draft, today, refresh, onSave, onCancel }
         productUrl: String(data.get("productUrl")).trim() || null,
         barcodes,
         tags,
-        purchasePriceMinor: purchasePriceMinor === product?.purchasePriceMinor ? undefined : purchasePriceMinor,
+        purchasePriceMinor: defaultPurchasePriceMinor === product?.purchasePriceMinor ? undefined : defaultPurchasePriceMinor,
       };
       return product
         ? catalogueRequest<{ id: string }>("/" + product.id, jsonRequest("PUT", details))
@@ -154,7 +154,7 @@ export function ProductForm({ product, draft, today, refresh, onSave, onCancel }
             </Field>
           )}
           <Field>
-            <FieldLabel htmlFor="purchase-price">Inköpspris per burk eller flaska exkl. pant (valfritt, SEK)</FieldLabel>
+            <FieldLabel htmlFor="purchase-price">Förvalt inköpspris per burk eller flaska exkl. pant (valfritt, SEK)</FieldLabel>
             <Input id="purchase-price" name="purchasePrice" inputMode="decimal"
               defaultValue={initial?.purchasePriceMinor == null ? "" : (initial.purchasePriceMinor / 100).toFixed(2)} />
           </Field>

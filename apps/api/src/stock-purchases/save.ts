@@ -1,10 +1,11 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { isOutsideCorrectionWindow } from "@klokkylen/contracts/corrections";
 import { maxStockQuantity } from "@klokkylen/contracts/stock-counts";
 import { canPant, defaultCanPantMinor, stockPurchaseUnits } from "@klokkylen/contracts/stock-purchases";
-import { catalogueChanges, products, stockPurchaseAudit, stockPurchases } from "../db/schema";
-import { lockInventory } from "../inventory/lock";
+import { updatePurchasePriceDefaults } from "../catalogue/purchase-price-default";
+import { products, stockPurchaseAudit, stockPurchases } from "../db/schema";
+import { withInventoryTransaction } from "../inventory/transaction";
 import { supersedePendingReports, pendingReportStock } from "../reports/reports";
 import { StockPurchaseError } from "./errors";
 import { lineDetails, saveLines, type StockPurchaseLineDraft } from "./lines";
@@ -27,8 +28,7 @@ export function saveStockPurchase(
   const id = correction?.id;
   const reason = correction?.reason ?? "Stock purchase entered";
 
-  return db.transaction(async (tx) => {
-    await lockInventory(tx);
+  return withInventoryTransaction(db, async (tx) => {
 
     const previousLines = id ? await readLines(tx, id) : [];
     const productIds = [...new Set([...submitted, ...previousLines].map((line) => line.productId))];
@@ -95,13 +95,7 @@ export function saveStockPurchase(
     for (const { productId, purchasePriceMinor } of submitted) {
       if (purchasePriceMinor !== undefined && purchasePriceMinor > 0) prices.set(productId, purchasePriceMinor);
     }
-    for (const [productId, purchasePriceMinor] of prices) {
-      const [changed] = await tx.update(products).set({ purchasePriceMinor }).where(and(
-        eq(products.id, productId),
-        sql`${products.purchasePriceMinor} is distinct from ${purchasePriceMinor}`,
-      )).returning({ id: products.id });
-      if (changed) await tx.insert(catalogueChanges).values({ productId, action: "purchase-price", accountId });
-    }
+    await updatePurchasePriceDefaults(tx, prices, accountId);
     await tx.insert(stockPurchaseAudit).values({ stockPurchaseId: stockPurchase.id, revision, previousReceipt, previousInventory, reason, accountId });
     return { id: stockPurchase.id };
   });

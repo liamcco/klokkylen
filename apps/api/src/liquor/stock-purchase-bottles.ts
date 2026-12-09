@@ -1,12 +1,12 @@
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
-import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { stockPurchaseUnits } from "@klokkylen/contracts/stock-purchases";
 import { liquorBottles, stockPurchaseLines } from "../db/schema";
+import type { InventoryTransaction } from "../inventory/transaction";
 import { StockPurchaseError } from "../stock-purchases/errors";
 import { updateBottle } from "./bottles";
 
 export async function reconcileStockPurchaseBottles(
-  db: PostgresJsDatabase,
+  db: InventoryTransaction,
   line: typeof stockPurchaseLines.$inferSelect,
   arrivedAt: Date,
   reason: string,

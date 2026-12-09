@@ -1,11 +1,11 @@
 import { eq, sql } from "drizzle-orm";
-import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type { ProductDetails } from "@klokkylen/contracts/catalogue";
 import { maxLiquorBottlesPerEntry } from "@klokkylen/contracts/liquor";
 import { isStockPurchaseProduct, stockPurchaseUnits } from "@klokkylen/contracts/stock-purchases";
 import { stockPurchaseLines, stockPurchases } from "../db/schema";
-import { StockPurchaseError } from "./errors";
+import type { InventoryTransaction } from "../inventory/transaction";
 import { reconcileStockPurchaseBottles } from "../liquor/stock-purchase-bottles";
+import { StockPurchaseError } from "./errors";
 
 type SavedLine = typeof stockPurchaseLines.$inferSelect;
 type IncomingLine = {
@@ -63,7 +63,7 @@ function matchLines(previous: SavedLine[], lines: IncomingLine[], liquorIds: Set
 }
 
 export async function saveLines(
-  db: PostgresJsDatabase,
+  db: InventoryTransaction,
   stockPurchase: typeof stockPurchases.$inferSelect,
   previous: SavedLine[],
   lines: IncomingLine[],

@@ -159,8 +159,9 @@ integrationTest("values full liquor bottles whether opened or unopened and flags
   // Compare against PostgreSQL's inventory clock even when the app host is behind it.
   setSystemTime(Date.now() - 60_000);
   try {
-    expect(await valuation()).toMatchObject({
-      knownPurchaseValueMinor: before.knownPurchaseValueMinor + 30000,
+    const after = await valuation();
+    expect(after.knownPurchaseValueMinor).toBeCloseTo(before.knownPurchaseValueMinor + 30000, 6);
+    expect(after).toMatchObject({
       drinkPurchaseValueMinor: before.drinkPurchaseValueMinor,
       liquorPurchaseValueMinor: before.liquorPurchaseValueMinor + 30000,
       unknownCostBottles: before.unknownCostBottles + 1,
@@ -171,7 +172,7 @@ integrationTest("values full liquor bottles whether opened or unopened and flags
   }
 });
 
-integrationTest("separates cans and liquor and estimates profit from events within the chosen range", async () => {
+integrationTest("values cans and glass bottles together and estimates their profit separately from liquor", async () => {
   const now = Date.now();
   const daysAgo = (days: number) => new Date(now - days * 86_400_000).toISOString();
   const openedAt = daysAgo(10);
@@ -211,10 +212,10 @@ integrationTest("separates cans and liquor and estimates profit from events with
   await post(`/liquor/${liquor}/actions`, { action: "empty", emptiedAt: closedAt });
 
   const after = await valuation();
-  expect(after.inventory.cans).toMatchObject({
-    stockSize: before.inventory.cans.stockSize + 3,
-    purchaseValueMinor: before.inventory.cans.purchaseValueMinor + 600,
-    sellingValueMinor: before.inventory.cans.sellingValueMinor + 1500,
+  expect(after.inventory.drinks.purchaseValueMinor).toBeCloseTo(before.inventory.drinks.purchaseValueMinor + 900, 6);
+  expect(after.inventory.drinks).toMatchObject({
+    stockSize: before.inventory.drinks.stockSize + 6,
+    sellingValueMinor: before.inventory.drinks.sellingValueMinor + 4500,
   });
   expect(after.inventory.liquor).toMatchObject({
     stockSize: before.inventory.liquor.stockSize + 10,
@@ -225,7 +226,7 @@ integrationTest("separates cans and liquor and estimates profit from events with
   setSystemTime(Date.now() - 60_000);
   const history = await recent().finally(() => setSystemTime());
   expect(history.points.at(-1)?.inventory).toEqual(after.inventory);
-  expect(history.estimatedProfit.cans.amountMinor).toBe((baseline.estimatedProfit.cans.amountMinor ?? 0) + 600);
+  expect(history.estimatedProfit.drinks.amountMinor).toBe((baseline.estimatedProfit.drinks.amountMinor ?? 0) + 2400);
   const expectedLiquorProfit = {
     amountMinor: (baseline.estimatedProfit.liquor.amountMinor ?? 0) + 10000,
     unvalued: baseline.estimatedProfit.liquor.unvalued,

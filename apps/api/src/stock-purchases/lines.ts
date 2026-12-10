@@ -80,7 +80,7 @@ export async function saveLines(
 
   const matched = matchLines(previous, lines, new Set(lines.filter(isLiquor).map(({ productId }) => productId)));
   if (lines.some((line, position) => !matched[position] && !isStockPurchaseProduct(products.get(line.productId)!))) {
-    throw new StockPurchaseError("Välj en registrerad burk eller spritprodukt för varje ny kvittorad.");
+    throw new StockPurchaseError("Välj en registrerad dryck för varje ny kvittorad.");
   }
   const retainedIds = new Set(matched.map((line) => line?.id));
   for (const line of previous) {

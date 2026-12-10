@@ -5,14 +5,14 @@ import { liquorShots } from "../valuation/queries";
 
 export function estimatedProfitBetween(from: SQLWrapper, through: SQLWrapper) {
   return sql`
-    with can_sales as (
-      ${reconciledCounts(sql`select id from klokkylen.products where container = 'can'`, from, through)}
+    with drink_sales as (
+      ${reconciledCounts(sql`select id from klokkylen.products where kind = 'unit'`, from, through)}
     ), margins as (
-      select 'cans' as view, sale.inferred_sales::numeric as count, sale.inferred_sales::numeric * (
+      select 'drinks' as view, sale.inferred_sales::numeric as count, sale.inferred_sales::numeric * (
         ${sellingPriceAt(sql`sale.product_id`, "per-container", sql`sale.counted_at`)} -
         ${purchaseCostAt(sql`sale.product_id`, sql`sale.counted_at`)}
       ) as margin
-      from can_sales sale where sale.inferred_sales > 0
+      from drink_sales sale where sale.inferred_sales > 0
       union all
       select 'liquor', 1, ${liquorShots} * ${liquorSellingPriceAt(sql`product.id`, sql`bottle.emptied_at`)} - bottle.cost_minor
       from klokkylen.liquor_bottles bottle
@@ -22,7 +22,7 @@ export function estimatedProfitBetween(from: SQLWrapper, through: SQLWrapper) {
       select views.view,
         case when count(margins.view) = 0 then 0 else round(sum(margin)) end as amount,
         coalesce(sum(margins.count) filter (where margin is null), 0) as unvalued
-      from (values ('cans'), ('liquor')) views(view)
+      from (values ('drinks'), ('liquor')) views(view)
       left join margins on margins.view = views.view
       group by views.view
     )

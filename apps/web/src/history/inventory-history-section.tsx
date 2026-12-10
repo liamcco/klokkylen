@@ -50,8 +50,8 @@ export function InventoryHistorySection({ range, view }: { range: HistoryRange; 
         <h3 id="estimated-profit" className="font-semibold">Beräknad vinst</h3>
         <p className="text-2xl font-semibold tabular-nums">{profit.amountMinor === null ? "Ej tillgängligt" : formatPrice(profit.amountMinor)}</p>
         {profit.unvalued > 0 && <p className="mt-2 text-sm text-muted-foreground">
-          {view === "cans"
-            ? `${profit.unvalued.toLocaleString("sv-SE")} burkar ingår inte i beloppet eftersom inköpspris eller försäljningspris saknas.`
+          {view === "drinks"
+            ? `${profit.unvalued.toLocaleString("sv-SE")} drycker saknar uppgift om inköpspris eller försäljningspris.`
             : `${profit.unvalued.toLocaleString("sv-SE")} flaskor saknar uppgift om inköpspris, volym eller alkoholhalt.`}
         </p>}
       </section>}

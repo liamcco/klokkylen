@@ -36,7 +36,7 @@ test.skipIf(!client)("attributes original records and corrections to the signed-
     { action: "deactivate", recordedBy: "Correcting Admin" },
     { action: "register", recordedBy: "Original Admin" },
   ]);
-  expect(await read(`/products/${productId}/prices`)).toMatchObject([{ createdBy: "Original Admin" }]);
+  expect(await read(`/products/${productId}/prices`)).toMatchObject([{ savedBy: "Original Admin" }]);
   expect(await read(`/stock-counts/${count.id}`)).toMatchObject({
     savedBy: "Original Admin",
     items: [{ corrections: [{ correctedBy: "Correcting Admin" }] }],

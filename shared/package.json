@@ -10,6 +10,7 @@
     "./ledger": "./ledger.ts",
     "./ledger-wire": "./ledger-wire.ts",
     "./liquor": "./liquor.ts",
+    "./price-wire": "./price-wire.ts",
     "./shopping-list": "./shopping-list.ts",
     "./suppliers": "./suppliers.ts",
     "./stock-purchases": "./stock-purchases.ts",

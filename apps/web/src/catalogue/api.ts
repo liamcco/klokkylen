@@ -1,6 +1,7 @@
 import { queryOptions } from "@tanstack/react-query";
 import type { BarcodeSuggestion, CatalogueChange, PriceEntry, ProductList } from "@klokkylen/contracts/catalogue";
-import { apiRequest } from "~/shared/api";
+import { isPriceEntryList } from "@klokkylen/contracts/price-wire";
+import { ApiError, apiRequest } from "~/shared/api";
 import { pageQueryRefresh } from "~/shared/page-query";
 
 export { jsonRequest } from "~/shared/api";
@@ -34,7 +35,13 @@ export const productTagsQuery = queryOptions({
 export function sellingPricesQuery(productId: string) {
   return queryOptions({
     queryKey: ["selling-prices", productId],
-    queryFn: ({ signal }) => catalogueRequest<PriceEntry[]>(`/${productId}/prices`, { signal }),
+    queryFn: async ({ signal }) => {
+      const entries = await catalogueRequest<unknown>(`/${productId}/prices`, { signal });
+      if (!isPriceEntryList(entries)) {
+        throw new ApiError("Det gick inte att läsa försäljningspriserna. Försök igen.", 502, "INVALID_RESPONSE");
+      }
+      return entries satisfies PriceEntry[];
+    },
   });
 }
 

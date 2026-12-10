@@ -1,5 +1,4 @@
 import { sql } from "drizzle-orm";
-import { cataloguePriceBasis } from "../catalogue/pricing";
 
 export const effectiveEvents = sql`
   select effective_at as at, 'stock-purchase' as kind, id, null::uuid as product_id from klokkylen.records
@@ -7,9 +6,9 @@ export const effectiveEvents = sql`
   union all
   select counted_at, 'stock-count', id, null from klokkylen.stock_counts where withdrawn_at is null
   union all
-  select effective_date::timestamp at time zone 'Europe/Oslo', 'price', id, product_id
-  from klokkylen.selling_prices price
-  where exists (select 1 from klokkylen.products product where product.id = price.product_id and price.price_basis = ${cataloguePriceBasis(sql`product.kind`)})
+  select price.effective_date::timestamp at time zone 'Europe/Oslo', 'price', price.record_id, price.product_id
+  from klokkylen.price_records price
+  join klokkylen.records record on record.id = price.record_id and record.status = 'saved'
   union all
   select action.at, action.kind, bottle.id, bottle.product_id
   from klokkylen.liquor_bottles bottle
@@ -23,7 +22,7 @@ export const effectiveEvents = sql`
 
 export const loggedEvents = sql`
   select event.*, ''::text as audit_key,
-    coalesce(purchase.recorded_at, count.saved_at, price.created_at, opening.recorded_at, audit.recorded_at) as recorded_at,
+    coalesce(purchase.recorded_at, count.saved_at, price.recorded_at, opening.recorded_at, audit.recorded_at) as recorded_at,
     null::timestamptz as effective_at,
     coalesce(purchase.account_id, count.account_id, price.account_id, bottle.account_id, audit.account_id) as account_id,
     coalesce(purchase.actor_name, count.actor_name, price.actor_name, bottle.actor_name, audit.actor_name) as actor_name,
@@ -31,7 +30,7 @@ export const loggedEvents = sql`
   from (${effectiveEvents}) event
   left join klokkylen.records purchase on event.kind = 'stock-purchase' and purchase.id = event.id
   left join klokkylen.stock_counts count on event.kind = 'stock-count' and count.id = event.id
-  left join klokkylen.selling_prices price on event.kind = 'price' and price.id = event.id
+  left join klokkylen.records price on event.kind = 'price' and price.id = event.id
   left join klokkylen.liquor_bottles bottle on event.kind = 'bottle-arrival' and bottle.id = event.id
   left join klokkylen.liquor_opening_stock opening on bottle.origin = 'opening-stock' and opening.product_id = bottle.product_id
   left join lateral (
@@ -50,12 +49,6 @@ export const loggedEvents = sql`
   from klokkylen.stock_count_corrections audit
   join klokkylen.stock_counts count on count.id = audit.count_id
   where count.withdrawn_at is null
-  union all
-  select audit.corrected_at, 'price-correction', audit.price_id, price.product_id,
-    audit.revision::text, audit.corrected_at, audit.previous_effective_date::timestamp at time zone 'Europe/Oslo',
-    audit.account_id, coalesce(audit.actor_name, audit.corrected_by), null, null
-  from klokkylen.price_corrections audit
-  join klokkylen.selling_prices price on price.id = audit.price_id
   union all
   select audit.recorded_at, correction.kind, bottle.id, bottle.product_id,
     audit.revision::text, audit.recorded_at, correction.at,

@@ -9,7 +9,7 @@ export function estimatedProfitBetween(from: SQLWrapper, through: SQLWrapper) {
       ${reconciledCounts(sql`select id from klokkylen.products where kind = 'unit'`, from, through)}
     ), margins as (
       select 'drinks' as view, sale.inferred_sales::numeric as count, sale.inferred_sales::numeric * (
-        ${sellingPriceAt(sql`sale.product_id`, "per-container", sql`sale.counted_at`)} -
+        ${sellingPriceAt(sql`sale.product_id`,sql`sale.counted_at`)} -
         ${purchaseCostAt(sql`sale.product_id`, sql`sale.counted_at`)}
       ) as margin
       from drink_sales sale where sale.inferred_sales > 0

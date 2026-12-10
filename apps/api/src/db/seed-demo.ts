@@ -1,14 +1,15 @@
 import { sql } from "drizzle-orm";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
-import { stockAvailability } from "@klokkylen/contracts/catalogue";
+import { defaultPourMl, stockAvailability } from "@klokkylen/contracts/catalogue";
 import type { StockPurchaseInput } from "@klokkylen/contracts/stock-purchase-wire";
 import { canPant, recordedReceiptAmount } from "@klokkylen/contracts/stock-purchases";
 import { withInventoryTransaction } from "../inventory/transaction";
+import { savePrice } from "../ledger";
 import { saveStockPurchase } from "../stock-purchases/save";
 import { demoCatalogue } from "./demo-catalogue";
 import {
-  liquorBottleHistory, liquorBottles, liquorOpeningStock, products, records, sellingPrices,
+  liquorBottleHistory, liquorBottles, liquorOpeningStock, products, records,
   stockCountCorrections, stockCountItems, stockCounts,
 } from "./schema";
 
@@ -39,7 +40,7 @@ function generateHistory(firstDay: number) {
   const liquors = catalogue.filter(({ kind }) => kind === "liquor");
   const canPrices = cans.map((can) => ({
     productId: can.id, effectiveDate: new Date(firstDay).toISOString().slice(0, 10),
-    priceBasis: "per-container" as const, amountMinor: can.sellingPriceMinor, createdAt: openingAt.toISOString(),
+    amountMinor: can.sellingPriceMinor, accountId: null,
   }));
 
   const counts: (typeof stockCounts.$inferInsert)[] = [];
@@ -241,8 +242,8 @@ async function seedDemo(db: PostgresJsDatabase, firstDay: number) {
     if (result?.hasInventory) throw new Error("Demo seed requires an empty Klokkylen database.");
 
     await tx.insert(products).values(data.catalogue.map(({ id, name, kind, shelf, container, volumeMl, alcoholByVolume, imageUrl, source, costMinor }) =>
-      ({ id, name, kind, shelf, container, volumeMl, alcoholByVolume, imageUrl, productUrl: source, defaultPurchasePriceMinor: costMinor })));
-    await tx.insert(sellingPrices).values(data.canPrices);
+      ({ id, name, kind, shelf, container, volumeMl, alcoholByVolume, imageUrl, productUrl: source, defaultPurchasePriceMinor: costMinor, pourMl: kind === "liquor" ? defaultPourMl : null })));
+    for (const price of data.canPrices) await savePrice(tx, price);
     await tx.insert(stockCounts).values(data.counts);
     await tx.insert(stockCountItems).values(data.items);
     if (data.countCorrections.length) await tx.insert(stockCountCorrections).values(data.countCorrections);

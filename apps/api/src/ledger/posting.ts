@@ -49,7 +49,7 @@ export type VoidedRecordRow = {
  * The database clock, read after the inventory lock and kept to milliseconds. As a recorded time it stays later than
  * every earlier record, so records with the same effective time post in the order they were saved.
  */
-async function databaseTime(tx: InventoryTransaction) {
+export async function databaseTime(tx: InventoryTransaction) {
   const [clock] = await tx.execute<{ ms: number }>(sql`
     select extract(epoch from greatest(
       date_trunc('milliseconds', clock_timestamp()),

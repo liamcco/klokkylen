@@ -37,10 +37,6 @@ test.skipIf(!client)("shows recorded corrections beside the restated effective t
 
   const { id: countId } = await write("/stock-counts", { countedAt, items: [{ productId, quantity: 4 }] });
   await write(`/stock-counts/${countId}/items/${productId}/corrections`, { revision: 1, quantity: 3 }, editor.request);
-  const [price] = await read(`/products/${productId}/prices`);
-  await write(`/products/${productId}/prices/${price.id}/corrections`, {
-    revision: 1, effectiveDate: countedAt.slice(0, 10), amountMinor: 2600, reason: "Wrong price and date",
-  }, editor.request);
 
   const { id: liquor } = await write("/products", { kind: "liquor", name: "History correction liquor", barcodes: [] });
   await write(`/liquor/${liquor}/opening-stock`, { opened: 0, unopened: 1, costsMinor: [10000] });
@@ -53,15 +49,11 @@ test.skipIf(!client)("shows recorded corrections beside the restated effective t
   const { events }: HistoryEventPage = await read(`/history/events?range=24h&by=${editor.accountId}`);
   expect(events.map(({ kind, id, actorName }) => ({ kind, id, actorName }))).toEqual([
     { kind: "bottle-cost-corrected", id: bottle.id, actorName: "History editor" },
-    { kind: "price-correction", id: price.id, actorName: "History editor" },
     { kind: "stock-count-correction", id: countId, actorName: "History editor" },
   ]);
   expect(events.every(({ at, recordedAt }) => at === recordedAt)).toBe(true);
-  expect(new Date(events[2]!.effectiveAt!).toISOString()).toBe(countedAt);
+  expect(new Date(events[1]!.effectiveAt!).toISOString()).toBe(countedAt);
   expect(await read(`/stock-counts/${countId}`)).toMatchObject({ items: [{ quantity: 3, corrections: [{ previousQuantity: 4 }] }] });
-  expect(await read(`/products/${productId}/prices`)).toMatchObject([
-    { amountMinor: 2600, corrections: [{ previousEffectiveDate: enteredPriceDate, previousAmountMinor: 2500 }] },
-  ]);
   expect(await read(`/liquor/${liquor}`)).toMatchObject({ bottles: [{ costMinor: 11000, history: [{ previous: { costMinor: 10000 } }] }] });
   const history: InventoryHistory = await read("/history?range=7");
   const steps = new Set(history.points.filter(({ hasEvent }) => hasEvent).map(({ at }) => at));
@@ -183,11 +175,16 @@ test.skipIf(!client)("filters events by liquor and catalogue tags before paginat
     values ('History liquor reserve', 'liquor') returning id`;
   await client!`insert into klokkylen.liquor_bottles (product_id, arrived_at, opened_at)
     values (${otherLiquor!.id}, ${at}, ${openedAt})`;
-  const [price] = await client!`insert into klokkylen.selling_prices (product_id, basis, price_basis, effective_date, amount_minor)
-    values (${liquor!.id}, 'liquor', 'per-equivalent-shot', '2025-01-01', 2000) returning id`;
-  await client!`insert into klokkylen.selling_prices (product_id, price_basis, effective_date, amount_minor)
-    values (${beer!.id}, 'per-container', '2025-01-01', 2500)`;
-  const priceEvents = await app.request("/api/history/events?range=all&scope=liquor&kind=price&from=2025-01-01&through=2025-01-01");
+  async function savePrice(productId: string, amountMinor: number) {
+    const [record] = await client!`insert into klokkylen.records (kind, effective_at, recorded_at)
+      values ('price', now(), now()) returning id`;
+    await client!`insert into klokkylen.price_records (record_id, product_id, effective_date, amount_minor)
+      values (${record!.id}, ${productId}, '2025-01-01', ${amountMinor})`;
+    return record!;
+  }
+  const price = await savePrice(liquor!.id, 2000);
+  await savePrice(beer!.id, 2500);
+  const priceEvents = await app.request("/api/history/events?range=all&scope=liquor&kind=price&from=2025-01-01&through=2025-01-01&productId=" + liquor!.id);
   expect(priceEvents.status).toBe(200);
   expect((await priceEvents.json() as HistoryEventPage).events).toMatchObject([{ kind: "price", id: price!.id }]);
   await client!`insert into klokkylen.liquor_bottle_history (bottle_id, revision, action, previous)

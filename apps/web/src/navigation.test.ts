@@ -7,7 +7,7 @@ import { stockPurchaseQuery } from "./stock-purchases/api";
 const admin = { accountId: "test-admin", name: "Test admin", admin: true, renewalRequired: false };
 const testRecordId = "b5706cbc-475d-441b-8a8c-a8fc296078d6";
 const testStockPurchase = {
-  id: testRecordId, status: "saved", effectiveAt: "2026-12-09T09:00:00.000Z", recordedAt: "2026-12-09T09:00:00.000Z",
+  id: testRecordId, status: "saved", effectiveAt: "2026-12-09T09:00:00.000Z", recordedAt: "2026-12-09T09:00:00.000Z", supplier: null,
   accountId: null, savedBy: null, receiptTotalMinor: null, pantMinor: null, returnedPantMinor: 0, note: null, lines: [], movements: [],
 };
 

@@ -13,7 +13,7 @@ import { draftLine, minorAmount, receiptAmounts } from "./receipt-draft";
 const time = "2026-12-09T09:00:00.000Z";
 const productId = crypto.randomUUID();
 const saved: StockPurchase = {
-  id: crypto.randomUUID(), status: "saved", effectiveAt: time, recordedAt: time, accountId: null, savedBy: null,
+  id: crypto.randomUUID(), status: "saved", effectiveAt: time, recordedAt: time, supplier: null, accountId: null, savedBy: null,
   receiptTotalMinor: null, pantMinor: null, returnedPantMinor: 0, note: null,
   lines: [{ id: crypto.randomUUID(), productId, quantity: 2, unitsPerPack: null, netAmountMinor: 2000, pantMinor: 400, note: null }],
   movements: [{ productId, quantity: 2, unitCostMinor: 1000, balanceBefore: 0, balanceAfter: 2, averageCostAfterMinor: 1000 }],
@@ -84,7 +84,7 @@ test.skipIf(!available)("a receipt saved from the browser lists, reads back and 
     });
     expect(await queryClient.fetchQuery({ ...stockPurchaseQuery(receipt.id), staleTime: 0 })).toEqual(receipt);
     expect(await queryClient.fetchQuery(stockPurchasesQuery)).toContainEqual({
-      id: receipt.id, status: "saved", effectiveAt, recordedAt: receipt.recordedAt,
+      id: receipt.id, status: "saved", effectiveAt, recordedAt: receipt.recordedAt, supplier: null,
     });
     expect((await queryClient.fetchQuery(fridgeQuery)).find(({ id }) => id === productId)).toMatchObject({ availability: "In stock" });
 

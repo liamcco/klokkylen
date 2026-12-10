@@ -301,6 +301,16 @@ export const recordKind = klokkylen.enum("record_kind", [
 ]);
 export const recordStatus = klokkylen.enum("record_status", ["saved", "void"]);
 
+/** A place Inköp are bought from, such as Systembolaget or Coop. Names are unique ignoring case. */
+export const suppliers = klokkylen.table("suppliers", {
+  id: uuid().defaultRandom().primaryKey(),
+  name: text().notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  uniqueIndex("suppliers_name_lower_idx").on(sql`lower(${table.name})`),
+  check("suppliers_name_not_blank", sql`btrim(${table.name}) <> ''`),
+]);
+
 export const records = klokkylen.table("records", {
   id: uuid().defaultRandom().primaryKey(),
   kind: recordKind().notNull(),
@@ -310,6 +320,8 @@ export const records = klokkylen.table("records", {
   note: text(),
   accountId: uuid("account_id").references(() => accounts.id),
   actorName: text("actor_name"),
+  /** Set on stock purchases. */
+  supplierId: uuid("supplier_id").references(() => suppliers.id),
   voidedAt: timestamp("voided_at", { withTimezone: true }),
   voidedBy: uuid("voided_by").references(() => accounts.id),
   voidedByName: text("voided_by_name"),

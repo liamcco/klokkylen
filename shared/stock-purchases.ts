@@ -1,4 +1,5 @@
 import type { ProductDetails } from "./catalogue";
+import type { Supplier, SupplierChoice } from "./suppliers";
 import type { LedgerErrorCode, RecordStatus, StockMovement } from "./ledger";
 
 export const stockPurchasePaths = {
@@ -32,6 +33,8 @@ export type SaveStockPurchaseBody = {
     pantPerCanMinor?: number | null;
     note?: string | null;
   })[];
+  /** Omit it for an Inköp without a supplier. */
+  supplier?: SupplierChoice | null;
   receiptTotalMinor?: number | null;
   /** Pant entered for the whole receipt instead of per line. */
   pantMinor?: number | null;
@@ -52,6 +55,7 @@ export type StockPurchaseSummary = {
   status: RecordStatus;
   effectiveAt: string;
   recordedAt: string;
+  supplier: Supplier | null;
 };
 
 export type StockPurchase = StockPurchaseSummary & StockPurchaseReceipt & {

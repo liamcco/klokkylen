@@ -173,3 +173,39 @@ integrationTest("purchase cost is the moving average of what was paid, excluding
     movements: [{ quantity: 20, unitCostMinor: 1100, balanceBefore: 10, balanceAfter: 30, averageCostAfterMinor: 1000 }],
   });
 });
+
+integrationTest("an Inköp takes an existing supplier or adds one inline, and supplier names are unique ignoring case", async () => {
+  const beer = await register();
+  const name = "Supplier " + crypto.randomUUID();
+  const lines = [{ productId: beer.id, quantity: 1, netAmountMinor: 1000 }];
+  const save = (supplier?: unknown) => request("/stock-purchases", "POST", { effectiveAt: minutesAgo(0), lines, supplier });
+
+  const none = await save();
+  expect(none.status).toBe(201);
+  expect((await none.json() as StockPurchase).supplier).toBeNull();
+
+  const added = await save({ name });
+  expect(added.status).toBe(201);
+  const { supplier, id } = await added.json() as StockPurchase;
+  expect(supplier).toEqual({ id: expect.any(String), name });
+
+  const sameName = await (await save({ name: name.toUpperCase() })).json() as StockPurchase;
+  expect(sameName.supplier).toEqual(supplier);
+  const byId = await (await save({ id: supplier!.id })).json() as StockPurchase;
+  expect(byId.supplier).toEqual(supplier);
+
+  const suppliers = await (await request("/suppliers")).json() as { id: string; name: string }[];
+  expect(suppliers.filter((entry) => entry.name.toLowerCase() === name.toLowerCase())).toEqual([supplier!]);
+
+  const detail = await (await request(`/stock-purchases/${id}`)).json() as StockPurchase;
+  expect(detail.supplier).toEqual(supplier);
+  const listed = (await (await request("/stock-purchases")).json() as StockPurchaseSummary[]).find((entry) => entry.id === id);
+  expect(listed?.supplier).toEqual(supplier);
+
+  expect((await save({ id: crypto.randomUUID() })).status).toBe(404);
+  for (const invalid of [{ name: "  " }, { name: "x".repeat(81) }, { id: supplier!.id, name }, "Coop"]) {
+    expect((await save(invalid)).status).toBe(400);
+  }
+  const member = await memberTestApp(client!).signIn();
+  expect((await member.request("/suppliers")).status).toBe(403);
+});

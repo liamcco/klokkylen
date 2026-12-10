@@ -109,6 +109,7 @@ export function StockPurchaseDetails({ id, catalogue, inline }: {
         <p className="text-muted-foreground">Ankom <StockPurchaseTime value={stockPurchase.effectiveAt} /></p>
         <p className="text-muted-foreground">Sparad <StockPurchaseTime value={stockPurchase.recordedAt} />{stockPurchase.savedBy && ` av ${stockPurchase.savedBy}`}</p>
       </div>
+      {stockPurchase.supplier && <p>Leverantör: <strong className="wrap-anywhere">{stockPurchase.supplier.name}</strong></p>}
       <Receipt receipt={stockPurchase} catalogue={catalogue} />
       {stockPurchase.movements.length > 0 && <Movements movements={stockPurchase.movements} catalogue={catalogue} inline={inline} />}
     </div>

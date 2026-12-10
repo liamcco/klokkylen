@@ -10,6 +10,8 @@ type StockPurchaseBody = {
   arrivedAt: string;
   lines: ReturnType<typeof receiptLine>["submitted"][];
   receiptTotalMinor: number | null;
+  pantMinor?: number | null;
+  returnedPantMinor?: number;
   receiptNote: string;
   revision?: number;
   reason: string;

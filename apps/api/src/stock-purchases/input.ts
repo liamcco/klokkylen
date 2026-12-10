@@ -55,6 +55,10 @@ export function readStockPurchase(body: Record<string, unknown>): StockPurchaseD
     lines,
     receiptTotalMinor: body.receiptTotalMinor == null ? null
       : wholeNumber(body.receiptTotalMinor, "receipt total", -maxStockQuantity - 1),
+    pantMinor: body.pantMinor === undefined ? undefined : body.pantMinor === null ? null
+      : wholeNumber(body.pantMinor, "receipt pant", 0),
+    returnedPantMinor: body.returnedPantMinor === undefined ? undefined
+      : wholeNumber(body.returnedPantMinor, "returned pant", 0),
     receiptNote: note(body.receiptNote, "Receipt note"),
   };
 }

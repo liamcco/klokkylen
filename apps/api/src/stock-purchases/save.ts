@@ -15,6 +15,8 @@ import { serializeReceipt, type StoredReceipt } from "./storage";
 export type StockPurchaseDraft = {
   arrivedAt: Date;
   receiptTotalMinor: number | null;
+  pantMinor?: number | null;
+  returnedPantMinor?: number;
   receiptNote: string | null;
   lines: StockPurchaseLineDraft[];
 };
@@ -49,12 +51,14 @@ export function saveStockPurchase(
       }
       const isCan = byId.get(line.productId)?.container === "can";
       if (!isCan && pantPerCanMinor !== null) throw new StockPurchaseError("Pant applies only to cans.");
-      const pantMinor = isCan ? canPant(line, pantPerCanMinor ?? defaultCanPantMinor) : null;
+      const defaultPant = header.pantMinor == null ? defaultCanPantMinor : 0;
+      const pantMinor = isCan ? canPant(line, pantPerCanMinor ?? defaultPant) : null;
       if (pantMinor !== null && pantMinor > maxStockQuantity) throw new StockPurchaseError("The pant amount on a line is too large.");
       return { ...line, pantMinor };
     });
 
     let previousReceipt: StoredReceipt | null = null;
+    let receiptHeader = { ...header, pantMinor: header.pantMinor ?? null, returnedPantMinor: header.returnedPantMinor ?? 0 };
     let revision = 1;
     if (id) {
       const [previous] = await tx.select().from(stockPurchases).where(eq(stockPurchases.id, id));
@@ -68,10 +72,15 @@ export function saveStockPurchase(
       }
       if (correction?.revision !== previous.revision) throw new StockPurchaseError("This stock purchase changed. Reload it and try again.", 409);
       previousReceipt = serializeReceipt(previous, previousLines.map((line) => ({ ...lineDetails(line), id: line.id })));
+      receiptHeader = {
+        ...receiptHeader,
+        pantMinor: header.pantMinor === undefined ? previous.pantMinor : header.pantMinor,
+        returnedPantMinor: header.returnedPantMinor ?? previous.returnedPantMinor,
+      };
       revision = previous.revision + 1;
       const sameLineOrder = lines.every((line, position) => line.id === undefined || line.id === previousLines[position]?.id);
       const previousFacts = serializeReceipt(previous, previousLines.map(lineDetails));
-      if (sameLineOrder && JSON.stringify(previousFacts) === JSON.stringify(serializeReceipt({ ...previous, ...header }, lines.map(lineDetails)))) {
+      if (sameLineOrder && JSON.stringify(previousFacts) === JSON.stringify(serializeReceipt(receiptHeader, lines.map(lineDetails)))) {
         throw new StockPurchaseError("Change at least one stock purchase field.");
       }
     }
@@ -81,8 +90,8 @@ export function saveStockPurchase(
     const previousInventory = await snapshotInventory(tx, productIds, from);
     const reportsBefore = await pendingReportStock(tx, productIds);
     const [stockPurchase] = id
-      ? await tx.update(stockPurchases).set({ ...header, revision }).where(eq(stockPurchases.id, id)).returning()
-      : await tx.insert(stockPurchases).values({ ...header, returnedPantMinor: 0, accountId }).returning();
+      ? await tx.update(stockPurchases).set({ ...receiptHeader, revision }).where(eq(stockPurchases.id, id)).returning()
+      : await tx.insert(stockPurchases).values({ ...receiptHeader, accountId }).returning();
     if (!stockPurchase) throw new Error("Stock purchase save returned no record.");
 
     await saveLines(tx, stockPurchase, previousLines, lines, byId, reason, accountId);

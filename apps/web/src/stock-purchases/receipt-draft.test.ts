@@ -9,7 +9,7 @@ import { defaultParseSearch, defaultStringifySearch } from "@tanstack/react-rout
 import { readStockRecordsSearch } from "~/stock-records/search";
 import { stockPurchaseQuery } from "./api";
 import { saveStockPurchaseOptions } from "./mutations";
-import { applyStockPurchaseScan, draftLine, findStockPurchaseScan, receiptAmounts } from "./receipt-draft";
+import { applyStockPurchaseScan, draftLine, findStockPurchaseScan, minorAmount, receiptAmounts } from "./receipt-draft";
 
 test("a legacy pack keeps its exact net amount and pant in preview and carries them into the correction", () => {
   const original = {
@@ -54,6 +54,59 @@ test("a scanner handoff keeps leading zeroes and transfers quantity and exact ö
 
 const { app, available, close } = createDatabaseTestApp(signedInAsAdmin);
 afterAll(close);
+
+test.skipIf(!available)("a new receipt saves an exact discounted pack, pant, and total and can correct them independently", async () => {
+  const fetch = spyOn(globalThis, "fetch");
+  fetch.mockImplementation(Object.assign(
+    (input: RequestInfo | URL, init?: RequestInit) => Promise.resolve(app.request(String(input), init)),
+    { preconnect: globalThis.fetch.preconnect },
+  ));
+  const queryClient = new QueryClient();
+  try {
+    const { id: productId } = await catalogueRequest<{ id: string }>("", jsonRequest("POST", {
+      name: "Discounted cans " + crypto.randomUUID(), kind: "unit", container: "can", shelf: "beer", barcodes: [],
+      initialPrice: { amountMinor: 0, effectiveDate: "2025-01-01" },
+    }));
+    const [scanned] = applyStockPurchaseScan([], productId, "2", "", "71,03")!;
+    const draft = { ...scanned!, unitsPerPack: "3", note: "Rabatt" };
+    const pantMinor = minorAmount("12,00");
+    const returnedPantMinor = minorAmount("4,00")!;
+    const receiptTotalMinor = minorAmount("85,23", true);
+    const preview = receiptAmounts([{ draft, isCan: true }], pantMinor);
+    expect(preview.recorded).toBe(7103);
+    expect(preview.totalPant).toBe(0);
+    expect(preview.amounts[0]?.submitted.purchasePriceMinor).toBeUndefined();
+
+    const save = queryClient.getMutationCache().build(queryClient, saveStockPurchaseOptions(queryClient));
+    const arrivedAt = new Date(Date.now() - 10_000).toISOString();
+    const { id } = await save.execute({
+      arrivedAt, lines: preview.amounts.map(({ submitted }) => submitted),
+      pantMinor, returnedPantMinor, receiptTotalMinor, receiptNote: "Även snacks", reason: "",
+    });
+    const saved = await queryClient.fetchQuery(stockPurchaseQuery(id));
+    expect(saved).toMatchObject({
+      receiptTotalMinor: 8523, legacyPantMinor: 1200, legacyReturnedPantMinor: 400, receiptNote: "Även snacks",
+      lines: [{ productId, quantity: 2, unitsPerPack: 3, netAmountMinor: 7103, pantMinor: 0, note: "Rabatt" }],
+    });
+
+    const changed = { ...draftLine(saved.lines[0]!), exactNet: "71,07", pantPerCan: "1,25" };
+    const corrected = receiptAmounts([{ draft: changed, isCan: true }]);
+    expect(corrected.recorded).toBe(7857);
+    const correct = queryClient.getMutationCache().build(queryClient, saveStockPurchaseOptions(queryClient, id));
+    await correct.execute({
+      arrivedAt, lines: corrected.amounts.map(({ submitted }) => submitted),
+      pantMinor: null, returnedPantMinor: 100, receiptTotalMinor: null, receiptNote: "", reason: "Pant per burk", revision: saved.revision,
+    });
+    expect(await queryClient.fetchQuery(stockPurchaseQuery(id))).toMatchObject({
+      receiptTotalMinor: null, legacyReturnedPantMinor: 100,
+      lines: [{ productId, quantity: 2, unitsPerPack: 3, netAmountMinor: 7107, pantMinor: 750, note: "Rabatt" }],
+      audit: [{ previousReceipt: { receiptTotalMinor: 8523, legacyPantMinor: 1200, legacyReturnedPantMinor: 400, lines: saved.lines } }, {}],
+    });
+  } finally {
+    queryClient.clear();
+    fetch.mockRestore();
+  }
+});
 
 test.skipIf(!available)("an unknown Sprit barcode can be registered and handed off to a saved Inköp", async () => {
   const fetch = spyOn(globalThis, "fetch");

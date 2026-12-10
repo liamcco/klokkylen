@@ -43,12 +43,12 @@ function LiquorRow({ product, onSelect }: { product: LiquorProduct; onSelect?: (
   return <li>
     {onSelect
       ? <button type="button" aria-haspopup="dialog" onClick={onSelect} className={className}>{contents}</button>
-      : <Link to="/admin/records" search={{ productId: product.id }} className={className}>{contents}</Link>}
+      : <Link to="/admin/records" search={{ products: [product.id] }} className={className}>{contents}</Link>}
   </li>;
 }
 
 function LiquorHistoryLink({ productId }: { productId: string }) {
-  return <Link to="/admin/records" search={{ productId }}
+  return <Link to="/admin/records" search={{ products: [productId] }}
     className={buttonVariants({ variant: "outline", className: "h-11" })}>
     <History aria-hidden="true" /> Historik
   </Link>;

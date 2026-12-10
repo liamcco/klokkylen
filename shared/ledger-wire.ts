@@ -53,15 +53,17 @@ export const isStockMovement: Check<StockMovement> = (value): value is StockMove
 import type { RecordDetail, RecordSummary } from "./ledger";
 import { arrayOf } from "./wire-checks";
 const isBoolean: Check<boolean> = (value): value is boolean => typeof value === "boolean";
-const summaryFields = {
+const detailFields = {
   id: isRecordId, kind: isRecordKind, status: oneOf("saved", "void"), effectiveAt: isTimestamp,
   recordedAt: isTimestamp, savedBy: nullable(isString), voidedAt: nullable(isTimestamp),
   voidedBy: nullable(isString), voidReason: nullable(isString), fromReport: isBoolean, supplierName: nullable(isString),
 };
+const summaryFields = { ...detailFields, productNames: arrayOf(isString), priceMinor: nullable(isInteger) };
 export const isRecordSummary: Check<RecordSummary> = (value): value is RecordSummary => hasFields<RecordSummary>(value, summaryFields);
 export const isRecordList = arrayOf(isRecordSummary);
+export const isRecordActorList = arrayOf((item): item is { value: string; label: string } => hasFields(item, { value: isString, label: isString }));
 export const isRecordDetail: Check<RecordDetail> = (value): value is RecordDetail => hasFields<RecordDetail>(value, {
-  ...summaryFields, note: nullable(isString), backdatingReason: nullable(isString),
+  ...detailFields, note: nullable(isString), backdatingReason: nullable(isString),
   price: nullable((item): item is NonNullable<RecordDetail["price"]> => hasFields(item, {
     productId: isRecordId, amountMinor: isInteger, effectiveDate: isString,
   })),

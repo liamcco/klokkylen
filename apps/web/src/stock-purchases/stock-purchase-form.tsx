@@ -240,7 +240,7 @@ export function StockPurchaseForm({ catalogue, initialLiquorBarcode, onCancel, o
                           const currentLine = fieldApi.form.state.values.lines[index]!;
                           return purchasePriceError(value, currentLine.quantity, currentLine);
                         } }}>
-                          {(field) => <FormInput field={field} label={`Inköpspris per ${unit} (SEK)`}
+                          {(field) => <FormInput field={field} label={`Inköpspris per ${unit}, exkl. pant (SEK)`}
                             control={{ inputMode: "decimal", className: "h-11 tabular-nums", "aria-required": true }} />}
                         </form.Field>}
                       </div>

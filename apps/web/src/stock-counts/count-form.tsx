@@ -1,6 +1,6 @@
 import { useForm, useStore } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, ScanBarcode, Trash2 } from "lucide-react";
+import { ChevronDown, Plus, ScanBarcode, Trash2 } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import type { Product, ProductList } from "@klokkylen/contracts/catalogue";
 import { maxReasonLength, needsBackdatingReason } from "@klokkylen/contracts/ledger";
@@ -17,6 +17,7 @@ import { DateTimeField } from "~/shared/ui/date-picker";
 import { Form } from "~/shared/ui/form";
 import { FormInput, FormTextarea } from "~/shared/ui/form-field";
 import { Input } from "~/shared/ui/input";
+import { Delta, Row, Rows } from "~/records/detail-ui";
 import { amountText } from "~/stock-purchases/receipt-draft";
 import { localDeviceStorage } from "~/stock-purchases/purchase-draft";
 import { countableBottlesQuery, expectedBottlesQuery, expectedStockQuery } from "./api";
@@ -225,8 +226,14 @@ export function CountForm({ catalogue, onCancel, onSave }: {
       </p>}
   </form.Field>;
 
-  const blindLiquor = <section className="grid gap-2">
-    <h2 className="text-lg font-semibold">Sprit</h2>
+  const blindLiquor = <details className="group grid gap-2 rounded-xl border bg-card px-3 py-1" open={bottles.length > 0 || undefined}>
+    <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
+      <span className="text-lg font-semibold">Sprit</span>
+      <span className="flex items-center gap-2 text-sm text-muted-foreground">
+        {blindBottles.data ? `${bottles.length} av ${blindBottles.data.length} uppskattade` : "Valfritt"}
+        <ChevronDown aria-hidden="true" className="size-4 text-primary transition-transform group-open:rotate-180" />
+      </span>
+    </summary>
     {validTime && blindBottles.isPending && <p role="status" className="text-sm text-muted-foreground">Hämtar flaskor…</p>}
     {!validTime && <p className="text-sm text-muted-foreground">Ange en giltig inventeringstid för att se flaskorna.</p>}
     {validTime && blindBottles.isError && <Alert variant="destructive"><AlertTitle>{blindBottles.error.message}</AlertTitle>
@@ -240,7 +247,7 @@ export function CountForm({ catalogue, onCancel, onSave }: {
           onRemove={observed.has(bottle.bottleId) ? () => removeBottle(bottle.bottleId) : undefined} />)}
       </ul>
       : <p className="text-sm text-muted-foreground">Inga flaskor att uppskatta. Hittade flaskor kan läggas till i granskningen.</p>)}
-  </section>;
+  </details>;
 
   const reviewSection = review && <section aria-labelledby={`${formId}-review`} className="grid gap-4">
     <div>
@@ -254,48 +261,38 @@ export function CountForm({ catalogue, onCancel, onSave }: {
       <Button type="button" variant="link" className="w-fit px-0" onClick={() => void expected.refetch()}>Försök igen</Button>
     </Alert>}
     {expected.isSuccess && <>
-      {rows.length > 0 && <div className="overflow-x-auto">
-        <table className="w-full text-sm tabular-nums">
-          <thead className="text-left text-muted-foreground">
-            <tr><th className="py-2 font-medium">Dryck</th><th className="py-2 text-right font-medium">Räknat</th>
-              <th className="py-2 text-right font-medium">Förväntat</th><th className="py-2 text-right font-medium">Skillnad</th></tr>
-          </thead>
-          <tbody className="divide-y border-y">
-            {rows.map((row) => {
-              const index = items.findIndex(({ productId }) => productId === row.productId);
-              const name = drinksById.get(row.productId)?.name ?? "Okänd dryck";
-              return <tr key={row.productId} className={row.large ? "bg-destructive/8" : undefined}>
-                <td className="py-2 pr-2 align-top">
-                  <p className="font-semibold wrap-anywhere">{name}</p>
-                  {row.large && <p className="text-xs font-medium text-destructive">Stor skillnad – räkna gärna om</p>}
-                  {row.openingStock && <div className="mt-1 grid max-w-48 gap-1">
-                    <p className="text-xs text-muted-foreground">Ingående lager. Ange inköpspris per styck.</p>
-                    <form.Field name={`items[${index}].openingCost`} validators={{ onSubmit: ({ value }) =>
-                      decimal(value, { label: "ett inköpspris", max: 1_000_000 }),
-                    }}>
-                      {(field) => <FormInput field={field} label={`Inköpspris per styck för ${name}`} labelClassName="sr-only"
-                        control={{ className: "h-10", inputMode: "decimal", placeholder: "0,00 kr" }} />}
-                    </form.Field>
-                    {!items[index]?.openingCost.trim() && row.counted > 0 &&
-                      <p className="text-xs text-muted-foreground">Utan pris värderas lagret till 0 kr och flaggas.</p>}
-                  </div>}
-                </td>
-                <td className="py-2 text-right align-top">{row.counted}</td>
-                <td className="py-2 text-right align-top">{row.expected ?? "–"}</td>
-                <td className={`py-2 text-right align-top ${row.large ? "font-semibold text-destructive" : ""}`}>
-                  {row.difference === null ? "–" : signed(row.difference)}
-                </td>
-              </tr>;
-            })}
-          </tbody>
-        </table>
-      </div>}
-      {zeroCheck.length > 0 && <div className="grid gap-2 rounded-lg border p-3">
+      {rows.length > 0 && <Rows>
+        {rows.map((row) => {
+          const index = items.findIndex(({ productId }) => productId === row.productId);
+          const name = drinksById.get(row.productId)?.name ?? "Okänd dryck";
+          return <Row key={row.productId}>
+            <strong className="min-w-0 wrap-anywhere">{name}</strong>
+            <span className="text-right"><span className="text-xs text-muted-foreground">Räknat </span><strong className="text-base tabular-nums">{row.counted}</strong></span>
+            <p className="col-span-2 flex flex-wrap items-center gap-x-2 text-muted-foreground tabular-nums">
+              {row.expected === null ? "Inget förväntat saldo" : <>Förväntat {row.expected}
+                <Delta direction={row.difference ?? 0} className={row.large ? "ring-1 ring-destructive/40" : undefined}>{signed(row.difference ?? 0)}</Delta></>}
+            </p>
+            {row.large && <p className="col-span-2 text-xs font-medium text-destructive">Stor skillnad – räkna gärna om</p>}
+            {row.openingStock && <div className="col-span-2 mt-1 grid gap-1.5 rounded-lg bg-muted/50 p-2.5">
+              <p className="text-xs text-muted-foreground">Ingående lager. Ange inköpspris per styck, exklusive pant.</p>
+              <form.Field name={`items[${index}].openingCost`} validators={{ onSubmit: ({ value }) =>
+                decimal(value, { label: "ett inköpspris", max: 1_000_000 }),
+              }}>
+                {(field) => <FormInput field={field} label={`Inköpspris per styck för ${name}, exkl. pant`} labelClassName="sr-only"
+                  control={{ className: "h-11 bg-card", inputMode: "decimal", placeholder: "0,00 kr" }} />}
+              </form.Field>
+              {!items[index]?.openingCost.trim() && row.counted > 0 &&
+                <p className="text-xs text-muted-foreground">Utan pris värderas lagret till 0 kr och flaggas.</p>}
+            </div>}
+          </Row>;
+        })}
+      </Rows>}
+      {zeroCheck.length > 0 && <div className="grid gap-2 rounded-xl border bg-muted/30 p-3">
         <h3 className="font-semibold">Nollinventering</h3>
         <p className="text-sm text-muted-foreground">
           Dryckerna har inte räknats. Kontrollera både kylen och reservlagret. Välj Slut eller ange hur många du hittar.
         </p>
-        <ul className="divide-y">
+        <ul className="divide-y rounded-lg border bg-card px-3">
           {zeroCheck.map((drink) => <ZeroCheckRow key={drink.id} name={drink.name} expectedStock={drink.expectedStock ?? 0}
             onCount={(quantity) => {
               const product = drinksById.get(drink.id);
@@ -325,10 +322,20 @@ export function CountForm({ catalogue, onCancel, onSave }: {
           <AlertTitle>{bottleLabel(bottleId)} kan inte räknas vid inventeringstiden.</AlertTitle>
           <Button type="button" variant="link" onClick={() => removeBottle(bottleId)}>Ta bort uppskattning</Button>
         </Alert>)}
-        {bottleCounts.zeroCheck.length > 0 && <div className="grid gap-2 rounded-lg border p-3">
+        {bottleCounts.zeroCheck.length > 0 && <div className="grid gap-2 rounded-xl border bg-muted/30 p-3">
           <h4 className="font-semibold">Nollinventering av sprit</h4>
-          <p className="text-sm text-muted-foreground">Bekräfta att flaskan är slut eller uppskatta fyllnaden.</p>
-          <ul className="divide-y">
+          <p className="text-sm text-muted-foreground">
+            Bekräfta varje flaska som slut eller uppskatta fyllnaden, eller godkänn den förväntade fyllnaden för alla på en gång.
+          </p>
+          {bottleCounts.zeroCheck.some(({ remainingMl }) => remainingMl > 0) && <Button type="button" variant="outline" className="h-11 w-full sm:w-fit"
+            onClick={() => form.setFieldValue("bottles", (current) => {
+              const accepted = bottleCounts.zeroCheck.filter(({ remainingMl }) => remainingMl > 0);
+              return [...current.filter(({ bottleId }) => !accepted.some((bottle) => bottle.bottleId === bottleId)),
+                ...accepted.map(({ bottleId, remainingMl }) => ({ bottleId, remainingMl }))];
+            })}>
+            Förväntad fyllnad stämmer för alla ({bottleCounts.zeroCheck.filter(({ remainingMl }) => remainingMl > 0).length})
+          </Button>}
+          <ul className="divide-y rounded-lg border bg-card px-3">
             {bottleCounts.zeroCheck.map((bottle) => <BottleCountRow key={bottle.bottleId} bottle={bottle}
               onCount={(ml) => observeBottle(bottle.bottleId, ml)} />)}
           </ul>
@@ -426,20 +433,23 @@ function ZeroCheckRow({ name, expectedStock, onCount }: { name: string; expected
   const id = useId();
   const [quantity, setQuantity] = useState("");
   const [error, setError] = useState<string | undefined>();
-  return <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 py-3 sm:grid-cols-[minmax(0,1fr)_auto_5.5rem_auto]">
-    <div><p className="font-semibold wrap-anywhere">{name}</p>
-      <p className="text-xs text-muted-foreground">Förväntat lager: {expectedStock}</p>
+  return <li className="grid gap-2 py-3">
+    <div className="flex items-baseline justify-between gap-3">
+      <p className="min-w-0 font-semibold wrap-anywhere">{name}</p>
+      <p className="shrink-0 text-xs text-muted-foreground">Förväntat: {expectedStock}</p>
     </div>
-    <Button type="button" variant="outline" className="h-11" aria-label={`Slut för ${name}`} onClick={() => onCount("0")}>Slut</Button>
-    <Input id={id} aria-label={`Antal för ${name}`} inputMode="numeric" className="h-11 text-right tabular-nums"
-      aria-invalid={error ? true : undefined} aria-describedby={error ? id + "-error" : undefined}
-      value={quantity} onChange={(event) => { setQuantity(event.currentTarget.value); setError(undefined); }} />
-    <Button type="button" variant="ghost" className="h-11" onClick={() => {
-      const problem = wholeNumber(quantity, 0, maxStockQuantity);
-      if (problem) setError(problem);
-      else onCount(quantity.trim());
-    }}>Ange<span className="sr-only"> antal för {name}</span></Button>
-    {error && <p id={id + "-error"} className="col-span-full text-sm text-destructive">{error}</p>}
+    <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] gap-2">
+      <Button type="button" variant="outline" className="h-11" aria-label={`Slut för ${name}`} onClick={() => onCount("0")}>Slut</Button>
+      <Input id={id} aria-label={`Antal för ${name}`} inputMode="numeric" placeholder="Hittade" className="h-11 text-right tabular-nums"
+        aria-invalid={error ? true : undefined} aria-describedby={error ? id + "-error" : undefined}
+        value={quantity} onChange={(event) => { setQuantity(event.currentTarget.value); setError(undefined); }} />
+      <Button type="button" variant="secondary" className="h-11" onClick={() => {
+        const problem = wholeNumber(quantity, 0, maxStockQuantity);
+        if (problem) setError(problem);
+        else onCount(quantity.trim());
+      }}>Ange<span className="sr-only"> antal för {name}</span></Button>
+    </div>
+    {error && <p id={id + "-error"} className="text-sm text-destructive">{error}</p>}
   </li>;
 }
 

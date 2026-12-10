@@ -36,12 +36,11 @@ function invalidResponse() {
   return new ApiError("Det gick inte att läsa makuleringen. Läs in sidan igen.", 502, "INVALID_RESPONSE");
 }
 
-import { queryOptions } from "@tanstack/react-query";
+import { keepPreviousData, queryOptions } from "@tanstack/react-query";
 import { pageQueryRefresh } from "~/shared/page-query";
-import { isRecordDetail, isRecordList } from "@klokkylen/contracts/ledger-wire";
-import type { RecordKind, RecordStatus } from "@klokkylen/contracts/ledger";
+import { isRecordActorList, isRecordDetail, isRecordList } from "@klokkylen/contracts/ledger-wire";
+import type { RecordLogFilters } from "./search";
 
-export type RecordFilters = { kind?: RecordKind; status?: RecordStatus; productId?: string };
 async function readRecord<T>(path: string, check: (value: unknown) => value is T, signal: AbortSignal): Promise<T> {
   let data: unknown;
   try { data = await apiRequest(path, "Det gick inte att läsa händelserna.", { signal }); }
@@ -49,10 +48,31 @@ async function readRecord<T>(path: string, check: (value: unknown) => value is T
   if (!check(data)) throw invalidResponse();
   return data;
 }
-export function recordsQuery(filters: RecordFilters) {
-  const params = new URLSearchParams(Object.entries(filters).filter((entry): entry is [string, string] => entry[1] !== undefined));
-  return queryOptions({ ...pageQueryRefresh, queryKey: ["records", filters], queryFn: ({ signal }) => readRecord(recordPaths.base + (params.size ? `?${params}` : ""), isRecordList, signal) });
+
+export const recordsPageSize = 50;
+
+function recordsPath(filters: RecordLogFilters, limit: number) {
+  const params = new URLSearchParams({ limit: String(limit) });
+  const add = (name: string, values: readonly string[] | string | undefined) => {
+    for (const value of typeof values === "string" ? [values] : values ?? []) params.append(name, value);
+  };
+  add("q", filters.q); add("kind", filters.kinds); add("status", filters.status); add("by", filters.by);
+  add("product", filters.products); add("tag", filters.tags); add("range", filters.range);
+  add("from", filters.from); add("through", filters.through);
+  if (filters.liquor) params.set("liquor", "1");
+  return `${recordPaths.base}?${params}`;
 }
+
+export function recordsQuery(filters: RecordLogFilters, limit = recordsPageSize) {
+  return queryOptions({
+    ...pageQueryRefresh, queryKey: ["records", filters, limit], placeholderData: keepPreviousData,
+    queryFn: ({ signal }) => readRecord(recordsPath(filters, limit), isRecordList, signal),
+  });
+}
+export const recordActorsQuery = queryOptions({
+  queryKey: ["record-actors"], staleTime: 60_000,
+  queryFn: ({ signal }) => readRecord(`${recordPaths.base}/actors`, isRecordActorList, signal),
+});
 export function recordQuery(id: string) {
   return queryOptions({ queryKey: ["record", id], queryFn: ({ signal }) => readRecord(`${recordPaths.base}/${encodeURIComponent(id)}`, isRecordDetail, signal) });
 }

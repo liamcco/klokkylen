@@ -11,15 +11,10 @@ import { Button } from "~/shared/ui/button";
 import { AppDialog } from "~/shared/ui/dialog";
 import { Form } from "~/shared/ui/form";
 import { Textarea } from "~/shared/ui/textarea";
+import { Chip, Facts, Row, Rows, SectionHeading, Time, VoidedNotice } from "~/records/detail-ui";
 import { writeOffQuery } from "./api";
 import { voidWriteOffOptions } from "./mutations";
 import { prefillFrom, type WriteOffPrefill } from "./write-off-form";
-
-const dateTime = new Intl.DateTimeFormat("sv-SE", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Oslo" });
-
-function Time({ value }: { value: string }) {
-  return <time dateTime={value}>{dateTime.format(new Date(value))}</time>;
-}
 
 function VoidWriteOff({ writeOff, redo, onClose, onVoided }: {
   writeOff: WriteOff;
@@ -81,49 +76,44 @@ export function WriteOffDetails({ kind, id, catalogue, onRedo }: {
   const movements = new Map(writeOff.movements.map((movement, index) => [writeOff.lines[index]?.id, movement]));
   return (
     <div className="grid gap-4 text-sm">
-      {voided && <Alert>
-        <AlertTitle>
-          Makulerad{writeOff.voidedAt && <> <Time value={writeOff.voidedAt} /></>}{writeOff.voidedBy && ` av ${writeOff.voidedBy}`}
-        </AlertTitle>
-        {writeOff.voidReason && <p className="whitespace-pre-wrap wrap-anywhere">Anledning: {writeOff.voidReason}</p>}
-      </Alert>}
-      <div className="flex flex-wrap items-center justify-between gap-2 text-muted-foreground">
-        <p>Tidpunkt <Time value={writeOff.effectiveAt} /></p>
-        <p>Sparad <Time value={writeOff.recordedAt} />{writeOff.savedBy && ` av ${writeOff.savedBy}`}</p>
+      {voided && <VoidedNotice at={writeOff.voidedAt} by={writeOff.voidedBy} reason={writeOff.voidReason} />}
+      <Facts items={[
+        { label: "Tidpunkt", value: <Time value={writeOff.effectiveAt} /> },
+        { label: "Sparad", value: <><Time value={writeOff.recordedAt} />{writeOff.savedBy && <span className="block text-xs font-normal text-muted-foreground">av {writeOff.savedBy}</span>}</> },
+        writeOff.reason && { label: "Orsak", value: wasteReasonLabels[writeOff.reason], wide: true },
+        writeOff.backdatingReason && { label: "Anledning till sen registrering", value: writeOff.backdatingReason, wide: true },
+        writeOff.note && { label: "Anteckning", value: writeOff.note, wide: true },
+      ]} />
+      <div className="grid gap-2">
+        <SectionHeading aside={`${writeOff.lines.length} ${writeOff.lines.length === 1 ? "rad" : "rader"}`}>Drycker</SectionHeading>
+        <Rows voided={voided}>
+          {writeOff.lines.map((line) => {
+            const movement = movements.get(line.id);
+            return <Row key={line.id}>
+              <div className="min-w-0">
+                <strong className="wrap-anywhere">{names.get(line.productId) ?? line.productId}</strong>
+                {line.bottleId && <p className="text-xs text-muted-foreground">{bottleLabel(line.bottleId)}</p>}
+              </div>
+              <strong className="tabular-nums">{line.bottleId ? formatCentilitres(line.quantity) : `${line.quantity} st`}</strong>
+              {movement && <p className="col-span-2 flex flex-wrap items-center gap-x-2 text-muted-foreground tabular-nums">
+                <span>Saldo {line.bottleId ? formatCentilitres(movement.balanceBefore) : movement.balanceBefore} → <span className="font-medium text-foreground">{line.bottleId ? formatCentilitres(movement.balanceAfter) : movement.balanceAfter}</span></span>
+                {movement.balanceAfter < 0 && <Chip tone="warning">Negativt saldo</Chip>}
+              </p>}
+              {movement && <p className="col-span-2 text-xs text-muted-foreground tabular-nums">
+                Värde {formatPrice(movement.unitCostMinor * line.quantity)}
+                {" · "}{line.bottleId ? `${formatPrice(movement.unitCostMinor * 10)} per cl` : `${formatPrice(movement.unitCostMinor)} per styck`}
+              </p>}
+              {line.note && <p className="col-span-2 whitespace-pre-wrap wrap-anywhere">{line.note}</p>}
+            </Row>;
+          })}
+        </Rows>
       </div>
-      {writeOff.backdatingReason && <p className="whitespace-pre-wrap wrap-anywhere text-muted-foreground">
-        Anledning till sen registrering: {writeOff.backdatingReason}
-      </p>}
-      {writeOff.reason && <p>Orsak: <strong>{wasteReasonLabels[writeOff.reason]}</strong></p>}
-      <ul className={`divide-y border-y ${voided ? "line-through decoration-muted-foreground opacity-70" : ""}`}>
-        {writeOff.lines.map((line) => {
-          const movement = movements.get(line.id);
-          return <li key={line.id} className="grid gap-1 py-2">
-            <div className="flex flex-wrap justify-between gap-x-4">
-              <strong className="wrap-anywhere">
-                {names.get(line.productId) ?? line.productId}{line.bottleId && ` · ${bottleLabel(line.bottleId)}`}
-              </strong>
-              <span className="tabular-nums">{line.bottleId ? formatCentilitres(line.quantity) : `${line.quantity} st`}</span>
-            </div>
-            {movement && <p className="text-muted-foreground tabular-nums">
-              {line.bottleId ? <> {formatPrice(movement.unitCostMinor * 10)} per cl</> : <> {formatPrice(movement.unitCostMinor)} per styck</>}
-              {", "}{formatPrice(movement.unitCostMinor * line.quantity)} totalt
-              {" · "}{line.bottleId
-                ? <>{formatCentilitres(movement.balanceBefore)} → {formatCentilitres(movement.balanceAfter)} i lager</>
-                : <>{movement.balanceBefore} → {movement.balanceAfter} i lager</>}
-              {movement.balanceAfter < 0 && <span className="font-medium text-destructive"> · Negativt saldo</span>}
-            </p>}
-            {line.note && <p className="whitespace-pre-wrap wrap-anywhere">{line.note}</p>}
-          </li>;
-        })}
-      </ul>
-      {writeOff.note && <p className="whitespace-pre-wrap wrap-anywhere">{writeOff.note}</p>}
-      <div className="flex flex-wrap gap-2">
+      <div className="dialog-actions">
         {voided
           ? <Button type="button" variant="outline" className="h-11" onClick={() => onRedo(prefillFrom(writeOff))}>Gör om</Button>
           : <>
-            <Button type="button" variant="outline" className="h-11" onClick={() => setVoiding("redo")}>Makulera och gör om</Button>
             <Button type="button" variant="ghost" className="h-11" onClick={() => setVoiding("void")}>Makulera</Button>
+            <Button type="button" variant="outline" className="h-11" onClick={() => setVoiding("redo")}>Makulera och gör om</Button>
           </>}
       </div>
       {voiding && <VoidWriteOff writeOff={writeOff} redo={voiding === "redo"} onClose={() => setVoiding(null)}

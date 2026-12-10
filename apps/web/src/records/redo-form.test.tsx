@@ -22,12 +22,13 @@ function render(item: RecordDetail) {
 test("redo price form shows the original amount and effective date", () => {
   const html = render(record);
   expect(html).toContain('value="12.34"');
-  expect(html).toContain('value="2025-01-03"');
+  expect(html).toContain("3 januari 2025");
 });
 
 test("redo bottle action form shows the original time and backdating reason", () => {
   const html = render({ ...record, kind: "bottle-opening", price: null,
     bottleAction: { productId: record.id, bottleId: record.id }, backdatingReason: "Glömd händelse" });
-  expect(html).toContain('type="datetime-local"');
+  expect(html).toContain("<legend");
+  expect(html).toContain("Gör om öppning av flaska");
   expect(html).toContain('value="Glömd händelse"');
 });

@@ -8,19 +8,15 @@ import { ApiError } from "~/shared/api";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
 import { AppDialog } from "~/shared/ui/dialog";
-import { Disclosure } from "~/shared/ui/disclosure";
+import {
+  Facts, MovementList, MovementsDisclosure, Row, Rows, SectionHeading, Time, VoidedNotice, type MovementView,
+} from "~/records/detail-ui";
 import { Form } from "~/shared/ui/form";
 import { Textarea } from "~/shared/ui/textarea";
 import { formatPrice } from "~/catalogue/format";
 import { stockPurchaseQuery } from "./api";
 import { voidStockPurchaseOptions } from "./mutations";
 import { keepStockPurchaseDraft, localDeviceStorage, stockPurchaseDraftFrom } from "./purchase-draft";
-
-const dateTime = new Intl.DateTimeFormat("sv-SE", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Oslo" });
-
-function StockPurchaseTime({ value }: { value: string }) {
-  return <time dateTime={value}>{dateTime.format(new Date(value))}</time>;
-}
 
 function ProductLink({ href, productName }: { href: string; productName: string }) {
   const url = URL.parse(href);
@@ -37,65 +33,51 @@ function ProductLink({ href, productName }: { href: string; productName: string 
   return null;
 }
 
-function Receipt({ receipt, catalogue }: { receipt: StockPurchaseReceipt; catalogue: ProductList }) {
+function Receipt({ receipt, catalogue, voided }: { receipt: StockPurchaseReceipt; catalogue: ProductList; voided: boolean }) {
   const recorded = recordedReceiptAmount(receipt);
   const receiptAmount = recorded + (receipt.pantMinor ?? 0) - receipt.returnedPantMinor;
+  const difference = receipt.receiptTotalMinor === null ? null : receipt.receiptTotalMinor - receiptAmount;
   return (
-    <div className="grid gap-2">
-      <ul className="divide-y border-y">
+    <div className="grid gap-3">
+      <SectionHeading aside={`${receipt.lines.length} ${receipt.lines.length === 1 ? "rad" : "rader"}`}>Kvittorader</SectionHeading>
+      <Rows voided={voided}>
         {receipt.lines.map((line, index) => {
           const units = stockPurchaseUnits(line);
           const product = catalogue.products.find(({ id }) => id === line.productId);
           const productName = product?.name ?? line.productId;
           return (
-            <li key={index} className="grid gap-1 py-2">
-              <div className="flex flex-wrap justify-between gap-x-4"><strong className="wrap-anywhere">{productName}</strong><span>{formatPrice(line.netAmountMinor)}</span></div>
-              <p className="text-muted-foreground">
-                {line.unitsPerPack === null ? `${units} stycken` : `${line.quantity} × ${line.unitsPerPack} per förpackning (${units} enheter)`}
+            <Row key={index}>
+              <strong className="min-w-0 wrap-anywhere">{productName}</strong>
+              <strong className="tabular-nums">{formatPrice(line.netAmountMinor)}</strong>
+              <p className="col-span-2 text-muted-foreground tabular-nums">
+                {line.unitsPerPack === null ? `${units} st` : `${line.quantity} × ${line.unitsPerPack} (${units} enheter)`}
                 {" · "}{formatPrice(line.netAmountMinor / units)} per styck
                 {line.pantMinor !== null && ` · Pant ${formatPrice(line.pantMinor)}`}
               </p>
-              {line.note && <p className="whitespace-pre-wrap wrap-anywhere">{line.note}</p>}
-              {product?.productUrl && <ProductLink href={product.productUrl} productName={productName} />}
-            </li>
+              {line.note && <p className="col-span-2 whitespace-pre-wrap wrap-anywhere">{line.note}</p>}
+              {product?.productUrl && <div className="col-span-2"><ProductLink href={product.productUrl} productName={productName} /></div>}
+            </Row>
           );
         })}
-      </ul>
-      <dl className="grid w-fit grid-cols-[1fr_auto] gap-x-5 gap-y-1 tabular-nums">
-        <dt>Summa kvittorader</dt><dd>{formatPrice(recorded)}</dd>
+      </Rows>
+      <dl className="grid grid-cols-[1fr_auto] gap-x-5 gap-y-1.5 rounded-xl border bg-muted/40 px-3 py-3 tabular-nums">
+        <dt className="text-muted-foreground">Summa kvittorader</dt><dd className="text-right">{formatPrice(recorded)}</dd>
         {receipt.pantMinor !== null && <>
-          <dt>Separat pant</dt><dd>{formatPrice(receipt.pantMinor)}</dd>
+          <dt className="text-muted-foreground">Separat pant</dt><dd className="text-right">{formatPrice(receipt.pantMinor)}</dd>
         </>}
         {receipt.returnedPantMinor > 0 && <>
-          <dt>Returpant</dt><dd>{formatPrice(receipt.returnedPantMinor)}</dd>
+          <dt className="text-muted-foreground">Returpant</dt><dd className="text-right">−{formatPrice(receipt.returnedPantMinor)}</dd>
         </>}
         {receipt.receiptTotalMinor !== null && <>
-          <dt>Angiven kvittosumma</dt><dd>{formatPrice(receipt.receiptTotalMinor)}</dd>
-          <dt>Skillnad mot kvittot</dt><dd>{formatPrice(receipt.receiptTotalMinor - receiptAmount)}</dd>
+          <dt className="border-t pt-1.5 font-semibold">Angiven kvittosumma</dt>
+          <dd className="border-t pt-1.5 text-right font-semibold">{formatPrice(receipt.receiptTotalMinor)}</dd>
+          <dt className="text-muted-foreground">Skillnad mot kvittot</dt>
+          <dd className={`text-right ${difference ? "font-semibold text-destructive" : ""}`}>{formatPrice(difference ?? 0)}</dd>
         </>}
       </dl>
       {receipt.note && <p className="whitespace-pre-wrap wrap-anywhere">{receipt.note}</p>}
     </div>
   );
-}
-
-function Movements({ movements, catalogue, inline }: {
-  movements: StockPurchase["movements"];
-  catalogue: ProductList;
-  inline?: boolean;
-}) {
-  const names = new Map(catalogue.products.map(({ id, name }) => [id, name]));
-  return <Disclosure inline={inline} label="Lagersaldo" summaryClassName="cursor-pointer font-medium">
-    <ul className="mt-2 grid gap-2">
-      {movements.map(({ productId, bottleId, quantity, balanceBefore, balanceAfter, averageCostAfterMinor }, index) => <li key={index}>
-        <strong className="wrap-anywhere">{names.get(productId) ?? productId}</strong>
-        {/* Liquor moves in ml, one movement per bottle. */}
-        <p className="tabular-nums">{balanceBefore} → {balanceAfter}{bottleId ? " ml" : ""} i lager ({quantity > 0 ? "+" : ""}{quantity})
-          {" · "}Snittkostnad {formatPrice(averageCostAfterMinor)}{bottleId ? " per ml" : ""}
-          {balanceAfter < 0 && <span className="font-medium text-destructive"> · Negativt saldo</span>}</p>
-      </li>)}
-    </ul>
-  </Disclosure>;
 }
 
 function VoidStockPurchase({ stockPurchase, redo, onClose, onVoided }: {
@@ -162,33 +144,29 @@ export function StockPurchaseDetails({ id, catalogue, inline, onRedo }: {
     keepStockPurchaseDraft(localDeviceStorage(), stockPurchaseDraftFrom(stockPurchase));
     onRedo?.();
   }
+  const names = new Map(catalogue.products.map(({ id, name }) => [id, name]));
+  const movements: MovementView[] = stockPurchase.movements.map((movement) => ({
+    ...movement, productName: names.get(movement.productId) ?? movement.productId,
+  }));
   return (
     <div className="grid gap-4 text-sm">
-      {voided && <Alert>
-        <AlertTitle>
-          Makulerad{stockPurchase.voidedAt && <> <StockPurchaseTime value={stockPurchase.voidedAt} /></>}
-          {stockPurchase.voidedBy && ` av ${stockPurchase.voidedBy}`}
-        </AlertTitle>
-        {stockPurchase.voidReason && <p className="whitespace-pre-wrap wrap-anywhere">Anledning: {stockPurchase.voidReason}</p>}
-      </Alert>}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-muted-foreground">Ankom <StockPurchaseTime value={stockPurchase.effectiveAt} /></p>
-        <p className="text-muted-foreground">Sparad <StockPurchaseTime value={stockPurchase.recordedAt} />{stockPurchase.savedBy && ` av ${stockPurchase.savedBy}`}</p>
-      </div>
-      {stockPurchase.backdatingReason && <p className="whitespace-pre-wrap wrap-anywhere text-muted-foreground">
-        Anledning till sen registrering: {stockPurchase.backdatingReason}
-      </p>}
-      {stockPurchase.supplier && <p>Leverantör: <strong className="wrap-anywhere">{stockPurchase.supplier.name}</strong></p>}
-      <div className={voided ? "line-through decoration-muted-foreground opacity-70" : undefined}>
-        <Receipt receipt={stockPurchase} catalogue={catalogue} />
-      </div>
-      {stockPurchase.movements.length > 0 && <Movements movements={stockPurchase.movements} catalogue={catalogue} inline={inline} />}
-      {onRedo && <div className="flex flex-wrap gap-2">
+      {voided && <VoidedNotice at={stockPurchase.voidedAt} by={stockPurchase.voidedBy} reason={stockPurchase.voidReason} />}
+      <Facts items={[
+        { label: "Ankom", value: <Time value={stockPurchase.effectiveAt} /> },
+        { label: "Sparad", value: <><Time value={stockPurchase.recordedAt} />{stockPurchase.savedBy && <span className="block text-xs font-normal text-muted-foreground">av {stockPurchase.savedBy}</span>}</> },
+        stockPurchase.supplier && { label: "Leverantör", value: stockPurchase.supplier.name, wide: true },
+        stockPurchase.backdatingReason && { label: "Anledning till sen registrering", value: stockPurchase.backdatingReason, wide: true },
+      ]} />
+      <Receipt receipt={stockPurchase} catalogue={catalogue} voided={voided} />
+      {movements.length > 0 && <MovementsDisclosure count={movements.length}>
+        <MovementList movements={movements} voided={voided} />
+      </MovementsDisclosure>}
+      {onRedo && <div className="dialog-actions">
         {voided
           ? <Button type="button" variant="outline" className="h-11" onClick={redo}>Gör om</Button>
           : <>
-            <Button type="button" variant="outline" className="h-11" onClick={() => setVoiding("redo")}>Makulera och gör om</Button>
             <Button type="button" variant="ghost" className="h-11" onClick={() => setVoiding("void")}>Makulera</Button>
+            <Button type="button" variant="outline" className="h-11" onClick={() => setVoiding("redo")}>Makulera och gör om</Button>
           </>}
       </div>}
       {voiding && <VoidStockPurchase stockPurchase={stockPurchase} redo={voiding === "redo"} onClose={() => setVoiding(null)}

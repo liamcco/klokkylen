@@ -73,13 +73,29 @@ export type RecordErrorCode =
 
 export type RecordErrorBody = { code: RecordErrorCode; error: string };
 
+export const recordKinds = [
+  "stock-purchase", "stock-count", "waste", "representation", "bottle-opening", "bottle-emptying", "price", "sale",
+] as const satisfies readonly RecordKind[];
+
+export const recordKindLabels: Record<RecordKind, string> = {
+  "stock-purchase": "Inköp", "stock-count": "Inventering", waste: "Svinn", representation: "Representation",
+  "bottle-opening": "Öppna flaska", "bottle-emptying": "Töm flaska", price: "Pris", sale: "Försäljning",
+};
+
+/** A person who saved records, as a filter choice. The value is an account ID, or `name:` and a name for older records. */
+export type RecordActorOption = { value: string; label: string };
+
 export type RecordSummary = {
   id: string; kind: RecordKind; status: RecordStatus; effectiveAt: string; recordedAt: string;
   savedBy: string | null; voidedAt: string | null; voidedBy: string | null; voidReason: string | null;
   fromReport: boolean;
   supplierName: string | null;
+  /** The drinks the record touched, sorted by name. */
+  productNames: string[];
+  /** The selling price of a price record, in minor units. */
+  priceMinor: number | null;
 };
-export type RecordDetail = RecordSummary & {
+export type RecordDetail = Omit<RecordSummary, "productNames" | "priceMinor"> & {
   note: string | null; backdatingReason: string | null;
   price: { productId: string; amountMinor: number; effectiveDate: string } | null;
   bottleAction: { productId: string; bottleId: string } | null;

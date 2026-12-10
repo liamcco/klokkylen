@@ -6,10 +6,9 @@ import { formatPrice } from "~/catalogue/format";
 import { bottleLabel, formatCentilitres } from "~/liquor/format";
 import { ApiError } from "~/shared/api";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
-import { Badge } from "~/shared/ui/badge";
 import { Button } from "~/shared/ui/button";
 import { AppDialog } from "~/shared/ui/dialog";
-import { Disclosure } from "~/shared/ui/disclosure";
+import { Chip, Chips, Delta, Facts, Row, Rows, SectionHeading, Time, VoidedNotice, signed } from "~/records/detail-ui";
 import { Form } from "~/shared/ui/form";
 import { Textarea } from "~/shared/ui/textarea";
 import { localDeviceStorage } from "~/stock-purchases/purchase-draft";
@@ -18,16 +17,6 @@ import { stockCountQuery } from "./api";
 import { keepStockCountDraft, stockCountDraftFrom } from "./count-draft";
 import { isLargeDifference } from "./count-review";
 import { voidStockCountOptions } from "./mutations";
-
-const dateTime = new Intl.DateTimeFormat("sv-SE", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Oslo" });
-
-function CountTime({ value }: { value: string }) {
-  return <time dateTime={value}>{dateTime.format(new Date(value))}</time>;
-}
-
-function signed(value: number) {
-  return value > 0 ? `+${value}` : String(value);
-}
 
 function VoidStockCount({ count, redo, onClose, onVoided }: {
   count: StockCount;
@@ -95,85 +84,64 @@ export function CountDetails({ id, inline, onRedo }: {
     onRedo?.();
   }
   return (
-    <div className="grid gap-3 text-sm">
-      {voided && <Alert>
-        <AlertTitle>
-          Makulerad{stockCount.voidedAt && <> <CountTime value={stockCount.voidedAt} /></>}
-          {stockCount.voidedBy && ` av ${stockCount.voidedBy}`}
-        </AlertTitle>
-        {stockCount.voidReason && <p className="whitespace-pre-wrap wrap-anywhere">Anledning: {stockCount.voidReason}</p>}
-      </Alert>}
-      <div className="flex flex-wrap gap-2">
-        <Badge variant="secondary">{stockCount.partial ? "Delinventering" : "Hel inventering"}</Badge>
-        {report && <Badge variant="secondary">Från rapport</Badge>}
-      </div>
-      <div>
-        <p className="text-muted-foreground">Räknades <CountTime value={stockCount.effectiveAt} /></p>
-        <p className="text-muted-foreground">Sparad <CountTime value={stockCount.recordedAt} />{stockCount.savedBy && ` av ${stockCount.savedBy}`}</p>
-      </div>
-      {stockCount.backdatingReason && <p className="whitespace-pre-wrap wrap-anywhere text-muted-foreground">
-        Anledning till sen registrering: {stockCount.backdatingReason}
-      </p>}
-      {report && <p className="text-muted-foreground">
-        <strong>{report.decision === "confirmed" ? "Slut bekräftat." : "Dryck fanns kvar."}</strong>{" "}
-        Rapporterad <CountTime value={report.reportedAt} />{report.reportedBy && ` av ${report.reportedBy}`}.
-      </p>}
-      <ul className={`divide-y rounded-lg border px-3 ${voided ? "line-through decoration-muted-foreground opacity-70" : ""}`}>
-        {stockCount.bottles.map((bottle) => <li key={bottle.bottleId} className="grid gap-1 py-3">
-          <h3 className="font-semibold">{bottle.productName} · {bottleLabel(bottle.bottleId)}</h3>
-          <p className="tabular-nums">
-            Uppskattat <strong><BottleFill remainingMl={bottle.remainingMl} volumeMl={bottle.volumeMl} /></strong>
-            {bottle.found && " · Hittad flaska"}
-            {bottle.expectedMl !== null && <>
-              {" · "}Förväntat <BottleFill remainingMl={bottle.expectedMl} volumeMl={bottle.volumeMl} />
-              {" · "}Skillnad {(bottle.differenceMl ?? 0) > 0 && "+"}{formatCentilitres(bottle.differenceMl ?? 0)}
-            </>}
-          </p>
-        </li>)}
-        {stockCount.items.map((item) => {
-          const large = item.expectedQuantity !== null && item.difference !== null &&
-            isLargeDifference(item.expectedQuantity, item.difference);
-          return <li key={item.productId} className="grid gap-1 py-3">
-            <h3 className="break-words font-semibold">{item.productName}</h3>
-            <p className="tabular-nums">
-              Räknat <strong>{item.quantity}</strong>
-              {item.openingStock && " · Ingående lager"}
-              {!item.openingStock && item.expectedQuantity !== null && <>
-                {" · "}Förväntat {item.expectedQuantity}
-                {" · "}<span className={large ? "font-semibold text-destructive" : undefined}>Skillnad {signed(item.difference ?? 0)}</span>
-              </>}
-            </p>
-            {item.openingStock && item.unitCostMinor !== null && <p className="text-muted-foreground tabular-nums">
-              Inköpspris {formatPrice(item.unitCostMinor)} per styck
+    <div className="grid gap-4 text-sm">
+      {voided && <VoidedNotice at={stockCount.voidedAt} by={stockCount.voidedBy} reason={stockCount.voidReason} />}
+      <Chips>
+        <Chip>{stockCount.partial ? "Delinventering" : "Hel inventering"}</Chip>
+        {report && <Chip>Från rapport</Chip>}
+      </Chips>
+      <Facts items={[
+        { label: "Räknades", value: <Time value={stockCount.effectiveAt} /> },
+        { label: "Sparad", value: <><Time value={stockCount.recordedAt} />{stockCount.savedBy && <span className="block text-xs font-normal text-muted-foreground">av {stockCount.savedBy}</span>}</> },
+        stockCount.backdatingReason && { label: "Anledning till sen registrering", value: stockCount.backdatingReason, wide: true },
+        report && {
+          label: "Rapport", wide: true,
+          value: <>{report.decision === "confirmed" ? "Slut bekräftat" : "Dryck fanns kvar"}
+            <span className="block text-xs font-normal text-muted-foreground">Rapporterad <Time value={report.reportedAt} />{report.reportedBy && ` av ${report.reportedBy}`}</span></>,
+        },
+        stockCount.note && { label: "Anteckning", value: stockCount.note, wide: true },
+      ]} />
+      <div className="grid gap-2">
+        <SectionHeading>Räknade drycker</SectionHeading>
+        <Rows voided={voided}>
+          {stockCount.bottles.map((bottle) => <Row key={bottle.bottleId}>
+            <div className="min-w-0">
+              <strong className="wrap-anywhere">{bottle.productName}</strong>
+              <p className="text-xs text-muted-foreground">{bottleLabel(bottle.bottleId)}{bottle.found && " · Hittad flaska"}</p>
+            </div>
+            <strong className="tabular-nums"><BottleFill remainingMl={bottle.remainingMl} volumeMl={bottle.volumeMl} /></strong>
+            {bottle.expectedMl !== null && <p className="col-span-2 flex flex-wrap items-center gap-x-2 text-muted-foreground tabular-nums">
+              Förväntat <BottleFill remainingMl={bottle.expectedMl} volumeMl={bottle.volumeMl} />
+              <Delta direction={bottle.differenceMl ?? 0}>{(bottle.differenceMl ?? 0) > 0 && "+"}{formatCentilitres(bottle.differenceMl ?? 0)}</Delta>
             </p>}
-            {item.unknownCost && <p className="font-medium text-destructive">Inköpspris saknas. Lagret värderas till 0 kr.</p>}
-            {item.note && <p className="whitespace-pre-wrap break-words">{item.note}</p>}
-          </li>;
-        })}
-      </ul>
-      {stockCount.note && <p className="whitespace-pre-wrap wrap-anywhere">{stockCount.note}</p>}
-      {stockCount.movements.length > 0 && <Disclosure inline={inline} label="Lagersaldo" summaryClassName="w-fit cursor-pointer font-medium">
-        <ul className="mt-2 grid gap-2">
-          {stockCount.movements.map(({ productId, bottleId, quantity, balanceBefore, balanceAfter, averageCostAfterMinor }) => {
-            const bottle = stockCount.bottles.find((item) => item.bottleId === bottleId);
-            const name = bottle?.productName ?? stockCount.items.find((item) => item.productId === productId)?.productName ?? productId;
-            return <li key={bottleId ?? productId}>
-              <strong className="wrap-anywhere">{name}{bottleId && ` · ${bottleLabel(bottleId)}`}</strong>
-              <p className="tabular-nums">{bottle
-                ? <>{formatCentilitres(balanceBefore)} → {formatCentilitres(balanceAfter)} i lager ({quantity > 0 && "+"}{formatCentilitres(quantity)})
-                  {" · "}Snittkostnad {formatPrice(averageCostAfterMinor * 10)} per cl</>
-                : <>{balanceBefore} → {balanceAfter} i lager ({signed(quantity)}) · Snittkostnad {formatPrice(averageCostAfterMinor)}</>}
-              </p>
-            </li>;
+          </Row>)}
+          {stockCount.items.map((item) => {
+            const large = item.expectedQuantity !== null && item.difference !== null &&
+              isLargeDifference(item.expectedQuantity, item.difference);
+            return <Row key={item.productId}>
+              <strong className="min-w-0 wrap-anywhere">{item.productName}</strong>
+              <strong className="text-base tabular-nums">{item.quantity}</strong>
+              {(item.openingStock || item.expectedQuantity !== null) && <p className="col-span-2 flex flex-wrap items-center gap-x-2 text-muted-foreground tabular-nums">
+                {item.openingStock ? "Ingående lager" : <>
+                  Förväntat {item.expectedQuantity}
+                  <Delta direction={item.difference ?? 0} className={large ? "ring-1 ring-destructive/40" : undefined}>{signed(item.difference ?? 0)}</Delta>
+                </>}
+              </p>}
+              {item.openingStock && item.unitCostMinor !== null && <p className="col-span-2 text-xs text-muted-foreground tabular-nums">
+                Inköpspris {formatPrice(item.unitCostMinor)} per styck
+              </p>}
+              {item.unknownCost && <p className="col-span-2 font-medium text-destructive">Inköpspris saknas. Lagret värderas till 0 kr.</p>}
+              {item.note && <p className="col-span-2 whitespace-pre-wrap break-words">{item.note}</p>}
+            </Row>;
           })}
-        </ul>
-      </Disclosure>}
-      {onRedo && <div className="flex flex-wrap gap-2">
+        </Rows>
+      </div>
+      {onRedo && <div className="dialog-actions">
         {voided
           ? <Button type="button" variant="outline" className="h-11" onClick={redo}>Gör om</Button>
           : <>
-            <Button type="button" variant="outline" className="h-11" onClick={() => setVoiding("redo")}>Makulera och gör om</Button>
             <Button type="button" variant="ghost" className="h-11" onClick={() => setVoiding("void")}>Makulera</Button>
+            <Button type="button" variant="outline" className="h-11" onClick={() => setVoiding("redo")}>Makulera och gör om</Button>
           </>}
       </div>}
       {voiding && <VoidStockCount count={stockCount} redo={voiding === "redo"} onClose={() => setVoiding(null)}

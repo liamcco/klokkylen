@@ -205,7 +205,6 @@ integrationTest("values liquor bottles at their own cost whether opened or unope
   }
 });
 
-// Inventory history values every event in the range, which takes seconds once the full suite has filled the database.
 integrationTest("values cans and glass bottles together and estimates their profit separately from liquor", async () => {
   const now = Date.now();
   const daysAgo = (days: number) => new Date(now - days * 86_400_000).toISOString();
@@ -225,7 +224,7 @@ integrationTest("values cans and glass bottles together and estimates their prof
     initialPrice: { effectiveDate: priceDate, amountMinor: 1000 },
   });
   const liquor = await post("/products", {
-    name: "Shot valuation " + crypto.randomUUID(), kind: "liquor", barcodes: [], volumeMl: 500, alcoholByVolume: 32,
+    name: "Shot valuation " + crypto.randomUUID(), kind: "liquor", barcodes: [], volumeMl: 500, alcoholByVolume: 32, pourMl: 50,
   });
   await post("/stock-counts", {
     effectiveAt: openedAt, partial: true, backdatingReason: "Counted before tracking started",
@@ -236,7 +235,11 @@ integrationTest("values cans and glass bottles together and estimates their prof
     items: [{ productId: can, quantity: 3 }, { productId: glassBottle, quantity: 3 }],
   });
   await buyBottles(liquor, openedAt, 2, 20000);
-  await emptyBottle(liquor, closedAt);
+  const [countedBottle, emptiedBottle] = await bottlesOf(liquor);
+  await post("/stock-counts", {
+    effectiveAt: closedAt, partial: true, items: [], bottles: [{ bottleId: countedBottle!.id, remainingMl: 100 }],
+  });
+  await post(`/liquor/bottles/${emptiedBottle!.id}/emptying`, { effectiveAt: closedAt });
 
   const after = await valuation();
   expect(after.inventory.drinks.purchaseValueMinor).toBeCloseTo(before.inventory.drinks.purchaseValueMinor + 900, 6);
@@ -244,33 +247,84 @@ integrationTest("values cans and glass bottles together and estimates their prof
     stockSize: before.inventory.drinks.stockSize + 6,
     sellingValueMinor: before.inventory.drinks.sellingValueMinor + 4500,
   });
-  expect(after.inventory.liquor.stockSize).toBeCloseTo(before.inventory.liquor.stockSize + 10.52, 6);
+  expect(after.inventory.liquor.stockSize).toBeCloseTo(before.inventory.liquor.stockSize + 2.104, 6);
   expect(after.inventory.liquor).toMatchObject({
-    purchaseValueMinor: before.inventory.liquor.purchaseValueMinor + 10000,
-    sellingValueMinor: before.inventory.liquor.sellingValueMinor + 25000,
+    purchaseValueMinor: before.inventory.liquor.purchaseValueMinor + 2000,
+    sellingValueMinor: before.inventory.liquor.sellingValueMinor + 4000,
   });
   setSystemTime(Date.now() - 60_000);
   const history = await recent().finally(() => setSystemTime());
   expect(history.points.at(-1)?.inventory).toEqual(after.inventory);
   expect(history.estimatedProfit.drinks.amountMinor).toBe((baseline.estimatedProfit.drinks.amountMinor ?? 0) + 2400);
   const expectedLiquorProfit = {
-    amountMinor: (baseline.estimatedProfit.liquor.amountMinor ?? 0) + 10000,
+    amountMinor: (baseline.estimatedProfit.liquor.amountMinor ?? 0) + 8000,
+    unrecordedSales: baseline.estimatedProfit.liquor.unrecordedSales + 400,
     unvalued: baseline.estimatedProfit.liquor.unvalued,
   };
   expect(history.estimatedProfit.liquor).toEqual(expectedLiquorProfit);
 
   const atEmptying = await valuation(closedAt);
   await post(`/products/${liquor}/prices`, { effectiveDate: daysAgo(1).slice(0, 10), amountMinor: 2500 });
-  expect((await valuation()).inventory.liquor.sellingValueMinor).toBe(after.inventory.liquor.sellingValueMinor + 6250);
+  expect((await valuation()).inventory.liquor.sellingValueMinor).toBe(after.inventory.liquor.sellingValueMinor + 1000);
   expect((await valuation(closedAt)).inventory.liquor.sellingValueMinor).toBe(atEmptying.inventory.liquor.sellingValueMinor);
   expect((await recent()).estimatedProfit.liquor).toEqual(expectedLiquorProfit);
 
   await post(`/products/${liquor}/prices`, { effectiveDate: priceDate, amountMinor: 3000 });
   const repriced = await recent();
-  expect(repriced.points.at(-1)?.inventory.liquor.sellingValueMinor).toBe(after.inventory.liquor.sellingValueMinor + 6250);
-  expect((await valuation(closedAt)).inventory.liquor.sellingValueMinor).toBe(atEmptying.inventory.liquor.sellingValueMinor + 12500);
+  expect(repriced.points.at(-1)?.inventory.liquor.sellingValueMinor).toBe(after.inventory.liquor.sellingValueMinor + 1000);
+  expect((await valuation(closedAt)).inventory.liquor.sellingValueMinor).toBe(atEmptying.inventory.liquor.sellingValueMinor + 2000);
   expect(repriced.estimatedProfit.liquor).toEqual({
-    amountMinor: expectedLiquorProfit.amountMinor + 10000,
+    amountMinor: expectedLiquorProfit.amountMinor + 8000,
+    unrecordedSales: expectedLiquorProfit.unrecordedSales,
     unvalued: expectedLiquorProfit.unvalued,
   });
-}, 30_000);
+});
+
+integrationTest("Allt groups movements by Oslo day and matches Lagervärde at each point", async () => {
+  const buyAt = "2026-03-28T16:00:00.000Z";
+  const countAt = "2026-03-28T20:00:00.000Z";
+  const closes = ["2026-03-28T22:59:59.999Z", "2026-03-29T21:59:59.999Z"];
+  const drink = await register(500);
+  await post("/stock-purchases", {
+    effectiveAt: buyAt, backdatingReason: "History test",
+    lines: [{ productId: drink, quantity: 10, netAmountMinor: 1000 }],
+  });
+  await post("/stock-counts", {
+    effectiveAt: countAt, partial: true, backdatingReason: "History test",
+    items: [{ productId: drink, quantity: 7 }],
+  });
+  const price = await post(`/products/${drink}/prices`, { effectiveDate: "2026-03-29", amountMinor: 600 });
+
+  const statements: string[] = [];
+  const historyClient = postgres(url!, { debug: (_connection, query) => statements.push(query) });
+  try {
+    const historyApp = createApp(historyClient, signedInAsAdmin);
+    async function allHistory() {
+      const response = await historyApp.request("/api/history?range=all");
+      expect(response.status).toBe(200);
+      return await response.json() as InventoryHistory;
+    }
+
+    const history = await allHistory();
+    expect(statements.filter((query) => !query.includes("pg_catalog."))).toHaveLength(1);
+    const dates = history.points.map(({ at }) => new Date(at).toISOString());
+    expect(dates).toEqual(expect.arrayContaining(closes));
+    expect(dates).not.toContain(buyAt);
+    expect(dates).not.toContain(countAt);
+    for (const point of history.points) {
+      const at = new Date(point.at).toISOString();
+      const value = await valuation(at);
+      expect(point.inventory).toEqual(value.inventory);
+    }
+
+    expect((await app.request(`/api/records/${price}/void`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reason: "Wrong price" }),
+    })).status).toBe(200);
+    const restated = await allHistory();
+    const latest = restated.points.at(-1)!;
+    expect(latest.inventory).toEqual((await valuation(new Date(latest.at).toISOString())).inventory);
+    expect(latest.inventory.drinks.sellingValueMinor).toBe(history.points.at(-1)!.inventory.drinks.sellingValueMinor - 700);
+  } finally {
+    await historyClient.end();
+  }
+});

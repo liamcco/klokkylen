@@ -9,7 +9,7 @@ export function readHistoryRange(value: unknown) {
 }
 
 export const historyRangeLabels: Record<HistoryRange, string> = {
-  "24h": "24 h", "7": "7 dagar", "30": "30 dagar", "90": "90 dagar", "365": "365 dagar", all: "Hela perioden",
+  "24h": "24 h", "7": "7 dagar", "30": "30 dagar", "90": "90 dagar", "365": "365 dagar", all: "Allt",
 };
 
 export const historyEventKinds = [
@@ -119,6 +119,8 @@ export type InventoryHistory = {
 
 export type EstimatedProfit = {
   amountMinor: number | null;
+  /** Unit drinks in units, liquor in millilitres. */
+  unrecordedSales: number;
   unvalued: number;
 };
 

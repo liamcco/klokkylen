@@ -156,7 +156,7 @@ export function HistoryChart({ kind, view, history, selected, onSelect }: {
 
   const displayed = (selected ?? history.points.at(-1))?.inventory[view];
   const start = history.points[0]?.inventory[view];
-  const summary = selected ? "Värden vid vald händelse" : "Förändring under perioden";
+  const summary = selected ? "Värden vid vald tidpunkt" : "Förändring under perioden";
 
   function summaryValue(key: keyof InventoryFigures) {
     const value = displayed?.[key];

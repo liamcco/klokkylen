@@ -2,7 +2,7 @@ import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { Hono } from "hono";
 import { readHistoryRange } from "@klokkylen/contracts/history";
 import { RequestError } from "../http-input";
-import { inventoryHistory } from "./queries";
+import { inventoryHistory } from "./inventory";
 
 function rangeFrom(value = "30") {
   const range = readHistoryRange(value);

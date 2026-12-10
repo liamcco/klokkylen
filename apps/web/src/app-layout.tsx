@@ -112,7 +112,11 @@ export function AppLayout() {
   return (
     <>
       <header className="sticky top-0 z-20 border-b bg-card">
-        <div className="layout-width flex items-center justify-end py-2">
+        <div className="layout-width flex items-center justify-between gap-2 py-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <Link to="/" className="truncate text-base font-semibold tracking-tight">Klokkylen</Link>
+            <Badge variant="secondary">Beta</Badge>
+          </div>
           {session.admin ? <AdminMenu name={session.name} /> : <AccountActions name={session.name} />}
         </div>
       </header>

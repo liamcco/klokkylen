@@ -86,9 +86,6 @@ export function FridgePage() {
 
   return (
     <>
-      <header className="mb-5">
-        <h1>Klokkylen</h1>
-      </header>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div role="group" aria-label="Visning" className="flex w-fit gap-1 rounded-full bg-muted p-1">
           <Button size="sm" className="px-1.5 sm:px-3" variant={view === "fridge" ? "default" : "ghost"} aria-pressed={view === "fridge"}

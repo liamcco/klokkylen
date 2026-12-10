@@ -3,7 +3,7 @@ import { useMutation } from "@tanstack/react-query";
 import { containers, maxProductDescriptionLength, maxProductImageUrlLength, maxProductUrlLength, matchesProductImageSource, productImageSource, shelves } from "@klokkylen/contracts/catalogue";
 import type { Product, ProductDetails } from "@klokkylen/contracts/catalogue";
 import { maxStockQuantity } from "@klokkylen/contracts/stock-counts";
-import { decimal, requiredText } from "~/shared/form-validation";
+import { decimal, requiredText, wholeNumber } from "~/shared/form-validation";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
 import { FieldDescription } from "~/shared/ui/field";
@@ -48,6 +48,8 @@ export function ProductForm({ product, draft, today, refresh, onSave, onCancel }
     volume: initial?.volumeMl == null ? "" : String(initial.volumeMl / 10),
     abv: initial?.alcoholByVolume?.toString() ?? "",
     purchasePrice: initial?.purchasePriceMinor == null ? "" : (initial.purchasePriceMinor / 100).toFixed(2),
+    minLevel: initial?.minLevel?.toString() ?? "",
+    parLevel: initial?.parLevel?.toString() ?? "",
     imageUrl: initial?.imageUrl ?? "",
     productUrl: initial?.productUrl ?? "",
     barcodes: initial?.barcodes ?? [],
@@ -70,6 +72,8 @@ export function ProductForm({ product, draft, today, refresh, onSave, onCancel }
         container: isUnit ? data.container : null,
         volumeMl: volumeCl === null ? null : Math.round(volumeCl * 10),
         alcoholByVolume: readOptionalDecimal(data.abv, "en alkoholhalt", 2),
+        minLevel: isUnit && data.minLevel.trim() ? Number(data.minLevel) : null,
+        parLevel: isUnit && data.parLevel.trim() ? Number(data.parLevel) : null,
         imageUrl: data.imageUrl.trim() || null,
         productUrl: data.productUrl.trim() || null,
         barcodes: barcode ? [...data.barcodes, barcode] : data.barcodes,
@@ -162,6 +166,22 @@ export function ProductForm({ product, draft, today, refresh, onSave, onCancel }
             {(field) => <FormInput field={field} label="Inköpspris (SEK)"
               control={{ inputMode: "decimal" }} />}
           </form.Field>
+          {isUnit && <div className="grid grid-cols-2 gap-4">
+            <form.Field name="minLevel" validators={{ onSubmit: ({ value }) => wholeNumber(value, 0, maxStockQuantity, false) }}>
+              {(field) => <FormInput field={field} label="Miniminivå (valfri)" descriptionId="min-level-hint"
+                control={{ inputMode: "numeric" }}
+                description={<FieldDescription id="min-level-hint">Visas i Att köpa vid eller under nivån.</FieldDescription>} />}
+            </form.Field>
+            <form.Field name="parLevel" validators={{ onSubmit: ({ value, fieldApi }) =>
+              wholeNumber(value, 1, maxStockQuantity, false) ??
+              (value.trim() && Number(value) <= Number(fieldApi.form.getFieldValue("minLevel") || 0)
+                ? "Påfyllningsnivån måste vara högre än miniminivån." : undefined)
+            }}>
+              {(field) => <FormInput field={field} label="Påfyllningsnivå (valfri)" descriptionId="par-level-hint"
+                control={{ inputMode: "numeric" }}
+                description={<FieldDescription id="par-level-hint">Föreslagen mängd att köpa är nivån minus saldot.</FieldDescription>} />}
+            </form.Field>
+          </div>}
           <form.Field name="imageUrl" validators={{ onSubmit: ({ value }) =>
             value === product?.imageUrl && imageSource === productImageSource(product.kind, product.alcoholByVolume)
               ? undefined : urlError(value, imageSource),

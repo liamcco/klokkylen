@@ -30,6 +30,14 @@ function readProductUrl(value: unknown) {
   return url.href;
 }
 
+function readLevel(value: unknown) {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 0 || value > maxStockQuantity) {
+    throw new RequestError("Ange nivåer som hela tal från 0.");
+  }
+  return value;
+}
+
 function readTags(value: unknown) {
   if (value === undefined) return undefined;
   if (!Array.isArray(value) || value.length > maxProductTags) {
@@ -68,6 +76,14 @@ export function readProduct(
     defaultPurchasePriceMinor < 0 || defaultPurchasePriceMinor > maxStockQuantity
   )) {
     throw new RequestError("Ange ett giltigt inköpspris i SEK.");
+  }
+  const minLevel = readLevel(input.minLevel);
+  const parLevel = readLevel(input.parLevel);
+  if (kind === "liquor" && (minLevel !== null || parLevel !== null)) {
+    throw new RequestError("Miniminivå och påfyllningsnivå gäller bara drycker som säljs per burk eller flaska.");
+  }
+  if (parLevel !== null && parLevel <= (minLevel ?? 0)) {
+    throw new RequestError("Påfyllningsnivån måste vara högre än miniminivån.");
   }
   if (volumeMl !== null && (
     typeof volumeMl !== "number" || !Number.isInteger(volumeMl) || volumeMl < 1 || volumeMl > 2147483647
@@ -108,6 +124,8 @@ export function readProduct(
     imageUrl: unchangedImage ? undefined : readImageUrl(imageUrl, source),
     productUrl: readProductUrl(input.productUrl),
     defaultPurchasePriceMinor,
+    minLevel,
+    parLevel,
     barcodes,
     tagEntries: readTags(input.tags),
   };

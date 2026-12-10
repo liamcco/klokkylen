@@ -24,6 +24,10 @@ export type ProductDetails = {
   productUrl: string | null;
   /** Catalogue default for a future stock purchase, in SEK minor units per container excluding pant. */
   purchasePriceMinor: number | null;
+  /** Units at or below which a unit drink is listed in Att köpa. */
+  minLevel: number | null;
+  /** Units to restock up to; Att köpa suggests par minus balance. */
+  parLevel: number | null;
   barcodes: string[];
   tags: string[];
 };

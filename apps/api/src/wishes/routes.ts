@@ -1,10 +1,11 @@
-import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { Hono } from "hono";
 import { parseSystembolagetProduct } from "@klokkylen/contracts/wishes";
 import { signInRequired, type ViewerEnv } from "../auth/viewer";
 import { drinkWishes, wishGroups } from "../db/schema";
 import { RequestError, readBody, recordId } from "../http-input";
+import { activeWishes } from "./queries";
 
 export function wishRoutes(db: PostgresJsDatabase | undefined) {
   const routes = new Hono<ViewerEnv>();
@@ -36,17 +37,7 @@ export function wishRoutes(db: PostgresJsDatabase | undefined) {
     return c.json({ saved: true }, 201);
   });
 
-  routes.get("/", async (c) => {
-    const memberCount = sql<number>`count(*)::int`;
-    return c.json(await db.select({
-      id: wishGroups.id,
-      productNumber: wishGroups.productNumber,
-      productUrl: wishGroups.productUrl,
-      memberCount,
-    }).from(wishGroups).innerJoin(drinkWishes, eq(drinkWishes.groupId, wishGroups.id))
-      .where(active).groupBy(wishGroups.id)
-      .orderBy(desc(memberCount), asc(wishGroups.createdAt), asc(wishGroups.id)));
-  });
+  routes.get("/", async (c) => c.json(await activeWishes(db)));
 
   routes.post("/:id/archive", async (c) => {
     const accountId = c.get("viewer").accountId;

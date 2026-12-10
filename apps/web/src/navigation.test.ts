@@ -45,6 +45,8 @@ test("cold navigation loads each page's data once and warm navigation reuses it"
     expect(requests.splice(0).sort()).toEqual(["/api/history?range=30", "/api/valuation"]);
     await navigate("/admin/events?range=all");
     expect(requests.splice(0)).toEqual(["/api/history/events?range=all"]);
+    await navigate("/admin/shopping-list");
+    expect(requests.splice(0)).toEqual(["/api/shopping-list"]);
     await navigate("/");
     await navigate("/admin/stock-records");
     await navigate("/admin/inventory?range=30");

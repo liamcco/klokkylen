@@ -14,6 +14,7 @@ import { reportRoutes } from "./reports/routes";
 import { stockPurchaseRoutes } from "./stock-purchases/routes";
 import { stockCountRoutes } from "./stock-counts/routes";
 import { valuationRoutes } from "./valuation/routes";
+import { shoppingListRoutes } from "./shopping-list/routes";
 import { wishRoutes } from "./wishes/routes";
 import { createAccess } from "./auth";
 import { requireAccess, type ResolveViewer, type ViewerEnv } from "./auth/viewer";
@@ -45,6 +46,7 @@ export function createApp(client: ReturnType<typeof postgres> | undefined, { res
   app.route(stockCountPaths.base, stockCountRoutes(db));
   app.route("/reports", reportRoutes(db));
   app.route("/wishes", wishRoutes(db));
+  app.route("/shopping-list", shoppingListRoutes(db));
   app.route(stockPurchasePaths.base, stockPurchaseRoutes(db));
   app.route("/liquor", liquorRoutes(db));
   app.route("/valuation", valuationRoutes(db));

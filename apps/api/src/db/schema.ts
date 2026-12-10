@@ -32,8 +32,13 @@ export const products = klokkylen.table("products", {
   imageUrl: text("image_url"),
   productUrl: text("product_url"),
   defaultPurchasePriceMinor: integer("purchase_price_minor"),
+  minLevel: integer("min_level"),
+  parLevel: integer("par_level"),
   active: boolean().notNull().default(true),
 }, (table) => [
+  check("products_nonnegative_min_level", sql`${table.minLevel} >= 0`),
+  check("products_par_level_above_min", sql`${table.parLevel} > coalesce(${table.minLevel}, 0)`),
+  check("products_levels_on_units", sql`(${table.minLevel} is null and ${table.parLevel} is null) or ${table.kind} = 'unit'`),
   check("products_shelf_matches_kind", sql`(${table.kind} = 'unit') = (${table.shelf} is not null)`),
   check("products_container_matches_kind", sql`(${table.kind} = 'unit') = (${table.container} is not null)`),
   check("products_nonnegative_purchase_price", sql`${table.defaultPurchasePriceMinor} >= 0`),

@@ -1,0 +1,171 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "59e6c634-44ec-4a4b-b49c-429da2a43437",
+  "prevIds": [
+    "7879eb8e-7fac-4e49-87fd-fa7987a6acd9"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "klokkylen",
+        "products",
+        "min_level"
+      ],
+      "writes": [
+        "s|col|klokkylen.products.min_level",
+        "n|col|klokkylen.products.min_level",
+        "e|col|klokkylen.products.min_level"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.products",
+        "n|sch|klokkylen"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "klokkylen",
+        "products",
+        "par_level"
+      ],
+      "writes": [
+        "s|col|klokkylen.products.par_level",
+        "n|col|klokkylen.products.par_level",
+        "e|col|klokkylen.products.par_level"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.products",
+        "n|sch|klokkylen"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "products"
+      ],
+      "writes": [
+        "s|ck|klokkylen.products.products_nonnegative_min_level",
+        "n|ck|klokkylen.products.products_nonnegative_min_level",
+        "e|ck|klokkylen.products.products_nonnegative_min_level",
+        "n|con|klokkylen.products.products_nonnegative_min_level"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.products",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.products.min_level"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "products"
+      ],
+      "writes": [
+        "s|ck|klokkylen.products.products_par_level_above_min",
+        "n|ck|klokkylen.products.products_par_level_above_min",
+        "e|ck|klokkylen.products.products_par_level_above_min",
+        "n|con|klokkylen.products.products_par_level_above_min"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.products",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.products.par_level",
+        "n|col|klokkylen.products.min_level"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "products"
+      ],
+      "writes": [
+        "s|ck|klokkylen.products.products_levels_on_units",
+        "n|ck|klokkylen.products.products_levels_on_units",
+        "e|ck|klokkylen.products.products_levels_on_units",
+        "n|con|klokkylen.products.products_levels_on_units"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.products",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.products.min_level",
+        "n|col|klokkylen.products.par_level",
+        "n|col|klokkylen.products.kind"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "products",
+        "name": "min_level",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "products",
+        "name": "par_level",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "products",
+        "name": "products_nonnegative_min_level",
+        "value": "\"min_level\" >= 0",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "products",
+        "name": "products_par_level_above_min",
+        "value": "\"par_level\" > coalesce(\"min_level\", 0)",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "products",
+        "name": "products_levels_on_units",
+        "value": "(\"min_level\" is null and \"par_level\" is null) or \"kind\" = 'unit'",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

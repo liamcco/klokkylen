@@ -21,6 +21,10 @@ Selling prices are `price` records (voidable, posting no movements, saved by `le
 
 [Inventory valuation](../../apps/api/src/valuation/queries.ts) uses posted balances at the selected time. The **Burkar och flaskor** view covers drinks sold by the can or bottle. Liquor value uses each present bottle's remaining ml at its own cost per ml (bottle cost ÷ volume). Selling value uses the configured Shot size and the applicable price per Shot, which defaults to 20 SEK. The top-level selling value covers unit drinks. [Inventory history](../../apps/api/src/history/inventory.ts) rolls ledger changes up to Oslo day closes in a single query. The 24-hour view keeps intraday points. [Estimated profit](../../apps/api/src/history/profit.ts) reports stock count shortfalls as unrecorded sales. Each shortfall uses the selling price in effect at the count and the cost posted on the movement: a moving average for unit drinks and the individual bottle cost per ml for liquor. Händelser lists saved and voided records by effective time and retains movements at the time a record was voided.
 
+## Demo data and migrations
+
+The schema starts with one initial migration. On an empty migrated database, `DEMO_DATABASE_URL=... bun run db:seed:demo` creates sample records through the ledger posting services, including voids, backdated records, liquor fills and shopping levels. Use a disposable database; the seed refuses existing inventory.
+
 ## Change map
 
 Point `CATALOGUE_TEST_DATABASE_URL` at a disposable PostgreSQL database for the commands below. Apply migrations before running tests. See the [local development setup](../../README.md#local-development).

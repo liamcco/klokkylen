@@ -1,1 +1,0 @@
-ALTER TABLE "klokkylen"."stock_counts" ADD COLUMN "withdrawn_at" timestamp with time zone;

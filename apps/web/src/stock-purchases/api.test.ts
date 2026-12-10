@@ -95,7 +95,7 @@ test.skipIf(!available)("a receipt saved from the browser lists, reads back and 
       .rejects.toMatchObject({ status: 400, code: "FUTURE_EFFECTIVE_TIME", message: expect.stringContaining("fem minuter") });
     // Liquor arrives as bottles of the product's volume, so a liquor product without one is refused.
     const { id: liquor } = await catalogueRequest<{ id: string }>("", jsonRequest("POST", {
-      name: "Snaps " + crypto.randomUUID(), kind: "liquor", barcodes: [], initialPrice: { amountMinor: 0, effectiveDate: "2025-01-01" },
+      name: "Sprit " + crypto.randomUUID(), kind: "liquor", barcodes: [], initialPrice: { amountMinor: 0, effectiveDate: "2025-01-01" },
     }));
     await expect(saveStockPurchase({ effectiveAt, lines: [{ productId: liquor, quantity: 1, netAmountMinor: 100 }] }))
       .rejects.toMatchObject({ status: 400, code: "INVALID_INPUT" });

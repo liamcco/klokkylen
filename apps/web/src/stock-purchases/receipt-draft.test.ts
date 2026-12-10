@@ -29,7 +29,7 @@ test("a scanner handoff keeps leading zeroes and transfers quantity and exact ö
     const { liquorBarcode } = readStockRecordsSearch(search);
     expect(liquorBarcode).toBe(barcode);
     expect(findStockPurchaseScan([], liquorBarcode!)).toEqual({ barcode });
-    const registered = { id: "snaps", barcodes: [barcode] };
+    const registered = { id: "sprit", barcodes: [barcode] };
     expect(findStockPurchaseScan([registered], liquorBarcode!)).toEqual({ product: registered });
 
     const scanned = applyStockPurchaseScan([draftLine()], registered.id, "3", "10,07")!;
@@ -37,7 +37,7 @@ test("a scanner handoff keeps leading zeroes and transfers quantity and exact ö
     expect(rescanned).toHaveLength(1);
     expect(rescanned[0]?.key).toBe(scanned[0]?.key);
     expect(receiptAmounts(rescanned.map((draft) => ({ draft, isCan: false })))).toMatchObject({
-      recorded: 4028, totalPant: 0, amounts: [{ submitted: { productId: "snaps", quantity: 4, netAmountMinor: 4028 } }],
+      recorded: 4028, totalPant: 0, amounts: [{ submitted: { productId: "sprit", quantity: 4, netAmountMinor: 4028 } }],
     });
   }
 });

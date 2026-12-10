@@ -49,7 +49,7 @@ function generateHistory(firstDay: number) {
   // Liquor bottles arrive on Inköp. Each product's bottles are emptied in arrival order.
   const bottles: { productId: string; openedAt: Date | null; emptiedAt: Date | null; poursRemaining: number }[] = [];
   const bottleActions: { bottle: (typeof bottles)[number]; kind: "bottle-opening" | "bottle-emptying"; at: Date; voidReason?: string }[] = [];
-  let inferredCanSales = 0;
+  let unrecordedCanSales = 0;
   let refundablePant = 0;
 
   function countStock(countedAt: Date, opening = false) {
@@ -64,11 +64,11 @@ function generateHistory(firstDay: number) {
       openingUnitCostMinor: opening ? can.costMinor : null,
     }));
     counts.push({
-      effectiveAt: countedAt, partial: false, items, note: null, backdatingReason: "Demo history",
+      effectiveAt: countedAt, partial: true, items, note: null, backdatingReason: "Demo history",
       miscounted: !opening && randomInt(1, 3) === 1,
     });
     for (const can of cans) {
-      inferredCanSales += Math.max(0, can.expectedStock - can.onHand);
+      unrecordedCanSales += Math.max(0, can.expectedStock - can.onHand);
       can.expectedStock = can.onHand;
     }
   }
@@ -196,7 +196,7 @@ function generateHistory(firstDay: number) {
   }
 
   return {
-    catalogue, canPrices, counts, deliveries, bottles, bottleActions, inferredCanSales,
+    catalogue, canPrices, counts, deliveries, bottles, bottleActions, unrecordedCanSales,
   };
 }
 
@@ -210,7 +210,7 @@ async function seedDemo(db: PostgresJsDatabase, firstDay: number) {
     if (result?.hasInventory) throw new Error("Demo seed requires an empty Klokkylen database.");
 
     await tx.insert(products).values(data.catalogue.map(({ id, name, kind, shelf, container, volumeMl, alcoholByVolume, imageUrl, source, costMinor }) =>
-      ({ id, name, kind, shelf, container, volumeMl, alcoholByVolume, imageUrl, productUrl: source, defaultPurchasePriceMinor: costMinor, pourMl: kind === "liquor" ? defaultPourMl : null })));
+      ({ id, name, kind, shelf, container, volumeMl, alcoholByVolume, imageUrl, productUrl: source, defaultPurchasePriceMinor: costMinor, pourMl: kind === "liquor" ? defaultPourMl : null, minLevel: kind === "unit" ? 10 : null, parLevel: kind === "unit" ? 30 : null })));
     for (const price of data.canPrices) await savePrice(tx, price);
     // Records post in the order they happened, so nothing is re-posted. A bottle's arrival, on an Inköp, comes before
     // the actions on it, and each product's bottles arrived in the same order as the generated ones.
@@ -219,7 +219,7 @@ async function seedDemo(db: PostgresJsDatabase, firstDay: number) {
       if (!bottleIds.has(bottle)) {
         const posted = await productLiquorBottles(tx, bottle.productId);
         data.bottles.filter(({ productId }) => productId === bottle.productId)
-          .forEach((generated, index) => bottleIds.set(generated, posted[index]!.id));
+          .forEach((generated, index) => { if (posted[index]) bottleIds.set(generated, posted[index].id); });
       }
       return bottleIds.get(bottle)!;
     }
@@ -243,10 +243,29 @@ async function seedDemo(db: PostgresJsDatabase, firstDay: number) {
       } })),
     ].sort((a, b) => a.at.valueOf() - b.at.valueOf());
     for (const { save } of saves) await save();
+
+    // These late entries exercise replay against the already saved history.
+    const unit = data.catalogue.find((drink) => drink.kind === "unit")!;
+    const liquor = data.catalogue.find((drink) => drink.kind === "liquor")!;
+    const present = (await productLiquorBottles(tx, liquor.id)).find((bottle) => bottle.remainingMl > 0)!;
+    const recent = new Date(firstDay + (days - 1) * dayMs + 12 * hourMs);
+    await post(tx, {
+      kind: "waste", effectiveAt: new Date(firstDay + 2 * dayMs), backdatingReason: "Receipt found later",
+      note: "A broken can discovered after the count.", accountId: null, wasteReason: "broken",
+      lines: [{ productId: unit.id, quantity: 1, unitCostMinor: null, note: null }],
+    });
+    await post(tx, {
+      kind: "representation", effectiveAt: recent, backdatingReason: "Demo history", note: "Drinks for a club event.", accountId: null,
+      lines: [{ productId: unit.id, quantity: 2, unitCostMinor: null, note: null }],
+    });
+    await saveStockCount(tx, {
+      effectiveAt: recent, partial: true, items: [], bottles: [{ bottleId: present.id, remainingMl: Math.round(present.volumeMl * 0.6) }],
+      note: "Estimated bottle fill.", backdatingReason: "Demo history",
+    }, null);
   });
 
   console.log(`Seeded ${days} days with ${data.catalogue.length} products, ${data.deliveries.length} stockPurchases, ${data.counts.length} stock counts, and ${data.bottles.length} liquor bottles.`);
-  console.log(`${data.inferredCanSales} unrecorded can sales, ${data.counts.filter(({ miscounted }) => miscounted).length} voided stock counts, and ${data.bottleActions.length} liquor bottle actions.`);
+  console.log(`${data.unrecordedCanSales} unrecorded can sales, ${data.counts.filter(({ miscounted }) => miscounted).length} voided stock counts, and ${data.bottleActions.length} liquor bottle actions.`);
 }
 
 const databaseUrl = process.env.DEMO_DATABASE_URL;

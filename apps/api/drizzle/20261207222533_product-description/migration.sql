@@ -1,1 +1,0 @@
-ALTER TABLE "klokkylen"."products" ADD COLUMN "description" text;

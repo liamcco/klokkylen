@@ -1,0 +1,4995 @@
+{
+  "type": "base",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "61e08811-448b-4fd9-9b95-53f50d5f4456",
+  "prevIds": [
+    "00000000-0000-0000-0000-000000000000"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_schema",
+      "statementTarget": [
+        "schema",
+        "klokkylen"
+      ],
+      "writes": [
+        "s|sch|klokkylen",
+        "n|sch|klokkylen",
+        "e|sch|klokkylen"
+      ]
+    },
+    {
+      "statementType": "create_enum",
+      "statementTarget": [
+        "enum",
+        "klokkylen",
+        "container"
+      ],
+      "writes": [
+        "s|enum|klokkylen.container",
+        "n|enum|klokkylen.container",
+        "e|enum|klokkylen.container",
+        "n|type|klokkylen.container"
+      ],
+      "reads": [
+        "n|sch|klokkylen"
+      ]
+    },
+    {
+      "statementType": "create_enum",
+      "statementTarget": [
+        "enum",
+        "klokkylen",
+        "product_kind"
+      ],
+      "writes": [
+        "s|enum|klokkylen.product_kind",
+        "n|enum|klokkylen.product_kind",
+        "e|enum|klokkylen.product_kind",
+        "n|type|klokkylen.product_kind"
+      ],
+      "reads": [
+        "n|sch|klokkylen"
+      ]
+    },
+    {
+      "statementType": "create_enum",
+      "statementTarget": [
+        "enum",
+        "klokkylen",
+        "record_kind"
+      ],
+      "writes": [
+        "s|enum|klokkylen.record_kind",
+        "n|enum|klokkylen.record_kind",
+        "e|enum|klokkylen.record_kind",
+        "n|type|klokkylen.record_kind"
+      ],
+      "reads": [
+        "n|sch|klokkylen"
+      ]
+    },
+    {
+      "statementType": "create_enum",
+      "statementTarget": [
+        "enum",
+        "klokkylen",
+        "record_status"
+      ],
+      "writes": [
+        "s|enum|klokkylen.record_status",
+        "n|enum|klokkylen.record_status",
+        "e|enum|klokkylen.record_status",
+        "n|type|klokkylen.record_status"
+      ],
+      "reads": [
+        "n|sch|klokkylen"
+      ]
+    },
+    {
+      "statementType": "create_enum",
+      "statementTarget": [
+        "enum",
+        "klokkylen",
+        "shelf"
+      ],
+      "writes": [
+        "s|enum|klokkylen.shelf",
+        "n|enum|klokkylen.shelf",
+        "e|enum|klokkylen.shelf",
+        "n|type|klokkylen.shelf"
+      ],
+      "reads": [
+        "n|sch|klokkylen"
+      ]
+    },
+    {
+      "statementType": "create_enum",
+      "statementTarget": [
+        "enum",
+        "klokkylen",
+        "waste_reason"
+      ],
+      "writes": [
+        "s|enum|klokkylen.waste_reason",
+        "n|enum|klokkylen.waste_reason",
+        "e|enum|klokkylen.waste_reason",
+        "n|type|klokkylen.waste_reason"
+      ],
+      "reads": [
+        "n|sch|klokkylen"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "accounts"
+      ],
+      "writes": [
+        "s|tbl|klokkylen.accounts",
+        "n|tbl|klokkylen.accounts",
+        "e|tbl|klokkylen.accounts",
+        "n|rel|klokkylen.accounts",
+        "n|type|klokkylen.accounts",
+        "n|rel|klokkylen.accounts_pkey",
+        "n|rel|klokkylen.accounts_issuer_subject"
+      ],
+      "reads": [
+        "n|sch|klokkylen"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "catalogue_changes"
+      ],
+      "writes": [
+        "s|tbl|klokkylen.catalogue_changes",
+        "n|tbl|klokkylen.catalogue_changes",
+        "e|tbl|klokkylen.catalogue_changes",
+        "n|rel|klokkylen.catalogue_changes",
+        "n|type|klokkylen.catalogue_changes",
+        "n|rel|klokkylen.catalogue_changes_pkey"
+      ],
+      "reads": [
+        "n|sch|klokkylen"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "drink_hearts"
+      ],
+      "writes": [
+        "s|tbl|klokkylen.drink_hearts",
+        "n|tbl|klokkylen.drink_hearts",
+        "e|tbl|klokkylen.drink_hearts",
+        "n|rel|klokkylen.drink_hearts",
+        "n|type|klokkylen.drink_hearts",
+        "n|rel|klokkylen.drink_hearts_pkey"
+      ],
+      "reads": [
+        "n|sch|klokkylen"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "drink_wishes"
+      ],
+      "writes": [
+        "s|tbl|klokkylen.drink_wishes",
+        "n|tbl|klokkylen.drink_wishes",
+        "e|tbl|klokkylen.drink_wishes",
+        "n|rel|klokkylen.drink_wishes",
+        "n|type|klokkylen.drink_wishes",
+        "n|rel|klokkylen.drink_wishes_pkey"
+      ],
+      "reads": [
+        "n|sch|klokkylen"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "empty_reports"
+      ],
+      "writes": [
+        "s|tbl|klokkylen.empty_reports",
+        "n|tbl|klokkylen.empty_reports",
+        "e|tbl|klokkylen.empty_reports",
+        "n|rel|klokkylen.empty_reports",
+        "n|type|klokkylen.empty_reports",
+        "n|rel|klokkylen.empty_reports_pkey",
+        "n|rel|klokkylen.empty_reports_count_id_key"
+      ],
+      "reads": [
+        "n|sch|klokkylen"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "inventory_operations"
+      ],
+      "writes": [
+        "s|tbl|klokkylen.inventory_operations",
+        "n|tbl|klokkylen.inventory_operations",
+        "e|tbl|klokkylen.inventory_operations",
+        "n|rel|klokkylen.inventory_operations",
+        "n|type|klokkylen.inventory_operations",
+        "n|rel|klokkylen.inventory_operations_pkey"
+      ],
+      "reads": [
+        "n|sch|klokkylen"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "liquor_bottles"
+      ],
+      "writes": [
+        "s|tbl|klokkylen.liquor_bottles",
+        "n|tbl|klokkylen.liquor_bottles",
+        "e|tbl|klokkylen.liquor_bottles",
+        "n|rel|klokkylen.liquor_bottles",
+        "n|type|klokkylen.liquor_bottles",
+        "n|rel|klokkylen.liquor_bottles_pkey"
+      ],
+      "reads": [
+        "n|sch|klokkylen"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "price_records"
+      ],
+      "writes": [
+        "s|tbl|klokkylen.price_records",
+        "n|tbl|klokkylen.price_records",
+        "e|tbl|klokkylen.price_records",
+        "n|rel|klokkylen.price_records",
+        "n|type|klokkylen.price_records",
+        "n|rel|klokkylen.price_records_pkey"
+      ],
+      "reads": [
+        "n|sch|klokkylen"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "product_balances"
+      ],
+      "writes": [
+        "s|tbl|klokkylen.product_balances",
+        "n|tbl|klokkylen.product_balances",
+        "e|tbl|klokkylen.product_balances",
+        "n|rel|klokkylen.product_balances",
+        "n|type|klokkylen.product_balances",
+        "n|rel|klokkylen.product_balances_pkey"
+      ],
+      "reads": [
+        "n|sch|klokkylen"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "product_barcodes"
+      ],
+      "writes": [
+        "s|tbl|klokkylen.product_barcodes",
+        "n|tbl|klokkylen.product_barcodes",
+        "e|tbl|klokkylen.product_barcodes",
+        "n|rel|klokkylen.product_barcodes",
+        "n|type|klokkylen.product_barcodes",
+        "n|rel|klokkylen.product_barcodes_pkey"
+      ],
+      "reads": [
+        "n|sch|klokkylen"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "product_tags"
+      ],
+      "writes": [
+        "s|tbl|klokkylen.product_tags",
+        "n|tbl|klokkylen.product_tags",
+        "e|tbl|klokkylen.product_tags",
+        "n|rel|klokkylen.product_tags",
+        "n|type|klokkylen.product_tags",
+        "n|rel|klokkylen.product_tags_pkey"
+      ],
+      "reads": [
+        "n|sch|klokkylen"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "products"
+      ],
+      "writes": [
+        "s|tbl|klokkylen.products",
+        "n|tbl|klokkylen.products",
+        "e|tbl|klokkylen.products",
+        "n|rel|klokkylen.products",
+        "n|type|klokkylen.products",
+        "n|rel|klokkylen.products_pkey"
+      ],
+      "reads": [
+        "n|sch|klokkylen",
+        "n|enum|klokkylen.product_kind",
+        "n|enum|klokkylen.shelf",
+        "n|enum|klokkylen.container"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "purchase_receipt_lines"
+      ],
+      "writes": [
+        "s|tbl|klokkylen.purchase_receipt_lines",
+        "n|tbl|klokkylen.purchase_receipt_lines",
+        "e|tbl|klokkylen.purchase_receipt_lines",
+        "n|rel|klokkylen.purchase_receipt_lines",
+        "n|type|klokkylen.purchase_receipt_lines",
+        "n|rel|klokkylen.purchase_receipt_lines_pkey"
+      ],
+      "reads": [
+        "n|sch|klokkylen"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "purchase_receipts"
+      ],
+      "writes": [
+        "s|tbl|klokkylen.purchase_receipts",
+        "n|tbl|klokkylen.purchase_receipts",
+        "e|tbl|klokkylen.purchase_receipts",
+        "n|rel|klokkylen.purchase_receipts",
+        "n|type|klokkylen.purchase_receipts",
+        "n|rel|klokkylen.purchase_receipts_pkey"
+      ],
+      "reads": [
+        "n|sch|klokkylen"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "record_lines"
+      ],
+      "writes": [
+        "s|tbl|klokkylen.record_lines",
+        "n|tbl|klokkylen.record_lines",
+        "e|tbl|klokkylen.record_lines",
+        "n|rel|klokkylen.record_lines",
+        "n|type|klokkylen.record_lines",
+        "n|rel|klokkylen.record_lines_pkey",
+        "n|rel|klokkylen.record_lines_position"
+      ],
+      "reads": [
+        "n|sch|klokkylen"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "records"
+      ],
+      "writes": [
+        "s|tbl|klokkylen.records",
+        "n|tbl|klokkylen.records",
+        "e|tbl|klokkylen.records",
+        "n|rel|klokkylen.records",
+        "n|type|klokkylen.records",
+        "n|rel|klokkylen.records_pkey"
+      ],
+      "reads": [
+        "n|sch|klokkylen",
+        "n|enum|klokkylen.record_kind",
+        "n|enum|klokkylen.record_status",
+        "n|enum|klokkylen.waste_reason"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "sessions"
+      ],
+      "writes": [
+        "s|tbl|klokkylen.sessions",
+        "n|tbl|klokkylen.sessions",
+        "e|tbl|klokkylen.sessions",
+        "n|rel|klokkylen.sessions",
+        "n|type|klokkylen.sessions",
+        "n|rel|klokkylen.sessions_pkey"
+      ],
+      "reads": [
+        "n|sch|klokkylen"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "stock_count_records"
+      ],
+      "writes": [
+        "s|tbl|klokkylen.stock_count_records",
+        "n|tbl|klokkylen.stock_count_records",
+        "e|tbl|klokkylen.stock_count_records",
+        "n|rel|klokkylen.stock_count_records",
+        "n|type|klokkylen.stock_count_records",
+        "n|rel|klokkylen.stock_count_records_pkey"
+      ],
+      "reads": [
+        "n|sch|klokkylen"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "stock_movements"
+      ],
+      "writes": [
+        "s|tbl|klokkylen.stock_movements",
+        "n|tbl|klokkylen.stock_movements",
+        "e|tbl|klokkylen.stock_movements",
+        "n|rel|klokkylen.stock_movements",
+        "n|type|klokkylen.stock_movements",
+        "n|rel|klokkylen.stock_movements_pkey",
+        "n|rel|klokkylen.stock_movements_sequence"
+      ],
+      "reads": [
+        "n|sch|klokkylen"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "suppliers"
+      ],
+      "writes": [
+        "s|tbl|klokkylen.suppliers",
+        "n|tbl|klokkylen.suppliers",
+        "e|tbl|klokkylen.suppliers",
+        "n|rel|klokkylen.suppliers",
+        "n|type|klokkylen.suppliers",
+        "n|rel|klokkylen.suppliers_pkey"
+      ],
+      "reads": [
+        "n|sch|klokkylen"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "tags"
+      ],
+      "writes": [
+        "s|tbl|klokkylen.tags",
+        "n|tbl|klokkylen.tags",
+        "e|tbl|klokkylen.tags",
+        "n|rel|klokkylen.tags",
+        "n|type|klokkylen.tags",
+        "n|rel|klokkylen.tags_pkey"
+      ],
+      "reads": [
+        "n|sch|klokkylen"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "wish_groups"
+      ],
+      "writes": [
+        "s|tbl|klokkylen.wish_groups",
+        "n|tbl|klokkylen.wish_groups",
+        "e|tbl|klokkylen.wish_groups",
+        "n|rel|klokkylen.wish_groups",
+        "n|type|klokkylen.wish_groups",
+        "n|rel|klokkylen.wish_groups_pkey"
+      ],
+      "reads": [
+        "n|sch|klokkylen"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "klokkylen",
+        "catalogue_changes",
+        "catalogue_changes_product_idx"
+      ],
+      "writes": [
+        "s|idx|klokkylen.catalogue_changes_product_idx",
+        "n|idx|klokkylen.catalogue_changes_product_idx",
+        "e|idx|klokkylen.catalogue_changes_product_idx",
+        "n|rel|klokkylen.catalogue_changes_product_idx"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.catalogue_changes",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.catalogue_changes.product_id",
+        "n|col|klokkylen.catalogue_changes.recorded_at"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "klokkylen",
+        "empty_reports",
+        "empty_reports_pending_product_idx"
+      ],
+      "writes": [
+        "s|idx|klokkylen.empty_reports_pending_product_idx",
+        "n|idx|klokkylen.empty_reports_pending_product_idx",
+        "e|idx|klokkylen.empty_reports_pending_product_idx",
+        "n|rel|klokkylen.empty_reports_pending_product_idx"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.empty_reports",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.empty_reports.product_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "klokkylen",
+        "liquor_bottles",
+        "liquor_bottles_product_idx"
+      ],
+      "writes": [
+        "s|idx|klokkylen.liquor_bottles_product_idx",
+        "n|idx|klokkylen.liquor_bottles_product_idx",
+        "e|idx|klokkylen.liquor_bottles_product_idx",
+        "n|rel|klokkylen.liquor_bottles_product_idx"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.liquor_bottles",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.liquor_bottles.product_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "klokkylen",
+        "liquor_bottles",
+        "liquor_bottles_record_line_idx"
+      ],
+      "writes": [
+        "s|idx|klokkylen.liquor_bottles_record_line_idx",
+        "n|idx|klokkylen.liquor_bottles_record_line_idx",
+        "e|idx|klokkylen.liquor_bottles_record_line_idx",
+        "n|rel|klokkylen.liquor_bottles_record_line_idx"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.liquor_bottles",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.liquor_bottles.record_line_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "klokkylen",
+        "price_records",
+        "price_records_product_idx"
+      ],
+      "writes": [
+        "s|idx|klokkylen.price_records_product_idx",
+        "n|idx|klokkylen.price_records_product_idx",
+        "e|idx|klokkylen.price_records_product_idx",
+        "n|rel|klokkylen.price_records_product_idx"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.price_records",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.price_records.product_id",
+        "n|col|klokkylen.price_records.effective_date"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "klokkylen",
+        "product_barcodes",
+        "product_barcodes_product_idx"
+      ],
+      "writes": [
+        "s|idx|klokkylen.product_barcodes_product_idx",
+        "n|idx|klokkylen.product_barcodes_product_idx",
+        "e|idx|klokkylen.product_barcodes_product_idx",
+        "n|rel|klokkylen.product_barcodes_product_idx"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.product_barcodes",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.product_barcodes.product_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "klokkylen",
+        "record_lines",
+        "record_lines_product_idx"
+      ],
+      "writes": [
+        "s|idx|klokkylen.record_lines_product_idx",
+        "n|idx|klokkylen.record_lines_product_idx",
+        "e|idx|klokkylen.record_lines_product_idx",
+        "n|rel|klokkylen.record_lines_product_idx"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.record_lines",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.record_lines.product_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "klokkylen",
+        "records",
+        "records_effective_idx"
+      ],
+      "writes": [
+        "s|idx|klokkylen.records_effective_idx",
+        "n|idx|klokkylen.records_effective_idx",
+        "e|idx|klokkylen.records_effective_idx",
+        "n|rel|klokkylen.records_effective_idx"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.records",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.records.effective_at",
+        "n|col|klokkylen.records.recorded_at",
+        "n|col|klokkylen.records.id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "klokkylen",
+        "records",
+        "records_kind_idx"
+      ],
+      "writes": [
+        "s|idx|klokkylen.records_kind_idx",
+        "n|idx|klokkylen.records_kind_idx",
+        "e|idx|klokkylen.records_kind_idx",
+        "n|rel|klokkylen.records_kind_idx"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.records",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.records.kind",
+        "n|col|klokkylen.records.effective_at"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "klokkylen",
+        "records",
+        "records_recorded_idx"
+      ],
+      "writes": [
+        "s|idx|klokkylen.records_recorded_idx",
+        "n|idx|klokkylen.records_recorded_idx",
+        "e|idx|klokkylen.records_recorded_idx",
+        "n|rel|klokkylen.records_recorded_idx"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.records",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.records.recorded_at"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "klokkylen",
+        "sessions",
+        "sessions_expires_idx"
+      ],
+      "writes": [
+        "s|idx|klokkylen.sessions_expires_idx",
+        "n|idx|klokkylen.sessions_expires_idx",
+        "e|idx|klokkylen.sessions_expires_idx",
+        "n|rel|klokkylen.sessions_expires_idx"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.sessions",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.sessions.expires_at"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "klokkylen",
+        "stock_movements",
+        "stock_movements_bottle_idx"
+      ],
+      "writes": [
+        "s|idx|klokkylen.stock_movements_bottle_idx",
+        "n|idx|klokkylen.stock_movements_bottle_idx",
+        "e|idx|klokkylen.stock_movements_bottle_idx",
+        "n|rel|klokkylen.stock_movements_bottle_idx"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.stock_movements",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.stock_movements.bottle_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "klokkylen",
+        "stock_movements",
+        "stock_movements_product_order_idx"
+      ],
+      "writes": [
+        "s|idx|klokkylen.stock_movements_product_order_idx",
+        "n|idx|klokkylen.stock_movements_product_order_idx",
+        "e|idx|klokkylen.stock_movements_product_order_idx",
+        "n|rel|klokkylen.stock_movements_product_order_idx"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.stock_movements",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.stock_movements.product_id",
+        "n|col|klokkylen.stock_movements.effective_at",
+        "n|col|klokkylen.stock_movements.precedence",
+        "n|col|klokkylen.stock_movements.recorded_at",
+        "n|col|klokkylen.stock_movements.record_id",
+        "n|col|klokkylen.stock_movements.sequence"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "klokkylen",
+        "stock_movements",
+        "stock_movements_record_line_idx"
+      ],
+      "writes": [
+        "s|idx|klokkylen.stock_movements_record_line_idx",
+        "n|idx|klokkylen.stock_movements_record_line_idx",
+        "e|idx|klokkylen.stock_movements_record_line_idx",
+        "n|rel|klokkylen.stock_movements_record_line_idx"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.stock_movements",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.stock_movements.record_line_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "klokkylen",
+        "suppliers",
+        "suppliers_name_lower_idx"
+      ],
+      "writes": [
+        "s|idx|klokkylen.suppliers_name_lower_idx",
+        "n|idx|klokkylen.suppliers_name_lower_idx",
+        "e|idx|klokkylen.suppliers_name_lower_idx",
+        "n|rel|klokkylen.suppliers_name_lower_idx"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.suppliers",
+        "n|sch|klokkylen"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "klokkylen",
+        "wish_groups",
+        "wish_groups_active_product_idx"
+      ],
+      "writes": [
+        "s|idx|klokkylen.wish_groups_active_product_idx",
+        "n|idx|klokkylen.wish_groups_active_product_idx",
+        "e|idx|klokkylen.wish_groups_active_product_idx",
+        "n|rel|klokkylen.wish_groups_active_product_idx"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.wish_groups",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.wish_groups.product_number"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "catalogue_changes"
+      ],
+      "writes": [
+        "s|fk|klokkylen.catalogue_changes.catalogue_changes_product_id_products_id_fkey",
+        "n|fk|klokkylen.catalogue_changes.catalogue_changes_product_id_products_id_fkey",
+        "e|fk|klokkylen.catalogue_changes.catalogue_changes_product_id_products_id_fkey",
+        "n|con|klokkylen.catalogue_changes.catalogue_changes_product_id_products_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.catalogue_changes",
+        "n|sch|klokkylen",
+        "n|tbl|klokkylen.products",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.catalogue_changes.product_id",
+        "n|col|klokkylen.products.id",
+        "e|uniqueness|klokkylen.products.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "catalogue_changes"
+      ],
+      "writes": [
+        "s|fk|klokkylen.catalogue_changes.catalogue_changes_account_id_accounts_id_fkey",
+        "n|fk|klokkylen.catalogue_changes.catalogue_changes_account_id_accounts_id_fkey",
+        "e|fk|klokkylen.catalogue_changes.catalogue_changes_account_id_accounts_id_fkey",
+        "n|con|klokkylen.catalogue_changes.catalogue_changes_account_id_accounts_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.catalogue_changes",
+        "n|sch|klokkylen",
+        "n|tbl|klokkylen.accounts",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.catalogue_changes.account_id",
+        "n|col|klokkylen.accounts.id",
+        "e|uniqueness|klokkylen.accounts.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "drink_hearts"
+      ],
+      "writes": [
+        "s|fk|klokkylen.drink_hearts.drink_hearts_product_id_products_id_fkey",
+        "n|fk|klokkylen.drink_hearts.drink_hearts_product_id_products_id_fkey",
+        "e|fk|klokkylen.drink_hearts.drink_hearts_product_id_products_id_fkey",
+        "n|con|klokkylen.drink_hearts.drink_hearts_product_id_products_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.drink_hearts",
+        "n|sch|klokkylen",
+        "n|tbl|klokkylen.products",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.drink_hearts.product_id",
+        "n|col|klokkylen.products.id",
+        "e|uniqueness|klokkylen.products.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "drink_hearts"
+      ],
+      "writes": [
+        "s|fk|klokkylen.drink_hearts.drink_hearts_account_id_accounts_id_fkey",
+        "n|fk|klokkylen.drink_hearts.drink_hearts_account_id_accounts_id_fkey",
+        "e|fk|klokkylen.drink_hearts.drink_hearts_account_id_accounts_id_fkey",
+        "n|con|klokkylen.drink_hearts.drink_hearts_account_id_accounts_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.drink_hearts",
+        "n|sch|klokkylen",
+        "n|tbl|klokkylen.accounts",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.drink_hearts.account_id",
+        "n|col|klokkylen.accounts.id",
+        "e|uniqueness|klokkylen.accounts.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "drink_wishes"
+      ],
+      "writes": [
+        "s|fk|klokkylen.drink_wishes.drink_wishes_group_id_wish_groups_id_fkey",
+        "n|fk|klokkylen.drink_wishes.drink_wishes_group_id_wish_groups_id_fkey",
+        "e|fk|klokkylen.drink_wishes.drink_wishes_group_id_wish_groups_id_fkey",
+        "n|con|klokkylen.drink_wishes.drink_wishes_group_id_wish_groups_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.drink_wishes",
+        "n|sch|klokkylen",
+        "n|tbl|klokkylen.wish_groups",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.drink_wishes.group_id",
+        "n|col|klokkylen.wish_groups.id",
+        "e|uniqueness|klokkylen.wish_groups.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "drink_wishes"
+      ],
+      "writes": [
+        "s|fk|klokkylen.drink_wishes.drink_wishes_account_id_accounts_id_fkey",
+        "n|fk|klokkylen.drink_wishes.drink_wishes_account_id_accounts_id_fkey",
+        "e|fk|klokkylen.drink_wishes.drink_wishes_account_id_accounts_id_fkey",
+        "n|con|klokkylen.drink_wishes.drink_wishes_account_id_accounts_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.drink_wishes",
+        "n|sch|klokkylen",
+        "n|tbl|klokkylen.accounts",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.drink_wishes.account_id",
+        "n|col|klokkylen.accounts.id",
+        "e|uniqueness|klokkylen.accounts.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "empty_reports"
+      ],
+      "writes": [
+        "s|fk|klokkylen.empty_reports.empty_reports_product_id_products_id_fkey",
+        "n|fk|klokkylen.empty_reports.empty_reports_product_id_products_id_fkey",
+        "e|fk|klokkylen.empty_reports.empty_reports_product_id_products_id_fkey",
+        "n|con|klokkylen.empty_reports.empty_reports_product_id_products_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.empty_reports",
+        "n|sch|klokkylen",
+        "n|tbl|klokkylen.products",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.empty_reports.product_id",
+        "n|col|klokkylen.products.id",
+        "e|uniqueness|klokkylen.products.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "empty_reports"
+      ],
+      "writes": [
+        "s|fk|klokkylen.empty_reports.empty_reports_reporter_id_accounts_id_fkey",
+        "n|fk|klokkylen.empty_reports.empty_reports_reporter_id_accounts_id_fkey",
+        "e|fk|klokkylen.empty_reports.empty_reports_reporter_id_accounts_id_fkey",
+        "n|con|klokkylen.empty_reports.empty_reports_reporter_id_accounts_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.empty_reports",
+        "n|sch|klokkylen",
+        "n|tbl|klokkylen.accounts",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.empty_reports.reporter_id",
+        "n|col|klokkylen.accounts.id",
+        "e|uniqueness|klokkylen.accounts.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "empty_reports"
+      ],
+      "writes": [
+        "s|fk|klokkylen.empty_reports.empty_reports_count_id_records_id_fkey",
+        "n|fk|klokkylen.empty_reports.empty_reports_count_id_records_id_fkey",
+        "e|fk|klokkylen.empty_reports.empty_reports_count_id_records_id_fkey",
+        "n|con|klokkylen.empty_reports.empty_reports_count_id_records_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.empty_reports",
+        "n|sch|klokkylen",
+        "n|tbl|klokkylen.records",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.empty_reports.count_id",
+        "n|col|klokkylen.records.id",
+        "e|uniqueness|klokkylen.records.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "empty_reports"
+      ],
+      "writes": [
+        "s|fk|klokkylen.empty_reports.empty_reports_superseded_by_count_id_records_id_fkey",
+        "n|fk|klokkylen.empty_reports.empty_reports_superseded_by_count_id_records_id_fkey",
+        "e|fk|klokkylen.empty_reports.empty_reports_superseded_by_count_id_records_id_fkey",
+        "n|con|klokkylen.empty_reports.empty_reports_superseded_by_count_id_records_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.empty_reports",
+        "n|sch|klokkylen",
+        "n|tbl|klokkylen.records",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.empty_reports.superseded_by_count_id",
+        "n|col|klokkylen.records.id",
+        "e|uniqueness|klokkylen.records.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "empty_reports"
+      ],
+      "writes": [
+        "s|fk|klokkylen.empty_reports.empty_reports_superseding_stock_purchase",
+        "n|fk|klokkylen.empty_reports.empty_reports_superseding_stock_purchase",
+        "e|fk|klokkylen.empty_reports.empty_reports_superseding_stock_purchase",
+        "n|con|klokkylen.empty_reports.empty_reports_superseding_stock_purchase"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.empty_reports",
+        "n|sch|klokkylen",
+        "n|tbl|klokkylen.records",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.empty_reports.superseded_by_stock_purchase_id",
+        "n|col|klokkylen.records.id",
+        "e|uniqueness|klokkylen.records.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "liquor_bottles"
+      ],
+      "writes": [
+        "s|fk|klokkylen.liquor_bottles.liquor_bottles_product_id_products_id_fkey",
+        "n|fk|klokkylen.liquor_bottles.liquor_bottles_product_id_products_id_fkey",
+        "e|fk|klokkylen.liquor_bottles.liquor_bottles_product_id_products_id_fkey",
+        "n|con|klokkylen.liquor_bottles.liquor_bottles_product_id_products_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.liquor_bottles",
+        "n|sch|klokkylen",
+        "n|tbl|klokkylen.products",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.liquor_bottles.product_id",
+        "n|col|klokkylen.products.id",
+        "e|uniqueness|klokkylen.products.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "liquor_bottles"
+      ],
+      "writes": [
+        "s|fk|klokkylen.liquor_bottles.liquor_bottles_record_line_id_record_lines_id_fkey",
+        "n|fk|klokkylen.liquor_bottles.liquor_bottles_record_line_id_record_lines_id_fkey",
+        "e|fk|klokkylen.liquor_bottles.liquor_bottles_record_line_id_record_lines_id_fkey",
+        "n|con|klokkylen.liquor_bottles.liquor_bottles_record_line_id_record_lines_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.liquor_bottles",
+        "n|sch|klokkylen",
+        "n|tbl|klokkylen.record_lines",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.liquor_bottles.record_line_id",
+        "n|col|klokkylen.record_lines.id",
+        "e|uniqueness|klokkylen.record_lines.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "price_records"
+      ],
+      "writes": [
+        "s|fk|klokkylen.price_records.price_records_record_id_records_id_fkey",
+        "n|fk|klokkylen.price_records.price_records_record_id_records_id_fkey",
+        "e|fk|klokkylen.price_records.price_records_record_id_records_id_fkey",
+        "n|con|klokkylen.price_records.price_records_record_id_records_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.price_records",
+        "n|sch|klokkylen",
+        "n|tbl|klokkylen.records",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.price_records.record_id",
+        "n|col|klokkylen.records.id",
+        "e|uniqueness|klokkylen.records.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "price_records"
+      ],
+      "writes": [
+        "s|fk|klokkylen.price_records.price_records_product_id_products_id_fkey",
+        "n|fk|klokkylen.price_records.price_records_product_id_products_id_fkey",
+        "e|fk|klokkylen.price_records.price_records_product_id_products_id_fkey",
+        "n|con|klokkylen.price_records.price_records_product_id_products_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.price_records",
+        "n|sch|klokkylen",
+        "n|tbl|klokkylen.products",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.price_records.product_id",
+        "n|col|klokkylen.products.id",
+        "e|uniqueness|klokkylen.products.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "product_balances"
+      ],
+      "writes": [
+        "s|fk|klokkylen.product_balances.product_balances_product_id_products_id_fkey",
+        "n|fk|klokkylen.product_balances.product_balances_product_id_products_id_fkey",
+        "e|fk|klokkylen.product_balances.product_balances_product_id_products_id_fkey",
+        "n|con|klokkylen.product_balances.product_balances_product_id_products_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.product_balances",
+        "n|sch|klokkylen",
+        "n|tbl|klokkylen.products",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.product_balances.product_id",
+        "n|col|klokkylen.products.id",
+        "e|uniqueness|klokkylen.products.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "product_barcodes"
+      ],
+      "writes": [
+        "s|fk|klokkylen.product_barcodes.product_barcodes_product_id_products_id_fkey",
+        "n|fk|klokkylen.product_barcodes.product_barcodes_product_id_products_id_fkey",
+        "e|fk|klokkylen.product_barcodes.product_barcodes_product_id_products_id_fkey",
+        "n|con|klokkylen.product_barcodes.product_barcodes_product_id_products_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.product_barcodes",
+        "n|sch|klokkylen",
+        "n|tbl|klokkylen.products",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.product_barcodes.product_id",
+        "n|col|klokkylen.products.id",
+        "e|uniqueness|klokkylen.products.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "product_tags"
+      ],
+      "writes": [
+        "s|fk|klokkylen.product_tags.product_tags_product_id_products_id_fkey",
+        "n|fk|klokkylen.product_tags.product_tags_product_id_products_id_fkey",
+        "e|fk|klokkylen.product_tags.product_tags_product_id_products_id_fkey",
+        "n|con|klokkylen.product_tags.product_tags_product_id_products_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.product_tags",
+        "n|sch|klokkylen",
+        "n|tbl|klokkylen.products",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.product_tags.product_id",
+        "n|col|klokkylen.products.id",
+        "e|uniqueness|klokkylen.products.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "product_tags"
+      ],
+      "writes": [
+        "s|fk|klokkylen.product_tags.product_tags_tag_key_tags_key_fkey",
+        "n|fk|klokkylen.product_tags.product_tags_tag_key_tags_key_fkey",
+        "e|fk|klokkylen.product_tags.product_tags_tag_key_tags_key_fkey",
+        "n|con|klokkylen.product_tags.product_tags_tag_key_tags_key_fkey"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.product_tags",
+        "n|sch|klokkylen",
+        "n|tbl|klokkylen.tags",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.product_tags.tag_key",
+        "n|col|klokkylen.tags.key",
+        "e|uniqueness|klokkylen.tags.key"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "purchase_receipt_lines"
+      ],
+      "writes": [
+        "s|fk|klokkylen.purchase_receipt_lines.purchase_receipt_lines_record_line_id_record_lines_id_fkey",
+        "n|fk|klokkylen.purchase_receipt_lines.purchase_receipt_lines_record_line_id_record_lines_id_fkey",
+        "e|fk|klokkylen.purchase_receipt_lines.purchase_receipt_lines_record_line_id_record_lines_id_fkey",
+        "n|con|klokkylen.purchase_receipt_lines.purchase_receipt_lines_record_line_id_record_lines_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.purchase_receipt_lines",
+        "n|sch|klokkylen",
+        "n|tbl|klokkylen.record_lines",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.purchase_receipt_lines.record_line_id",
+        "n|col|klokkylen.record_lines.id",
+        "e|uniqueness|klokkylen.record_lines.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "purchase_receipts"
+      ],
+      "writes": [
+        "s|fk|klokkylen.purchase_receipts.purchase_receipts_record_id_records_id_fkey",
+        "n|fk|klokkylen.purchase_receipts.purchase_receipts_record_id_records_id_fkey",
+        "e|fk|klokkylen.purchase_receipts.purchase_receipts_record_id_records_id_fkey",
+        "n|con|klokkylen.purchase_receipts.purchase_receipts_record_id_records_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.purchase_receipts",
+        "n|sch|klokkylen",
+        "n|tbl|klokkylen.records",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.purchase_receipts.record_id",
+        "n|col|klokkylen.records.id",
+        "e|uniqueness|klokkylen.records.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "record_lines"
+      ],
+      "writes": [
+        "s|fk|klokkylen.record_lines.record_lines_record_id_records_id_fkey",
+        "n|fk|klokkylen.record_lines.record_lines_record_id_records_id_fkey",
+        "e|fk|klokkylen.record_lines.record_lines_record_id_records_id_fkey",
+        "n|con|klokkylen.record_lines.record_lines_record_id_records_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.record_lines",
+        "n|sch|klokkylen",
+        "n|tbl|klokkylen.records",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.record_lines.record_id",
+        "n|col|klokkylen.records.id",
+        "e|uniqueness|klokkylen.records.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "record_lines"
+      ],
+      "writes": [
+        "s|fk|klokkylen.record_lines.record_lines_product_id_products_id_fkey",
+        "n|fk|klokkylen.record_lines.record_lines_product_id_products_id_fkey",
+        "e|fk|klokkylen.record_lines.record_lines_product_id_products_id_fkey",
+        "n|con|klokkylen.record_lines.record_lines_product_id_products_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.record_lines",
+        "n|sch|klokkylen",
+        "n|tbl|klokkylen.products",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.record_lines.product_id",
+        "n|col|klokkylen.products.id",
+        "e|uniqueness|klokkylen.products.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "record_lines"
+      ],
+      "writes": [
+        "s|fk|klokkylen.record_lines.record_lines_bottle_id_liquor_bottles_id_fkey",
+        "n|fk|klokkylen.record_lines.record_lines_bottle_id_liquor_bottles_id_fkey",
+        "e|fk|klokkylen.record_lines.record_lines_bottle_id_liquor_bottles_id_fkey",
+        "n|con|klokkylen.record_lines.record_lines_bottle_id_liquor_bottles_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.record_lines",
+        "n|sch|klokkylen",
+        "n|tbl|klokkylen.liquor_bottles",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.record_lines.bottle_id",
+        "n|col|klokkylen.liquor_bottles.id",
+        "e|uniqueness|klokkylen.liquor_bottles.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "records"
+      ],
+      "writes": [
+        "s|fk|klokkylen.records.records_account_id_accounts_id_fkey",
+        "n|fk|klokkylen.records.records_account_id_accounts_id_fkey",
+        "e|fk|klokkylen.records.records_account_id_accounts_id_fkey",
+        "n|con|klokkylen.records.records_account_id_accounts_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.records",
+        "n|sch|klokkylen",
+        "n|tbl|klokkylen.accounts",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.records.account_id",
+        "n|col|klokkylen.accounts.id",
+        "e|uniqueness|klokkylen.accounts.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "records"
+      ],
+      "writes": [
+        "s|fk|klokkylen.records.records_supplier_id_suppliers_id_fkey",
+        "n|fk|klokkylen.records.records_supplier_id_suppliers_id_fkey",
+        "e|fk|klokkylen.records.records_supplier_id_suppliers_id_fkey",
+        "n|con|klokkylen.records.records_supplier_id_suppliers_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.records",
+        "n|sch|klokkylen",
+        "n|tbl|klokkylen.suppliers",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.records.supplier_id",
+        "n|col|klokkylen.suppliers.id",
+        "e|uniqueness|klokkylen.suppliers.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "records"
+      ],
+      "writes": [
+        "s|fk|klokkylen.records.records_voided_by_accounts_id_fkey",
+        "n|fk|klokkylen.records.records_voided_by_accounts_id_fkey",
+        "e|fk|klokkylen.records.records_voided_by_accounts_id_fkey",
+        "n|con|klokkylen.records.records_voided_by_accounts_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.records",
+        "n|sch|klokkylen",
+        "n|tbl|klokkylen.accounts",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.records.voided_by",
+        "n|col|klokkylen.accounts.id",
+        "e|uniqueness|klokkylen.accounts.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "sessions"
+      ],
+      "writes": [
+        "s|fk|klokkylen.sessions.sessions_account_id_accounts_id_fkey",
+        "n|fk|klokkylen.sessions.sessions_account_id_accounts_id_fkey",
+        "e|fk|klokkylen.sessions.sessions_account_id_accounts_id_fkey",
+        "n|con|klokkylen.sessions.sessions_account_id_accounts_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.sessions",
+        "n|sch|klokkylen",
+        "n|tbl|klokkylen.accounts",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.sessions.account_id",
+        "n|col|klokkylen.accounts.id",
+        "e|uniqueness|klokkylen.accounts.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "stock_count_records"
+      ],
+      "writes": [
+        "s|fk|klokkylen.stock_count_records.stock_count_records_record_id_records_id_fkey",
+        "n|fk|klokkylen.stock_count_records.stock_count_records_record_id_records_id_fkey",
+        "e|fk|klokkylen.stock_count_records.stock_count_records_record_id_records_id_fkey",
+        "n|con|klokkylen.stock_count_records.stock_count_records_record_id_records_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.stock_count_records",
+        "n|sch|klokkylen",
+        "n|tbl|klokkylen.records",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.stock_count_records.record_id",
+        "n|col|klokkylen.records.id",
+        "e|uniqueness|klokkylen.records.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "stock_movements"
+      ],
+      "writes": [
+        "s|fk|klokkylen.stock_movements.stock_movements_record_id_records_id_fkey",
+        "n|fk|klokkylen.stock_movements.stock_movements_record_id_records_id_fkey",
+        "e|fk|klokkylen.stock_movements.stock_movements_record_id_records_id_fkey",
+        "n|con|klokkylen.stock_movements.stock_movements_record_id_records_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.stock_movements",
+        "n|sch|klokkylen",
+        "n|tbl|klokkylen.records",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.stock_movements.record_id",
+        "n|col|klokkylen.records.id",
+        "e|uniqueness|klokkylen.records.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "stock_movements"
+      ],
+      "writes": [
+        "s|fk|klokkylen.stock_movements.stock_movements_record_line_id_record_lines_id_fkey",
+        "n|fk|klokkylen.stock_movements.stock_movements_record_line_id_record_lines_id_fkey",
+        "e|fk|klokkylen.stock_movements.stock_movements_record_line_id_record_lines_id_fkey",
+        "n|con|klokkylen.stock_movements.stock_movements_record_line_id_record_lines_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.stock_movements",
+        "n|sch|klokkylen",
+        "n|tbl|klokkylen.record_lines",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.stock_movements.record_line_id",
+        "n|col|klokkylen.record_lines.id",
+        "e|uniqueness|klokkylen.record_lines.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "stock_movements"
+      ],
+      "writes": [
+        "s|fk|klokkylen.stock_movements.stock_movements_product_id_products_id_fkey",
+        "n|fk|klokkylen.stock_movements.stock_movements_product_id_products_id_fkey",
+        "e|fk|klokkylen.stock_movements.stock_movements_product_id_products_id_fkey",
+        "n|con|klokkylen.stock_movements.stock_movements_product_id_products_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.stock_movements",
+        "n|sch|klokkylen",
+        "n|tbl|klokkylen.products",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.stock_movements.product_id",
+        "n|col|klokkylen.products.id",
+        "e|uniqueness|klokkylen.products.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "stock_movements"
+      ],
+      "writes": [
+        "s|fk|klokkylen.stock_movements.stock_movements_bottle_id_liquor_bottles_id_fkey",
+        "n|fk|klokkylen.stock_movements.stock_movements_bottle_id_liquor_bottles_id_fkey",
+        "e|fk|klokkylen.stock_movements.stock_movements_bottle_id_liquor_bottles_id_fkey",
+        "n|con|klokkylen.stock_movements.stock_movements_bottle_id_liquor_bottles_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.stock_movements",
+        "n|sch|klokkylen",
+        "n|tbl|klokkylen.liquor_bottles",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.stock_movements.bottle_id",
+        "n|col|klokkylen.liquor_bottles.id",
+        "e|uniqueness|klokkylen.liquor_bottles.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "wish_groups"
+      ],
+      "writes": [
+        "s|fk|klokkylen.wish_groups.wish_groups_archived_by_accounts_id_fkey",
+        "n|fk|klokkylen.wish_groups.wish_groups_archived_by_accounts_id_fkey",
+        "e|fk|klokkylen.wish_groups.wish_groups_archived_by_accounts_id_fkey",
+        "n|con|klokkylen.wish_groups.wish_groups_archived_by_accounts_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.wish_groups",
+        "n|sch|klokkylen",
+        "n|tbl|klokkylen.accounts",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.wish_groups.archived_by",
+        "n|col|klokkylen.accounts.id",
+        "e|uniqueness|klokkylen.accounts.id"
+      ]
+    }
+  ],
+  "ddl": [
+    {
+      "name": "klokkylen",
+      "entityType": "schemas"
+    },
+    {
+      "schema": "klokkylen",
+      "name": "accounts",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "klokkylen",
+      "name": "catalogue_changes",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "klokkylen",
+      "name": "drink_hearts",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "klokkylen",
+      "name": "drink_wishes",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "klokkylen",
+      "name": "empty_reports",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "klokkylen",
+      "name": "inventory_operations",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "klokkylen",
+      "name": "liquor_bottles",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "klokkylen",
+      "name": "price_records",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "klokkylen",
+      "name": "product_balances",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "klokkylen",
+      "name": "product_barcodes",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "klokkylen",
+      "name": "product_tags",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "klokkylen",
+      "name": "products",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "klokkylen",
+      "name": "purchase_receipt_lines",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "klokkylen",
+      "name": "purchase_receipts",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "klokkylen",
+      "name": "record_lines",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "klokkylen",
+      "name": "records",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "klokkylen",
+      "name": "sessions",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "klokkylen",
+      "name": "stock_count_records",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "klokkylen",
+      "name": "stock_movements",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "klokkylen",
+      "name": "suppliers",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "klokkylen",
+      "name": "tags",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "klokkylen",
+      "name": "wish_groups",
+      "isRlsEnabled": false,
+      "entityType": "tables"
+    },
+    {
+      "schema": "klokkylen",
+      "name": "container",
+      "values": [
+        "can",
+        "bottle"
+      ],
+      "entityType": "enums"
+    },
+    {
+      "schema": "klokkylen",
+      "name": "product_kind",
+      "values": [
+        "unit",
+        "liquor"
+      ],
+      "entityType": "enums"
+    },
+    {
+      "schema": "klokkylen",
+      "name": "record_kind",
+      "values": [
+        "stock-purchase",
+        "stock-count",
+        "waste",
+        "representation",
+        "bottle-opening",
+        "price",
+        "sale",
+        "bottle-emptying"
+      ],
+      "entityType": "enums"
+    },
+    {
+      "schema": "klokkylen",
+      "name": "record_status",
+      "values": [
+        "saved",
+        "void"
+      ],
+      "entityType": "enums"
+    },
+    {
+      "schema": "klokkylen",
+      "name": "shelf",
+      "values": [
+        "beer",
+        "cider-seltzer",
+        "alcohol-free",
+        "other"
+      ],
+      "entityType": "enums"
+    },
+    {
+      "schema": "klokkylen",
+      "name": "waste_reason",
+      "values": [
+        "broken",
+        "expired",
+        "spilt"
+      ],
+      "entityType": "enums"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "accounts",
+      "name": "id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "gen_random_uuid()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "accounts",
+      "name": "issuer",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "accounts",
+      "name": "subject",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "accounts",
+      "name": "display_name",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "accounts",
+      "name": "has_admin_history",
+      "type": "boolean",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "false",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "catalogue_changes",
+      "name": "id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "gen_random_uuid()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "catalogue_changes",
+      "name": "product_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "catalogue_changes",
+      "name": "action",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "catalogue_changes",
+      "name": "recorded_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "catalogue_changes",
+      "name": "account_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "catalogue_changes",
+      "name": "actor_name",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "drink_hearts",
+      "name": "product_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "drink_hearts",
+      "name": "account_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "drink_wishes",
+      "name": "group_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "drink_wishes",
+      "name": "account_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "empty_reports",
+      "name": "id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "gen_random_uuid()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "empty_reports",
+      "name": "product_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "empty_reports",
+      "name": "reporter_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "empty_reports",
+      "name": "actor_name",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "empty_reports",
+      "name": "reported_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "empty_reports",
+      "name": "count_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "empty_reports",
+      "name": "decision",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "empty_reports",
+      "name": "resolved_quantity",
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "empty_reports",
+      "name": "superseded_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "empty_reports",
+      "name": "superseded_by_count_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "empty_reports",
+      "name": "superseded_by_stock_purchase_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "inventory_operations",
+      "name": "key",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "inventory_operations",
+      "name": "account_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "inventory_operations",
+      "name": "fingerprint",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "inventory_operations",
+      "name": "result",
+      "type": "jsonb",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "liquor_bottles",
+      "name": "id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "gen_random_uuid()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "liquor_bottles",
+      "name": "product_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "liquor_bottles",
+      "name": "record_line_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "liquor_bottles",
+      "name": "cost_minor",
+      "type": "numeric",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "liquor_bottles",
+      "name": "volume_ml",
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "liquor_bottles",
+      "name": "remaining_ml",
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "0",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "liquor_bottles",
+      "name": "opened_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "price_records",
+      "name": "record_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "price_records",
+      "name": "product_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "price_records",
+      "name": "effective_date",
+      "type": "date",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "price_records",
+      "name": "amount_minor",
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "product_balances",
+      "name": "product_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "product_balances",
+      "name": "quantity",
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "product_balances",
+      "name": "average_cost_minor",
+      "type": "numeric",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "product_barcodes",
+      "name": "barcode",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "product_barcodes",
+      "name": "product_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "product_tags",
+      "name": "product_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "product_tags",
+      "name": "tag_key",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "products",
+      "name": "id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "gen_random_uuid()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "products",
+      "name": "name",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "products",
+      "name": "description",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "products",
+      "name": "kind",
+      "type": "product_kind",
+      "typeSchema": "klokkylen",
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "products",
+      "name": "shelf",
+      "type": "shelf",
+      "typeSchema": "klokkylen",
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "products",
+      "name": "container",
+      "type": "container",
+      "typeSchema": "klokkylen",
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "products",
+      "name": "volume_ml",
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "products",
+      "name": "alcohol_by_volume",
+      "type": "numeric(5,2)",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "products",
+      "name": "image_url",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "products",
+      "name": "product_url",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "products",
+      "name": "purchase_price_minor",
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "products",
+      "name": "min_level",
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "products",
+      "name": "par_level",
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "products",
+      "name": "pour_ml",
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "products",
+      "name": "active",
+      "type": "boolean",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "true",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "purchase_receipt_lines",
+      "name": "record_line_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "purchase_receipt_lines",
+      "name": "packs",
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "purchase_receipt_lines",
+      "name": "units_per_pack",
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "purchase_receipt_lines",
+      "name": "net_amount_minor",
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "purchase_receipt_lines",
+      "name": "pant_minor",
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "purchase_receipts",
+      "name": "record_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "purchase_receipts",
+      "name": "receipt_total_minor",
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "purchase_receipts",
+      "name": "pant_minor",
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "purchase_receipts",
+      "name": "returned_pant_minor",
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "0",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "record_lines",
+      "name": "id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "gen_random_uuid()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "record_lines",
+      "name": "record_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "record_lines",
+      "name": "position",
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "record_lines",
+      "name": "product_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "record_lines",
+      "name": "quantity",
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "record_lines",
+      "name": "unit_cost_minor",
+      "type": "numeric",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "record_lines",
+      "name": "bottle_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "record_lines",
+      "name": "note",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "records",
+      "name": "id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "gen_random_uuid()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "records",
+      "name": "kind",
+      "type": "record_kind",
+      "typeSchema": "klokkylen",
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "records",
+      "name": "status",
+      "type": "record_status",
+      "typeSchema": "klokkylen",
+      "notNull": true,
+      "dimensions": 0,
+      "default": "'saved'",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "records",
+      "name": "effective_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "records",
+      "name": "recorded_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "records",
+      "name": "note",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "records",
+      "name": "backdating_reason",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "records",
+      "name": "account_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "records",
+      "name": "actor_name",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "records",
+      "name": "waste_reason",
+      "type": "waste_reason",
+      "typeSchema": "klokkylen",
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "records",
+      "name": "supplier_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "records",
+      "name": "voided_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "records",
+      "name": "voided_by",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "records",
+      "name": "voided_by_name",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "records",
+      "name": "void_reason",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "records",
+      "name": "voided_movements",
+      "type": "jsonb",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "sessions",
+      "name": "token_digest",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "sessions",
+      "name": "account_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "sessions",
+      "name": "expires_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "sessions",
+      "name": "hub_access_token",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "sessions",
+      "name": "hub_token_expires_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "sessions",
+      "name": "admin",
+      "type": "boolean",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "sessions",
+      "name": "admin_checked_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "stock_count_records",
+      "name": "record_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "stock_count_records",
+      "name": "partial",
+      "type": "boolean",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "stock_movements",
+      "name": "id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "gen_random_uuid()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "stock_movements",
+      "name": "record_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "stock_movements",
+      "name": "record_line_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "stock_movements",
+      "name": "product_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "stock_movements",
+      "name": "effective_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "stock_movements",
+      "name": "precedence",
+      "type": "smallint",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "0",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "stock_movements",
+      "name": "recorded_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "stock_movements",
+      "name": "sequence",
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "stock_movements",
+      "name": "quantity",
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "stock_movements",
+      "name": "unit_cost_minor",
+      "type": "numeric",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "stock_movements",
+      "name": "balance_after",
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "stock_movements",
+      "name": "average_cost_after_minor",
+      "type": "numeric",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "stock_movements",
+      "name": "bottle_id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "stock_movements",
+      "name": "bottle_remaining_after_ml",
+      "type": "integer",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "suppliers",
+      "name": "id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "gen_random_uuid()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "suppliers",
+      "name": "name",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "suppliers",
+      "name": "created_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "tags",
+      "name": "key",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "tags",
+      "name": "name",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "wish_groups",
+      "name": "id",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "gen_random_uuid()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "wish_groups",
+      "name": "product_number",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "wish_groups",
+      "name": "product_url",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "wish_groups",
+      "name": "created_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "wish_groups",
+      "name": "archived_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "wish_groups",
+      "name": "archived_by",
+      "type": "uuid",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "wish_groups",
+      "name": "actor_name",
+      "type": "text",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "catalogue_changes",
+      "name": "catalogue_changes_product_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "product_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "recorded_at",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "empty_reports",
+      "name": "empty_reports_pending_product_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "product_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": true,
+      "where": "\"count_id\" is null and \"superseded_at\" is null",
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "liquor_bottles",
+      "name": "liquor_bottles_product_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "product_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "liquor_bottles",
+      "name": "liquor_bottles_record_line_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "record_line_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "price_records",
+      "name": "price_records_product_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "product_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "effective_date",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "product_barcodes",
+      "name": "product_barcodes_product_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "product_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "record_lines",
+      "name": "record_lines_product_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "product_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "records",
+      "name": "records_effective_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "effective_at",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "recorded_at",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "records",
+      "name": "records_kind_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "kind",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "effective_at",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "records",
+      "name": "records_recorded_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "recorded_at",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "sessions",
+      "name": "sessions_expires_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "expires_at",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "stock_movements",
+      "name": "stock_movements_bottle_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "bottle_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "stock_movements",
+      "name": "stock_movements_product_order_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "product_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "effective_at",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "precedence",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "recorded_at",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "record_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        },
+        {
+          "value": "sequence",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "stock_movements",
+      "name": "stock_movements_record_line_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "record_line_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "suppliers",
+      "name": "suppliers_name_lower_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "lower(\"name\")",
+          "isExpression": true,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": true,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "wish_groups",
+      "name": "wish_groups_active_product_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "product_number",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": true,
+      "where": "\"archived_at\" is null",
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "catalogue_changes",
+      "name": "catalogue_changes_product_id_products_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "product_id"
+      ],
+      "schemaTo": "klokkylen",
+      "tableTo": "products",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "entityType": "fks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "catalogue_changes",
+      "name": "catalogue_changes_account_id_accounts_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "account_id"
+      ],
+      "schemaTo": "klokkylen",
+      "tableTo": "accounts",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "entityType": "fks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "drink_hearts",
+      "name": "drink_hearts_product_id_products_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "product_id"
+      ],
+      "schemaTo": "klokkylen",
+      "tableTo": "products",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "entityType": "fks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "drink_hearts",
+      "name": "drink_hearts_account_id_accounts_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "account_id"
+      ],
+      "schemaTo": "klokkylen",
+      "tableTo": "accounts",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "entityType": "fks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "drink_wishes",
+      "name": "drink_wishes_group_id_wish_groups_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "group_id"
+      ],
+      "schemaTo": "klokkylen",
+      "tableTo": "wish_groups",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "entityType": "fks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "drink_wishes",
+      "name": "drink_wishes_account_id_accounts_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "account_id"
+      ],
+      "schemaTo": "klokkylen",
+      "tableTo": "accounts",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "entityType": "fks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "empty_reports",
+      "name": "empty_reports_product_id_products_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "product_id"
+      ],
+      "schemaTo": "klokkylen",
+      "tableTo": "products",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "entityType": "fks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "empty_reports",
+      "name": "empty_reports_reporter_id_accounts_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "reporter_id"
+      ],
+      "schemaTo": "klokkylen",
+      "tableTo": "accounts",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "entityType": "fks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "empty_reports",
+      "name": "empty_reports_count_id_records_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "count_id"
+      ],
+      "schemaTo": "klokkylen",
+      "tableTo": "records",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "entityType": "fks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "empty_reports",
+      "name": "empty_reports_superseded_by_count_id_records_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "superseded_by_count_id"
+      ],
+      "schemaTo": "klokkylen",
+      "tableTo": "records",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "entityType": "fks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "empty_reports",
+      "name": "empty_reports_superseding_stock_purchase",
+      "nameExplicit": true,
+      "columns": [
+        "superseded_by_stock_purchase_id"
+      ],
+      "schemaTo": "klokkylen",
+      "tableTo": "records",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "entityType": "fks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "liquor_bottles",
+      "name": "liquor_bottles_product_id_products_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "product_id"
+      ],
+      "schemaTo": "klokkylen",
+      "tableTo": "products",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "entityType": "fks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "liquor_bottles",
+      "name": "liquor_bottles_record_line_id_record_lines_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "record_line_id"
+      ],
+      "schemaTo": "klokkylen",
+      "tableTo": "record_lines",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "entityType": "fks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "price_records",
+      "name": "price_records_record_id_records_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "record_id"
+      ],
+      "schemaTo": "klokkylen",
+      "tableTo": "records",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "entityType": "fks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "price_records",
+      "name": "price_records_product_id_products_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "product_id"
+      ],
+      "schemaTo": "klokkylen",
+      "tableTo": "products",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "entityType": "fks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "product_balances",
+      "name": "product_balances_product_id_products_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "product_id"
+      ],
+      "schemaTo": "klokkylen",
+      "tableTo": "products",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "entityType": "fks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "product_barcodes",
+      "name": "product_barcodes_product_id_products_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "product_id"
+      ],
+      "schemaTo": "klokkylen",
+      "tableTo": "products",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "entityType": "fks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "product_tags",
+      "name": "product_tags_product_id_products_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "product_id"
+      ],
+      "schemaTo": "klokkylen",
+      "tableTo": "products",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "entityType": "fks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "product_tags",
+      "name": "product_tags_tag_key_tags_key_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "tag_key"
+      ],
+      "schemaTo": "klokkylen",
+      "tableTo": "tags",
+      "columnsTo": [
+        "key"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "entityType": "fks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "purchase_receipt_lines",
+      "name": "purchase_receipt_lines_record_line_id_record_lines_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "record_line_id"
+      ],
+      "schemaTo": "klokkylen",
+      "tableTo": "record_lines",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "entityType": "fks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "purchase_receipts",
+      "name": "purchase_receipts_record_id_records_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "record_id"
+      ],
+      "schemaTo": "klokkylen",
+      "tableTo": "records",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "entityType": "fks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "record_lines",
+      "name": "record_lines_record_id_records_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "record_id"
+      ],
+      "schemaTo": "klokkylen",
+      "tableTo": "records",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "entityType": "fks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "record_lines",
+      "name": "record_lines_product_id_products_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "product_id"
+      ],
+      "schemaTo": "klokkylen",
+      "tableTo": "products",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "entityType": "fks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "record_lines",
+      "name": "record_lines_bottle_id_liquor_bottles_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "bottle_id"
+      ],
+      "schemaTo": "klokkylen",
+      "tableTo": "liquor_bottles",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "entityType": "fks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "records",
+      "name": "records_account_id_accounts_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "account_id"
+      ],
+      "schemaTo": "klokkylen",
+      "tableTo": "accounts",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "entityType": "fks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "records",
+      "name": "records_supplier_id_suppliers_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "supplier_id"
+      ],
+      "schemaTo": "klokkylen",
+      "tableTo": "suppliers",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "entityType": "fks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "records",
+      "name": "records_voided_by_accounts_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "voided_by"
+      ],
+      "schemaTo": "klokkylen",
+      "tableTo": "accounts",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "entityType": "fks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "sessions",
+      "name": "sessions_account_id_accounts_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "account_id"
+      ],
+      "schemaTo": "klokkylen",
+      "tableTo": "accounts",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "CASCADE",
+      "entityType": "fks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "stock_count_records",
+      "name": "stock_count_records_record_id_records_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "record_id"
+      ],
+      "schemaTo": "klokkylen",
+      "tableTo": "records",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "entityType": "fks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "stock_movements",
+      "name": "stock_movements_record_id_records_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "record_id"
+      ],
+      "schemaTo": "klokkylen",
+      "tableTo": "records",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "entityType": "fks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "stock_movements",
+      "name": "stock_movements_record_line_id_record_lines_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "record_line_id"
+      ],
+      "schemaTo": "klokkylen",
+      "tableTo": "record_lines",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "entityType": "fks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "stock_movements",
+      "name": "stock_movements_product_id_products_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "product_id"
+      ],
+      "schemaTo": "klokkylen",
+      "tableTo": "products",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "entityType": "fks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "stock_movements",
+      "name": "stock_movements_bottle_id_liquor_bottles_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "bottle_id"
+      ],
+      "schemaTo": "klokkylen",
+      "tableTo": "liquor_bottles",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "entityType": "fks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "wish_groups",
+      "name": "wish_groups_archived_by_accounts_id_fkey",
+      "nameExplicit": false,
+      "columns": [
+        "archived_by"
+      ],
+      "schemaTo": "klokkylen",
+      "tableTo": "accounts",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "entityType": "fks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "drink_hearts",
+      "name": "drink_hearts_pkey",
+      "columns": [
+        "product_id",
+        "account_id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "drink_wishes",
+      "name": "drink_wishes_pkey",
+      "columns": [
+        "group_id",
+        "account_id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "product_tags",
+      "name": "product_tags_pkey",
+      "columns": [
+        "product_id",
+        "tag_key"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "accounts",
+      "name": "accounts_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "catalogue_changes",
+      "name": "catalogue_changes_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "empty_reports",
+      "name": "empty_reports_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "inventory_operations",
+      "name": "inventory_operations_pkey",
+      "columns": [
+        "key"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "liquor_bottles",
+      "name": "liquor_bottles_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "price_records",
+      "name": "price_records_pkey",
+      "columns": [
+        "record_id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "product_balances",
+      "name": "product_balances_pkey",
+      "columns": [
+        "product_id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "product_barcodes",
+      "name": "product_barcodes_pkey",
+      "columns": [
+        "barcode"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "products",
+      "name": "products_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "purchase_receipt_lines",
+      "name": "purchase_receipt_lines_pkey",
+      "columns": [
+        "record_line_id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "purchase_receipts",
+      "name": "purchase_receipts_pkey",
+      "columns": [
+        "record_id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "record_lines",
+      "name": "record_lines_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "records",
+      "name": "records_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "sessions",
+      "name": "sessions_pkey",
+      "columns": [
+        "token_digest"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "stock_count_records",
+      "name": "stock_count_records_pkey",
+      "columns": [
+        "record_id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "stock_movements",
+      "name": "stock_movements_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "suppliers",
+      "name": "suppliers_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "tags",
+      "name": "tags_pkey",
+      "columns": [
+        "key"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "wish_groups",
+      "name": "wish_groups_pkey",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "accounts",
+      "name": "accounts_issuer_subject",
+      "nameExplicit": true,
+      "columns": [
+        "issuer",
+        "subject"
+      ],
+      "nullsNotDistinct": false,
+      "entityType": "uniques"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "record_lines",
+      "name": "record_lines_position",
+      "nameExplicit": true,
+      "columns": [
+        "record_id",
+        "position"
+      ],
+      "nullsNotDistinct": false,
+      "entityType": "uniques"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "stock_movements",
+      "name": "stock_movements_sequence",
+      "nameExplicit": true,
+      "columns": [
+        "record_id",
+        "sequence"
+      ],
+      "nullsNotDistinct": false,
+      "entityType": "uniques"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "empty_reports",
+      "name": "empty_reports_count_id_key",
+      "nameExplicit": false,
+      "columns": [
+        "count_id"
+      ],
+      "nullsNotDistinct": false,
+      "entityType": "uniques"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "empty_reports",
+      "name": "empty_reports_supersession",
+      "value": "\n    (\"superseded_at\" is null and \"superseded_by_count_id\" is null and \"superseded_by_stock_purchase_id\" is null)\n    or (\"superseded_at\" is not null and \"count_id\" is null\n      and ((\"superseded_by_count_id\" is null) <> (\"superseded_by_stock_purchase_id\" is null)))",
+      "entityType": "checks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "empty_reports",
+      "name": "empty_reports_resolved_quantity",
+      "value": "(\"count_id\" is null) = (\"resolved_quantity\" is null)\n    and \"resolved_quantity\" >= 0",
+      "entityType": "checks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "empty_reports",
+      "name": "empty_reports_resolution",
+      "value": "(\"count_id\" is null) = (\"decision\" is null)\n    and \"decision\" in ('confirmed', 'denied')",
+      "entityType": "checks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "liquor_bottles",
+      "name": "liquor_bottles_positive_volume",
+      "value": "\"volume_ml\" > 0",
+      "entityType": "checks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "liquor_bottles",
+      "name": "liquor_bottles_nonnegative_cost",
+      "value": "\"cost_minor\" >= 0",
+      "entityType": "checks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "price_records",
+      "name": "price_records_nonnegative_amount",
+      "value": "\"amount_minor\" >= 0",
+      "entityType": "checks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "products",
+      "name": "products_nonnegative_min_level",
+      "value": "\"min_level\" >= 0",
+      "entityType": "checks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "products",
+      "name": "products_par_level_above_min",
+      "value": "\"par_level\" > coalesce(\"min_level\", 0)",
+      "entityType": "checks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "products",
+      "name": "products_levels_on_units",
+      "value": "(\"min_level\" is null and \"par_level\" is null) or \"kind\" = 'unit'",
+      "entityType": "checks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "products",
+      "name": "products_pour_ml_on_liquor",
+      "value": "\"pour_ml\" is null or (\"kind\" = 'liquor' and \"pour_ml\" > 0)",
+      "entityType": "checks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "products",
+      "name": "products_shelf_matches_kind",
+      "value": "(\"kind\" = 'unit') = (\"shelf\" is not null)",
+      "entityType": "checks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "products",
+      "name": "products_container_matches_kind",
+      "value": "(\"kind\" = 'unit') = (\"container\" is not null)",
+      "entityType": "checks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "products",
+      "name": "products_nonnegative_purchase_price",
+      "value": "\"purchase_price_minor\" >= 0",
+      "entityType": "checks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "products",
+      "name": "products_positive_volume",
+      "value": "\"volume_ml\" > 0",
+      "entityType": "checks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "products",
+      "name": "products_abv_range",
+      "value": "\"alcohol_by_volume\" between 0 and 100",
+      "entityType": "checks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "products",
+      "name": "products_alcohol_free_explicit_zero_abv",
+      "value": "\"shelf\" is distinct from 'alcohol-free' or \"alcohol_by_volume\" is not distinct from 0",
+      "entityType": "checks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "purchase_receipt_lines",
+      "name": "purchase_receipt_lines_positive_quantity",
+      "value": "\"packs\" > 0 and \"units_per_pack\" > 0",
+      "entityType": "checks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "purchase_receipt_lines",
+      "name": "purchase_receipt_lines_nonnegative_amounts",
+      "value": "\"net_amount_minor\" >= 0 and \"pant_minor\" >= 0",
+      "entityType": "checks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "purchase_receipts",
+      "name": "purchase_receipts_pant_nonnegative",
+      "value": "\"pant_minor\" >= 0 and \"returned_pant_minor\" >= 0",
+      "entityType": "checks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "record_lines",
+      "name": "record_lines_nonnegative",
+      "value": "\"quantity\" >= 0 and \"unit_cost_minor\" >= 0",
+      "entityType": "checks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "records",
+      "name": "records_void",
+      "value": "(\"status\" = 'void') = (\"voided_at\" is not null)\n    and (\"voided_at\" is null or \"void_reason\" is not null)",
+      "entityType": "checks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "records",
+      "name": "records_waste_reason",
+      "value": "(\"kind\" = 'waste') = (\"waste_reason\" is not null)",
+      "entityType": "checks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "records",
+      "name": "records_effective_not_after_recorded",
+      "value": "\"effective_at\" <= \"recorded_at\"",
+      "entityType": "checks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "records",
+      "name": "records_backdating_reason",
+      "value": "\"effective_at\" >= \"recorded_at\" - interval '168 hours'\n    or \"backdating_reason\" is not null",
+      "entityType": "checks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "stock_movements",
+      "name": "stock_movements_bottle_remaining",
+      "value": "(\"bottle_id\" is null) = (\"bottle_remaining_after_ml\" is null)",
+      "entityType": "checks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "suppliers",
+      "name": "suppliers_name_not_blank",
+      "value": "btrim(\"name\") <> ''",
+      "entityType": "checks"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "wish_groups",
+      "name": "wish_groups_archive",
+      "value": "(\"archived_at\" is null) = (\"archived_by\" is null)",
+      "entityType": "checks"
+    }
+  ]
+}

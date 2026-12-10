@@ -126,7 +126,7 @@ integrationTest("keeps the receipt with packs, pant and notes, and saves the ent
   expect(listed).toMatchObject({ products: [{ id: can.id, purchasePriceMinor: 1000 }] });
 });
 
-integrationTest("rejects lines an Inköp can't record and a backdated save before later stock", async () => {
+integrationTest("rejects lines an Inköp can't record", async () => {
   const beer = await register();
   const bottle = await register("bottle");
   const gin = await request("/products", "POST", { name: "Stock purchase gin " + crypto.randomUUID(), kind: "liquor", barcodes: [] });
@@ -146,13 +146,7 @@ integrationTest("rejects lines an Inköp can't record and a backdated save befor
     expect(await rejected.json()).toMatchObject({ code: "INVALID_INPUT" });
   }
   expect((await request(`/stock-purchases/${crypto.randomUUID()}`)).status).toBe(404);
-
-  expect((await save([line], minutesAgo(1))).status).toBe(201);
-  const backdated = await save([line]);
-  expect(backdated.status).toBe(409);
-  expect(await backdated.json()).toMatchObject({ code: "BACKDATED_RECORD" });
-  expect((await save([{ ...line, productId: bottle.id }])).status).toBe(201);
-  expect(await fridgeDrink(beer.id)).toMatchObject({ availability: "Low stock" });
+  expect(await fridgeDrink(beer.id)).toMatchObject({ availability: "Sold out" });
 });
 
 integrationTest("purchase cost is the moving average of what was paid, excluding pant", async () => {

@@ -31,7 +31,8 @@ export type LedgerMovement = {
   averageCostAfterMinor: number;
 };
 
-const ledgerOrder = [
+/** Ledger order: effective time, precedence (a count overrides arrivals), recorded time, record ID, then line. */
+export const ledgerOrder = [
   stockMovements.effectiveAt, stockMovements.precedence, stockMovements.recordedAt,
   stockMovements.recordId, stockMovements.sequence,
 ];

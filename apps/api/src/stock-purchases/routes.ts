@@ -1,6 +1,5 @@
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { Hono } from "hono";
-import type { LedgerErrorCode } from "@klokkylen/contracts/ledger";
 import {
   stockPurchasePaths, type StockPurchaseErrorBody, type StockPurchaseErrorCode,
 } from "@klokkylen/contracts/stock-purchases";
@@ -8,14 +7,10 @@ import type { ViewerEnv } from "../auth/viewer";
 import { RequestError, readBody, recordId } from "../http-input";
 import { InventoryOperationConflict, inventoryOperation, withInventoryOperation } from "../inventory/operations";
 import { LedgerError } from "../ledger";
+import { ledgerErrorStatus } from "../records/routes";
 import { readStockPurchaseBody } from "./input";
 import { listStockPurchases, stockPurchaseDetails } from "./queries";
 import { saveStockPurchase } from "./save";
-
-const ledgerStatus: Record<LedgerErrorCode, 400 | 409> = {
-  FUTURE_EFFECTIVE_TIME: 400,
-  BACKDATED_RECORD: 409,
-};
 
 function failure(code: StockPurchaseErrorCode, error: string): StockPurchaseErrorBody {
   return { code, error };
@@ -33,7 +28,7 @@ export function stockPurchaseRoutes(db: PostgresJsDatabase | undefined) {
     if (error instanceof RequestError) {
       return c.json(failure(error.status === 404 ? "NOT_FOUND" : "INVALID_INPUT", error.message), error.status);
     }
-    if (error instanceof LedgerError) return c.json(failure(error.code, error.message), ledgerStatus[error.code]);
+    if (error instanceof LedgerError) return c.json(failure(error.code, error.message), ledgerErrorStatus[error.code]);
     return c.json(failure("STOCK_PURCHASE_REQUEST_FAILED", "Could not complete the stock purchase request."), 500);
   });
 

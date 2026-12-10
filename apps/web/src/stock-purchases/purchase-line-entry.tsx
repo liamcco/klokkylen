@@ -25,7 +25,7 @@ type EntryProps = {
   onSave: (product: Product, quantity: string, unitPrice: string, exactNet: string) => void;
 } & (
   | { products: Product[]; product?: undefined }
-  | { product: Product; line?: LineDraft; atLimit: boolean; onEdit: () => void }
+  | { product: Product; line?: LineDraft; atLimit: boolean; onEdit?: () => void }
 );
 
 export function PurchaseLineEntry(props: EntryProps) {

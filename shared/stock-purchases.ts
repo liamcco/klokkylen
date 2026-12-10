@@ -1,5 +1,5 @@
 import type { ProductDetails } from "./catalogue";
-import type { LedgerErrorCode, RecordStatus, StockMovement } from "./ledger";
+import type { LedgerErrorCode, RecordAudit, RecordStatus, StockMovement } from "./ledger";
 
 export const stockPurchasePaths = {
   base: "/stock-purchases",
@@ -37,6 +37,8 @@ export type SaveStockPurchaseBody = {
   pantMinor?: number | null;
   returnedPantMinor?: number;
   note?: string | null;
+  /** Required when the effective time is more than 7 days ago. */
+  backdatingReason?: string | null;
 };
 
 export type StockPurchaseReceipt = {
@@ -54,9 +56,8 @@ export type StockPurchaseSummary = {
   recordedAt: string;
 };
 
-export type StockPurchase = StockPurchaseSummary & StockPurchaseReceipt & {
+export type StockPurchase = StockPurchaseSummary & StockPurchaseReceipt & RecordAudit & {
   accountId: string | null;
-  savedBy: string | null;
   lines: (StockPurchaseLine & { id: string })[];
   movements: StockMovement[];
 };

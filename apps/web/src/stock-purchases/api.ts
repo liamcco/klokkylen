@@ -16,7 +16,8 @@ const messages: ReadonlyMap<string, string> = new Map<StockPurchaseErrorCode, st
   ["INVALID_INPUT", "Kontrollera inköpets uppgifter och försök igen."],
   ["NOT_FOUND", "Inköpet eller drycken finns inte."],
   ["FUTURE_EFFECTIVE_TIME", "Ankomsttiden kan vara högst fem minuter fram i tiden."],
-  ["BACKDATED_RECORD", "Det finns redan senare lagerhändelser för en dryck på kvittot. Ange en senare ankomsttid."],
+  ["REASON_REQUIRED", "Ange en anledning när ankomsttiden är mer än 7 dagar bakåt i tiden."],
+  ["RECORD_ALREADY_VOID", "Inköpet är redan makulerat."],
 ]);
 
 async function stockPurchaseRequest<T>(path: string, init?: RequestInit) {

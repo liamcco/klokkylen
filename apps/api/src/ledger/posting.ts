@@ -1,13 +1,14 @@
-import { and, inArray, sql } from "drizzle-orm";
-import { maxEffectiveLeadMs } from "@klokkylen/contracts/ledger";
-import { productBalances, recordLines, records, stockMovements } from "../db/schema";
+import { eq, sql } from "drizzle-orm";
+import { maxEffectiveLeadMs, needsBackdatingReason, type RecordKind } from "@klokkylen/contracts/ledger";
+import { accounts, recordLines, records, stockMovements } from "../db/schema";
 import type { InventoryTransaction } from "../inventory/transaction";
 import { LedgerError } from "./errors";
-import { applyMovement, emptyRunning, type Running } from "./running";
+import { repost, type LedgerPosition } from "./repost";
+import { isPostingKind, postingRules, type PostingKind } from "./rules";
 
 export type LineToPost = {
   productId: string;
-  /** Units received. */
+  /** The quantity the line states in the product's stock unit, such as units received. */
   quantity: number;
   /** Cost per unit, excluding pant. */
   unitCostMinor: number;
@@ -15,9 +16,11 @@ export type LineToPost = {
 };
 
 export type RecordToPost = {
-  kind: "stock-purchase";
+  kind: PostingKind;
   /** When the record happened. A lead of up to five minutes over the database clock is clamped to the recorded time. */
   effectiveAt: Date;
+  /** Required when the effective time is more than 7 days before the recorded time. */
+  backdatingReason: string | null;
   note: string | null;
   accountId: string | null;
   lines: LineToPost[];
@@ -31,11 +34,21 @@ export type PostedRecord = {
   lineIds: string[];
 };
 
+export type VoidedRecordRow = {
+  id: string;
+  kind: RecordKind;
+  effectiveAt: Date;
+  recordedAt: Date;
+  voidedAt: Date;
+  voidedBy: string | null;
+  voidReason: string;
+};
+
 /**
- * The recorded time: PostgreSQL's clock, read after the inventory lock and kept to milliseconds. It stays later than
+ * The database clock, read after the inventory lock and kept to milliseconds. As a recorded time it stays later than
  * every earlier record, so records with the same effective time post in the order they were saved.
  */
-async function recordedTime(tx: InventoryTransaction) {
+async function databaseTime(tx: InventoryTransaction) {
   const [clock] = await tx.execute<{ ms: number }>(sql`
     select extract(epoch from greatest(
       date_trunc('milliseconds', clock_timestamp()),
@@ -46,37 +59,32 @@ async function recordedTime(tx: InventoryTransaction) {
   return new Date(Number(clock.ms));
 }
 
-async function rejectBackdating(tx: InventoryTransaction, productIds: string[], effectiveAt: Date, precedence: number) {
-  // Re-posting the movements after an earlier record is not available yet.
-  const [later] = await tx.select({ id: stockMovements.id }).from(stockMovements).where(and(
-    inArray(stockMovements.productId, productIds),
-    sql`(${stockMovements.effectiveAt}, ${stockMovements.precedence}) > (${effectiveAt.toISOString()}::timestamptz, ${precedence})`,
-  )).limit(1);
-  if (later) throw new LedgerError("BACKDATED_RECORD", "A drink on this record already has stock recorded after its effective time.");
-}
-
-async function cachedRunning(tx: InventoryTransaction, productIds: string[]) {
-  const rows = await tx.select().from(productBalances).where(inArray(productBalances.productId, productIds));
-  return new Map<string, Running>(rows.map(({ productId, quantity, averageCostMinor }) =>
-    [productId, { balance: quantity, averageCostMinor }]));
+/** Re-posts each product of the position from there, inserting the given movements of the record first. */
+async function repostProducts(
+  tx: InventoryTransaction, position: LedgerPosition, productIds: string[],
+  inserted: (productId: string) => Parameters<typeof repost>[3] = () => [],
+) {
+  for (const productId of [...new Set(productIds)].sort()) await repost(tx, productId, position, inserted(productId));
 }
 
 /**
- * Saves a record and posts its stock movements, updating each drink's cached balance in the same transaction.
+ * Saves a record and posts its stock movements, updating each drink's cached balance in the same transaction. When
+ * the record is earlier than later movements of a drink it touches, those movements are re-posted in order.
  * Call it inside the inventory transaction, which takes the inventory lock before anything is read.
  */
 export async function post(tx: InventoryTransaction, record: RecordToPost): Promise<PostedRecord> {
-  const recordedAt = await recordedTime(tx);
+  const recordedAt = await databaseTime(tx);
   if (record.effectiveAt.valueOf() > recordedAt.valueOf() + maxEffectiveLeadMs) {
     throw new LedgerError("FUTURE_EFFECTIVE_TIME", "The effective time is more than 5 minutes ahead of the server clock.");
   }
   const effectiveAt = record.effectiveAt > recordedAt ? recordedAt : record.effectiveAt;
-  const precedence = 0;
-  const productIds = [...new Set(record.lines.map(({ productId }) => productId))];
-  await rejectBackdating(tx, productIds, effectiveAt, precedence);
+  if (needsBackdatingReason(effectiveAt, recordedAt) && !record.backdatingReason?.trim()) {
+    throw new LedgerError("REASON_REQUIRED", "Enter a reason for a record dated more than 7 days ago.");
+  }
 
   const [saved] = await tx.insert(records).values({
     kind: record.kind, effectiveAt, recordedAt, note: record.note, accountId: record.accountId,
+    backdatingReason: needsBackdatingReason(effectiveAt, recordedAt) ? record.backdatingReason : null,
   }).returning({ id: records.id });
   if (!saved) throw new Error("The record insert returned no row.");
   const lines = await tx.insert(recordLines).values(record.lines.map((line, position) => ({
@@ -84,21 +92,46 @@ export async function post(tx: InventoryTransaction, record: RecordToPost): Prom
   }))).returning({ id: recordLines.id, position: recordLines.position });
   const lineIds = lines.sort((a, b) => a.position - b.position).map(({ id }) => id);
 
-  const running = await cachedRunning(tx, productIds);
-  const movements = record.lines.map(({ productId, quantity, unitCostMinor }, sequence) => {
-    const after = applyMovement(running.get(productId) ?? emptyRunning, quantity, unitCostMinor);
-    running.set(productId, after);
-    return {
-      recordId: saved.id, recordLineId: lineIds[sequence]!, productId, effectiveAt, precedence, recordedAt, sequence,
-      quantity, unitCostMinor, balanceAfter: after.balance, averageCostAfterMinor: after.averageCostMinor,
-    };
-  });
-  await tx.insert(stockMovements).values(movements);
-  await tx.insert(productBalances)
-    .values([...running].map(([productId, { balance, averageCostMinor }]) => ({ productId, quantity: balance, averageCostMinor })))
-    .onConflictDoUpdate({
-      target: productBalances.productId,
-      set: { quantity: sql`excluded.quantity`, averageCostMinor: sql`excluded.average_cost_minor` },
-    });
+  const position = { effectiveAt, precedence: postingRules[record.kind].precedence, recordedAt, recordId: saved.id };
+  const movements = record.lines.map(({ productId, quantity, unitCostMinor }, sequence) => ({
+    productId, kind: record.kind, line: { quantity, unitCostMinor }, recordLineId: lineIds[sequence]!, sequence,
+  }));
+  await repostProducts(tx, position, movements.map(({ productId }) => productId),
+    (productId) => movements.filter((movement) => movement.productId === productId));
   return { id: saved.id, effectiveAt, recordedAt, lineIds };
+}
+
+/**
+ * Voids a saved record: it keeps its lines and gains who voided it, when and why, while its stock movements are
+ * removed and the drinks it touched are re-posted from its effective time. Call it inside the inventory transaction.
+ */
+export async function voidRecord(tx: InventoryTransaction, { recordId, reason, accountId }: {
+  recordId: string; reason: string; accountId: string | null;
+}): Promise<VoidedRecordRow | null> {
+  const [record] = await tx.select({
+    id: records.id, kind: records.kind, status: records.status, effectiveAt: records.effectiveAt, recordedAt: records.recordedAt,
+  }).from(records).where(eq(records.id, recordId));
+  if (!record) return null;
+  if (record.status === "void") throw new LedgerError("RECORD_ALREADY_VOID", "The record is already void.");
+  if (!reason.trim()) throw new LedgerError("REASON_REQUIRED", "Enter a reason for voiding the record.");
+
+  const voidedAt = await databaseTime(tx);
+  if (isPostingKind(record.kind)) {
+    const removed = await tx.delete(stockMovements).where(eq(stockMovements.recordId, record.id))
+      .returning({ productId: stockMovements.productId });
+    const position = { ...record, recordId: record.id, precedence: postingRules[record.kind].precedence };
+    await repostProducts(tx, position, removed.map(({ productId }) => productId));
+  }
+
+  const [voided] = await tx.update(records).set({
+    status: "void", voidedAt, voidedBy: accountId, voidReason: reason.trim(),
+    voidedByName: accountId === null
+      ? null
+      : sql`(select ${accounts.displayName} from ${accounts} where ${accounts.id} = ${accountId})`,
+  }).where(eq(records.id, record.id)).returning({
+    id: records.id, kind: records.kind, effectiveAt: records.effectiveAt, recordedAt: records.recordedAt,
+    voidedAt: records.voidedAt, voidedBy: records.voidedByName, voidReason: records.voidReason,
+  });
+  if (!voided?.voidedAt || voided.voidReason === null) throw new Error("The void update returned no row.");
+  return { ...voided, voidedAt: voided.voidedAt, voidReason: voided.voidReason };
 }

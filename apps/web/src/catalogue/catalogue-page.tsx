@@ -208,7 +208,10 @@ function ProductSummary({ product, onEdit, onSave }: {
         {product.expectedStock !== null && (
           <div>
             <dt className="text-muted-foreground">Förväntat lager</dt>
-            <dd>{product.expectedStock}</dd>
+            <dd>
+              {product.expectedStock}
+              {product.expectedStock < 0 && <span className="font-medium text-destructive"> · Negativt saldo</span>}
+            </dd>
           </div>
         )}
         {product.tags.length > 0 && (

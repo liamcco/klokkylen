@@ -1,14 +1,27 @@
 /** Errors any record write can return from the stock ledger. */
 export type LedgerErrorCode =
   | "FUTURE_EFFECTIVE_TIME"
-  | "BACKDATED_RECORD";
+  | "REASON_REQUIRED"
+  | "RECORD_ALREADY_VOID";
 
 export type RecordStatus = "saved" | "void";
+
+export type RecordKind = "stock-purchase" | "stock-count" | "waste" | "representation" | "bottle-opening" | "price" | "sale";
 
 /** A record may take effect up to this long after the server's clock; the save then clamps it to the recorded time. */
 export const maxEffectiveLeadMs = 5 * 60_000;
 
-/** One drink's change in stock caused by a saved record. */
+/** A record taking effect more than this long before it is recorded needs a reason. */
+export const backdatingReasonAfterMs = 7 * 24 * 60 * 60_000;
+
+export function needsBackdatingReason(effectiveAt: Date, recordedAt: Date) {
+  return recordedAt.valueOf() - effectiveAt.valueOf() > backdatingReasonAfterMs;
+}
+
+/** Longest reason for voiding or backdating a record. */
+export const maxReasonLength = 500;
+
+/** One drink's change in stock caused by a saved record. A negative balance is allowed and flagged where it is shown. */
 export type StockMovement = {
   productId: string;
   quantity: number;
@@ -17,3 +30,41 @@ export type StockMovement = {
   balanceAfter: number;
   averageCostAfterMinor: number;
 };
+
+/** Who saved a record, and who voided it, when and why. */
+export type RecordAudit = {
+  status: RecordStatus;
+  savedBy: string | null;
+  backdatingReason: string | null;
+  voidedAt: string | null;
+  voidedBy: string | null;
+  voidReason: string | null;
+};
+
+export const recordPaths = {
+  base: "/records",
+  void: "/:id/void",
+} as const;
+
+export type VoidRecordBody = { reason: string };
+
+export type VoidedRecord = {
+  id: string;
+  kind: RecordKind;
+  status: "void";
+  effectiveAt: string;
+  recordedAt: string;
+  voidedAt: string;
+  voidedBy: string | null;
+  voidReason: string;
+};
+
+export type RecordErrorCode =
+  | "OPERATION_KEY_CONFLICT"
+  | "INVALID_INPUT"
+  | "NOT_FOUND"
+  | LedgerErrorCode
+  | "RECORDS_UNAVAILABLE"
+  | "RECORD_REQUEST_FAILED";
+
+export type RecordErrorBody = { code: RecordErrorCode; error: string };

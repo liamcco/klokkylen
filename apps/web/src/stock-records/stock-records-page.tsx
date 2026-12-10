@@ -25,7 +25,7 @@ const recordTypes = {
 } as const;
 
 type RecordFilter = RecordKind | "all";
-type StockRecord = { id: string; at: Date } & ({ kind: "count"; fromReport: boolean } | { kind: "stock-purchase" });
+type StockRecord = { id: string; at: Date } & ({ kind: "count"; fromReport: boolean } | { kind: "stock-purchase"; voided: boolean });
 
 const filters = [
   { value: "all", label: "Alla" },
@@ -42,7 +42,9 @@ const dateTime = new Intl.DateTimeFormat("sv-SE", { dateStyle: "medium", timeSty
 function recordsByMonth(counts: StockCountListItem[], stockPurchases: StockPurchaseSummary[], filter: RecordFilter) {
   const records: StockRecord[] = [
     ...counts.map(({ id, countedAt, fromReport }) => ({ id, kind: "count" as const, at: new Date(countedAt), fromReport })),
-    ...stockPurchases.map(({ id, effectiveAt }) => ({ id, kind: "stock-purchase" as const, at: new Date(effectiveAt) })),
+    ...stockPurchases.map(({ id, effectiveAt, status }) => ({
+      id, kind: "stock-purchase" as const, at: new Date(effectiveAt), voided: status === "void",
+    })),
   ];
   records.sort((a, b) => b.at.valueOf() - a.at.valueOf());
   const months = new Map<string, StockRecord[]>();
@@ -211,8 +213,9 @@ export function StockRecordsPage() {
                         <Icon aria-hidden="true" />
                       </span>
                       <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 font-semibold">
-                        {name}
+                        <span className={entry.kind === "stock-purchase" && entry.voided ? "line-through opacity-70" : undefined}>{name}</span>
                         {entry.kind === "count" && entry.fromReport && <Badge variant="secondary">Från rapport</Badge>}
+                        {entry.kind === "stock-purchase" && entry.voided && <Badge variant="secondary">Makulerad</Badge>}
                       </span>
                       <span aria-hidden="true" className="ml-auto text-sm text-muted-foreground tabular-nums">{clock.format(at)}</span>
                       <ChevronRight aria-hidden="true" className="text-muted-foreground" />
@@ -246,7 +249,8 @@ export function StockRecordsPage() {
             : <p role="status">Läser in produktkatalogen…</p>}
         </>}
         {kind === "stock-purchase" && catalogue.data && (record
-          ? <StockPurchaseDetails id={record.id} catalogue={catalogue.data} />
+          ? <StockPurchaseDetails id={record.id} catalogue={catalogue.data}
+            onRedo={() => void navigate({ search: { draft: "stock-purchase" }, replace: true, resetScroll: false })} />
           : <StockPurchaseForm catalogue={catalogue.data} initialLiquorBarcode={liquorBarcode} onCancel={close}
               onSave={(id) => showSavedRecord("stock-purchase", id)} />)}
       </AppDialog>

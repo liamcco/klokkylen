@@ -7,13 +7,15 @@ import { catalogueRequest } from "~/catalogue/api";
 import { fridgeQuery } from "~/fridge/api";
 import { jsonRequest } from "~/shared/api";
 import { saveStockPurchase, stockPurchaseQuery, stockPurchasesQuery } from "./api";
-import { saveStockPurchaseOptions } from "./mutations";
+import { voidRecord } from "~/records/api";
+import { saveStockPurchaseOptions, voidStockPurchaseOptions } from "./mutations";
 import { draftLine, minorAmount, receiptAmounts } from "./receipt-draft";
 
 const time = "2026-12-09T09:00:00.000Z";
 const productId = crypto.randomUUID();
 const saved: StockPurchase = {
   id: crypto.randomUUID(), status: "saved", effectiveAt: time, recordedAt: time, accountId: null, savedBy: null,
+  backdatingReason: null, voidedAt: null, voidedBy: null, voidReason: null,
   receiptTotalMinor: null, pantMinor: null, returnedPantMinor: 0, note: null,
   lines: [{ id: crypto.randomUUID(), productId, quantity: 2, unitsPerPack: null, netAmountMinor: 2000, pantMinor: 400, note: null }],
   movements: [{ productId, quantity: 2, unitCostMinor: 1000, balanceBefore: 0, balanceAfter: 2, averageCostAfterMinor: 1000 }],
@@ -96,6 +98,15 @@ test.skipIf(!available)("a receipt saved from the browser lists, reads back and 
     }));
     await expect(saveStockPurchase({ effectiveAt, lines: [{ productId: liquor, quantity: 1, netAmountMinor: 100 }] }))
       .rejects.toMatchObject({ status: 400, code: "INVALID_INPUT" });
+
+    const voidPurchase = queryClient.getMutationCache().build(queryClient, voidStockPurchaseOptions(queryClient));
+    expect(await voidPurchase.execute({ id: receipt.id, reason: "Fel kvitto" }))
+      .toMatchObject({ id: receipt.id, kind: "stock-purchase", status: "void", voidReason: "Fel kvitto" });
+    expect(await queryClient.fetchQuery(stockPurchaseQuery(receipt.id)))
+      .toMatchObject({ status: "void", voidReason: "Fel kvitto", movements: [] });
+    await expect(voidRecord(receipt.id, { reason: "Igen" }))
+      .rejects.toMatchObject({ status: 409, code: "RECORD_ALREADY_VOID", message: "Händelsen är redan makulerad." });
+    expect((await queryClient.fetchQuery(fridgeQuery)).find(({ id }) => id === productId)).toMatchObject({ availability: "Sold out" });
   } finally {
     queryClient.clear();
     fetch.mockRestore();

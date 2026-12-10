@@ -1,5 +1,6 @@
 import { isJsonObject, isRecordId, parseEventTime, parseText } from "./http-values";
-import type { StockMovement } from "./ledger";
+import { maxReasonLength, type StockMovement } from "./ledger";
+import { parseReason } from "./ledger-wire";
 import { maxStockQuantity } from "./stock-counts";
 import { stockPurchaseUnits, type StockPurchase, type StockPurchaseSummary } from "./stock-purchases";
 import {
@@ -25,6 +26,7 @@ export type StockPurchaseInput = {
   pantMinor: number | null;
   returnedPantMinor: number;
   note: string | null;
+  backdatingReason: string | null;
 };
 
 function isAmount(value: unknown, minimum = 0): value is number {
@@ -89,7 +91,11 @@ export function parseStockPurchaseBody(body: Record<string, unknown>): Parsed<St
   if (returnedPantMinor === undefined) return { error: "Enter a valid returned pant." };
   const note = parseNote(body.note);
   if (note === undefined) return { error: "Receipt note must contain 1 to 1000 characters." };
-  return { value: { effectiveAt, lines, receiptTotalMinor, pantMinor, returnedPantMinor: returnedPantMinor ?? 0, note } };
+  const backdatingReason = parseReason(body.backdatingReason);
+  if (backdatingReason === undefined) return { error: `The reason must contain at most ${maxReasonLength} characters.` };
+  return {
+    value: { effectiveAt, lines, receiptTotalMinor, pantMinor, returnedPantMinor: returnedPantMinor ?? 0, note, backdatingReason },
+  };
 }
 
 const isQuantity: Check<number> = (value): value is number => isAmount(value);
@@ -132,6 +138,10 @@ export function isStockPurchase(value: unknown): value is StockPurchase {
     ...summaryFields,
     accountId: nullable(isRecordId),
     savedBy: nullable(isString),
+    backdatingReason: nullable(isString),
+    voidedAt: nullable(isTimestamp),
+    voidedBy: nullable(isString),
+    voidReason: nullable(isString),
     receiptTotalMinor: nullable((value): value is number => isAmount(value, -maxStockQuantity - 1)),
     pantMinor: nullable(isQuantity),
     returnedPantMinor: isQuantity,

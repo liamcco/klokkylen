@@ -123,6 +123,7 @@ function generateHistory(firstDay: number) {
       returnedPantMinor: refundablePant,
       receiptTotalMinor: recordedReceiptAmount({ lines: pant }),
       note: "Restock for drinks running low. Retail listings are linked on the receipt lines.",
+      backdatingReason: "Demo history",
     });
     refundablePant = 0;
   }

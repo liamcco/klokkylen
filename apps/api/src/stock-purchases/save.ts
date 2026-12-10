@@ -30,6 +30,7 @@ export async function saveStockPurchase(tx: InventoryTransaction, input: StockPu
   const posted = await post(tx, {
     kind: "stock-purchase",
     effectiveAt: input.effectiveAt,
+    backdatingReason: input.backdatingReason,
     note: input.note,
     accountId,
     lines: lines.map(({ productId, units, netAmountMinor, note }) => ({

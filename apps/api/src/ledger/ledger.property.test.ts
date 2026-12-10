@@ -2,13 +2,16 @@ import { afterAll, expect, test } from "bun:test";
 import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
+import { backdatingReasonAfterMs } from "@klokkylen/contracts/ledger";
 import { createApp } from "../app";
 import { signedInAsAdmin } from "../auth/test-access";
 import type { InventoryTransaction } from "../inventory/transaction";
-import { balanceAt, currentBalances, LedgerError, post, productMovements, type RecordToPost } from ".";
+import {
+  balanceAt, currentBalances, LedgerError, post, productMovements, voidRecord, type PostedRecord, type RecordToPost,
+} from ".";
 
-// Random sequences of records are posted through the ledger, then every product's movements, cached balance and
-// balance at random times are compared with a naive replay of the accepted records from scratch.
+// Random sequences of records are posted, backdated and voided through the ledger, then every product's movements,
+// cached balance and balance at random times are compared with a naive replay of the saved records from scratch.
 
 const url = process.env.CATALOGUE_TEST_DATABASE_URL;
 const client = url ? postgres(url) : undefined;
@@ -18,9 +21,10 @@ const propertyTest = test.skipIf(!client);
 afterAll(async () => client?.end());
 
 const sequences = 12;
-const recordsPerSequence = 18;
+const writesPerSequence = 30;
 const productsPerSequence = 3;
 const minuteMs = 60_000;
+const dayMs = 24 * 60 * minuteMs;
 
 function random(seed: number) {
   let state = seed >>> 0;
@@ -63,21 +67,29 @@ async function rolledBack(check: (tx: InventoryTransaction) => Promise<void>) {
   });
 }
 
-type Accepted = { order: number; record: RecordToPost };
-type Expected = { quantity: number; unitCostMinor: number; balanceAfter: number; averageCostAfterMinor: number; at: number };
+type Accepted = { order: number; id: string; record: RecordToPost; voided: boolean };
+type Expected = {
+  recordId: string; quantity: number; unitCostMinor: number; balanceAfter: number; averageCostAfterMinor: number; at: number;
+};
 
-/** The stock rule from scratch: arrivals average their cost into what is on hand. */
+/**
+ * The stock rule from scratch: the saved records' lines in order of effective time, then saving order, then line,
+ * where arrivals average their cost into what is on hand. Voided records are left out.
+ */
 function naiveReplay(accepted: Accepted[], productId: string): Expected[] {
   const movements = accepted
-    .flatMap(({ order, record }) => record.lines.map((line, sequence) => ({ ...line, order, sequence, at: record.effectiveAt.valueOf() })))
+    .filter(({ voided }) => !voided)
+    .flatMap(({ order, id, record }) => record.lines.map((line, sequence) => ({
+      ...line, recordId: id, order, sequence, at: record.effectiveAt.valueOf(),
+    })))
     .filter((line) => line.productId === productId)
     .sort((a, b) => a.at - b.at || a.order - b.order || a.sequence - b.sequence);
   let balance = 0;
   let average = 0;
-  return movements.map(({ quantity, unitCostMinor, at }) => {
+  return movements.map(({ recordId, quantity, unitCostMinor, at }) => {
     if (quantity > 0) average = balance <= 0 ? unitCostMinor : (balance * average + quantity * unitCostMinor) / (balance + quantity);
     balance += quantity;
-    return { quantity, unitCostMinor, balanceAfter: balance, averageCostAfterMinor: average, at };
+    return { recordId, quantity, unitCostMinor, balanceAfter: balance, averageCostAfterMinor: average, at };
   });
 }
 
@@ -90,7 +102,10 @@ propertyTest("records posted in quick succession at the same effective time keep
   const effectiveAt = new Date(Date.now() - minuteMs);
   await rolledBack(async (tx) => {
     for (let index = 0; index < 20; index++) {
-      await post(tx, { kind: "stock-purchase", effectiveAt, note: null, accountId: null, lines: [{ productId, quantity: 1, unitCostMinor: index, note: null }] });
+      await post(tx, {
+        kind: "stock-purchase", effectiveAt, backdatingReason: null, note: null, accountId: null,
+        lines: [{ productId, quantity: 1, unitCostMinor: index, note: null }],
+      });
     }
     const movements = await productMovements(tx, productId);
     expect(movements.map(({ balanceAfter, unitCostMinor }) => [balanceAfter, unitCostMinor]))
@@ -99,19 +114,49 @@ propertyTest("records posted in quick succession at the same effective time keep
   });
 });
 
-propertyTest("posted running balances, average costs and cached balances match a naive replay", async () => {
+propertyTest("posted, backdated and voided records leave the ledger as a naive replay of the saved records", async () => {
   for (let run = 0; run < sequences; run++) {
-    const seed = 87_000 + run;
+    const seed = 88_000 + run;
     const next = random(seed);
     const productIds = await Promise.all(Array.from({ length: productsPerSequence }, registerProduct));
-    const start = Date.now() - 30 * 24 * 60 * minuteMs;
+    // The sequence starts 8 days ago and moves forward past the point where backdating needs a reason.
+    const start = Date.now() - 8 * dayMs;
     await rolledBack(async (tx) => {
       const accepted: Accepted[] = [];
       let clock = 0;
 
-      for (let order = 0; order < recordsPerSequence; order++) {
-        // Mostly later than the last record, sometimes at the same minute, sometimes earlier.
-        clock = Math.max(0, clock + next(-3, 8));
+      for (let order = 0; order < writesPerSequence; order++) {
+        const label = `seed ${seed}, write ${order}`;
+        // A savepoint per write, so a rejected one leaves the sequence intact.
+        const attempt = <T>(write: (savepoint: InventoryTransaction) => Promise<T>) =>
+          tx.transaction(write).catch((error: unknown) => {
+            if (error instanceof LedgerError) return error;
+            throw error;
+          });
+
+        const saved = accepted.filter(({ voided }) => !voided);
+        if (saved.length && next(0, 4) === 0) {
+          const alreadyVoid = accepted.find(({ voided }) => voided);
+          const target = alreadyVoid && next(0, 3) === 0 ? alreadyVoid : saved[next(0, saved.length - 1)]!;
+          const reason = next(0, 5) === 0 ? " " : "Property test void";
+          const result = await attempt((savepoint) => voidRecord(savepoint, { recordId: target.id, reason, accountId: null }));
+          const refusal = target.voided ? "RECORD_ALREADY_VOID" : !reason.trim() ? "REASON_REQUIRED" : undefined;
+          if (refusal) {
+            expect(result, label).toBeInstanceOf(LedgerError);
+            expect((result as LedgerError).code, label).toBe(refusal);
+          } else {
+            if (result instanceof Error) throw new Error(`${label}: ${result.message}`);
+            target.voided = true;
+          }
+          continue;
+        }
+
+        // Mostly later than the last record, sometimes backdated, sometimes at an earlier record's exact time.
+        clock = Math.max(0, clock + next(-30, 240));
+        const choice = next(0, 9);
+        const effectiveAt = new Date(choice === 2 && accepted.length
+          ? accepted[next(0, accepted.length - 1)]!.record.effectiveAt.valueOf()
+          : start + (choice < 2 ? next(0, clock) : clock) * minuteMs);
         const lines = Array.from({ length: next(1, 3) }, () => {
           const quantity = next(1, 40);
           return {
@@ -121,20 +166,18 @@ propertyTest("posted running balances, average costs and cached balances match a
             note: null,
           };
         });
-        const record: RecordToPost = {
-          kind: "stock-purchase", effectiveAt: new Date(start + clock * minuteMs), note: null, accountId: null, lines,
-        };
-        const backdated = accepted.some(({ record: earlier }) => earlier.effectiveAt > record.effectiveAt &&
-          earlier.lines.some((line) => lines.some(({ productId }) => productId === line.productId)));
+        const age = Date.now() - effectiveAt.valueOf();
+        const nearLimit = Math.abs(age - backdatingReasonAfterMs) < 2 * minuteMs;
+        const backdatingReason = nearLimit || next(0, 1) === 0 ? "Property test backdating" : null;
+        const record: RecordToPost = { kind: "stock-purchase", effectiveAt, backdatingReason, note: null, accountId: null, lines };
 
-        // A savepoint per record, so a rejected record leaves the sequence intact.
-        const result = await tx.transaction((savepoint) => post(savepoint, record)).catch((error: unknown) => error);
-        if (backdated) {
-          expect(result, `seed ${seed}, record ${order}`).toBeInstanceOf(LedgerError);
-          expect((result as LedgerError).code).toBe("BACKDATED_RECORD");
+        const result = await attempt((savepoint) => post(savepoint, record));
+        if (age > backdatingReasonAfterMs && !backdatingReason) {
+          expect(result, label).toBeInstanceOf(LedgerError);
+          expect((result as LedgerError).code, label).toBe("REASON_REQUIRED");
         } else {
-          if (result instanceof Error) throw new Error(`seed ${seed}, record ${order}: ${result.message}`);
-          accepted.push({ order, record });
+          if (result instanceof Error) throw new Error(`${label}: ${result.message}`);
+          accepted.push({ order, id: (result as PostedRecord).id, record, voided: false });
         }
       }
 
@@ -143,8 +186,8 @@ propertyTest("posted running balances, average costs and cached balances match a
         const expected = naiveReplay(accepted, productId);
         const actual = await productMovements(tx, productId);
         const label = `seed ${seed}, product ${productIds.indexOf(productId)}`;
-        expect(actual.map(({ quantity, balanceAfter }) => [quantity, balanceAfter]), label)
-          .toEqual(expected.map(({ quantity, balanceAfter }) => [quantity, balanceAfter]));
+        expect(actual.map(({ recordId, quantity, balanceAfter }) => [recordId, quantity, balanceAfter]), label)
+          .toEqual(expected.map(({ recordId, quantity, balanceAfter }) => [recordId, quantity, balanceAfter]));
         actual.forEach((movement, index) => {
           expectClose(movement.unitCostMinor, expected[index]!.unitCostMinor, `${label}, movement ${index} cost`);
           expectClose(movement.averageCostAfterMinor, expected[index]!.averageCostAfterMinor, `${label}, movement ${index} average`);

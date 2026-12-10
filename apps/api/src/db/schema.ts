@@ -303,6 +303,8 @@ export const records = klokkylen.table("records", {
   effectiveAt: timestamp("effective_at", { withTimezone: true }).notNull(),
   recordedAt: timestamp("recorded_at", { withTimezone: true }).notNull(),
   note: text(),
+  /** Why a record takes effect more than 7 days before it was recorded. */
+  backdatingReason: text("backdating_reason"),
   accountId: uuid("account_id").references(() => accounts.id),
   actorName: text("actor_name"),
   voidedAt: timestamp("voided_at", { withTimezone: true }),
@@ -316,6 +318,8 @@ export const records = klokkylen.table("records", {
   check("records_void", sql`(${table.status} = 'void') = (${table.voidedAt} is not null)
     and (${table.voidedAt} is null or ${table.voidReason} is not null)`),
   check("records_effective_not_after_recorded", sql`${table.effectiveAt} <= ${table.recordedAt}`),
+  check("records_backdating_reason", sql`${table.effectiveAt} >= ${table.recordedAt} - interval '168 hours'
+    or ${table.backdatingReason} is not null`),
 ]);
 
 export const recordLines = klokkylen.table("record_lines", {

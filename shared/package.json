@@ -8,6 +8,7 @@
     "./http-values": "./http-values.ts",
     "./history": "./history.ts",
     "./ledger": "./ledger.ts",
+    "./ledger-wire": "./ledger-wire.ts",
     "./liquor": "./liquor.ts",
     "./stock-purchases": "./stock-purchases.ts",
     "./stock-purchase-wire": "./stock-purchase-wire.ts",

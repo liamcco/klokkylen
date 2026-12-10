@@ -27,6 +27,10 @@ export async function stockPurchaseDetails(db: PostgresJsDatabase, id: string): 
     note: records.note,
     accountId: records.accountId,
     savedBy: records.actorName,
+    backdatingReason: records.backdatingReason,
+    voidedAt: records.voidedAt,
+    voidedBy: records.voidedByName,
+    voidReason: records.voidReason,
     receiptTotalMinor: purchaseReceipts.receiptTotalMinor,
     pantMinor: purchaseReceipts.pantMinor,
     returnedPantMinor: purchaseReceipts.returnedPantMinor,
@@ -51,8 +55,9 @@ export async function stockPurchaseDetails(db: PostgresJsDatabase, id: string): 
     productId, quantity, unitCostMinor, balanceBefore: balanceAfter - quantity, balanceAfter, averageCostAfterMinor,
   }));
 
-  const { note, accountId, savedBy, receiptTotalMinor, pantMinor, returnedPantMinor } = record;
+  const { note, accountId, savedBy, backdatingReason, voidedAt, voidedBy, voidReason, receiptTotalMinor, pantMinor, returnedPantMinor } = record;
   return {
-    ...serializeSummary(record), accountId, savedBy, receiptTotalMinor, pantMinor, returnedPantMinor, note, lines, movements,
+    ...serializeSummary(record), accountId, savedBy, backdatingReason, voidedAt: voidedAt?.toISOString() ?? null, voidedBy, voidReason,
+    receiptTotalMinor, pantMinor, returnedPantMinor, note, lines, movements,
   };
 }

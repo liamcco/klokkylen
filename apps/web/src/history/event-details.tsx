@@ -24,7 +24,6 @@ export function prefetchEventDetails(client: QueryClient, event: HistoryEvent) {
       void client.prefetchQuery({ ...stockPurchaseQuery(event.id), staleTime });
       break;
     case "stock-count":
-    case "stock-count-correction":
       void client.prefetchQuery({ ...stockCountQuery(event.id), staleTime });
       break;
     case "price":
@@ -72,8 +71,7 @@ function HistoryPrice({ id, productId }: { id: string; productId: string }) {
 function EventRecord({ event }: { event: HistoryEvent }) {
   switch (event.kind) {
     case "stock-purchase": return <HistoryStockPurchase id={event.id} />;
-    case "stock-count":
-    case "stock-count-correction": return <CountDetails id={event.id} inline />;
+    case "stock-count": return <CountDetails id={event.id} inline />;
     case "price":
     case "price-correction": return <HistoryPrice id={event.id} productId={event.productId} />;
     case "bottle-arrival":

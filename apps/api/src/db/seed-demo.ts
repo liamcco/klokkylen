@@ -2,14 +2,16 @@ import { sql } from "drizzle-orm";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { stockAvailability } from "@klokkylen/contracts/catalogue";
+import type { StockCountInput } from "@klokkylen/contracts/stock-count-wire";
 import type { StockPurchaseInput } from "@klokkylen/contracts/stock-purchase-wire";
 import { canPant, recordedReceiptAmount } from "@klokkylen/contracts/stock-purchases";
 import { withInventoryTransaction } from "../inventory/transaction";
+import { voidRecord } from "../ledger";
+import { saveStockCount } from "../stock-counts/save";
 import { saveStockPurchase } from "../stock-purchases/save";
 import { demoCatalogue } from "./demo-catalogue";
 import {
   liquorBottleHistory, liquorBottles, liquorOpeningStock, products, records, sellingPrices,
-  stockCountCorrections, stockCountItems, stockCounts,
 } from "./schema";
 
 const dayMs = 86_400_000;
@@ -42,9 +44,8 @@ function generateHistory(firstDay: number) {
     priceBasis: "per-container" as const, amountMinor: can.sellingPriceMinor, createdAt: openingAt.toISOString(),
   }));
 
-  const counts: (typeof stockCounts.$inferInsert)[] = [];
-  const items: (typeof stockCountItems.$inferInsert)[] = [];
-  const countCorrections: (typeof stockCountCorrections.$inferInsert)[] = [];
+  // A miscounted stock count is voided and entered again.
+  const counts: (StockCountInput & { effectiveAt: Date; miscounted: boolean })[] = [];
   const deliveries: StockPurchaseInput[] = [];
   const bottles: (typeof liquorBottles.$inferSelect)[] = [];
   const bottleHistory: (typeof liquorBottleHistory.$inferInsert)[] = [];
@@ -53,29 +54,21 @@ function generateHistory(firstDay: number) {
   let refundablePant = 0;
 
   function countStock(countedAt: Date, opening = false) {
-    const id = crypto.randomUUID();
-    counts.push({ id, countedAt, savedAt: countedAt });
     // A few counts uncover cans that were missed in the reserve.
     const reserveCandidates = cans.filter((can) => can.onHand === can.expectedStock);
     const found = !opening && randomInt(1, 3) === 1
       ? reserveCandidates[randomInt(0, reserveCandidates.length - 1)] : undefined;
     if (found) found.onHand += randomInt(1, 3);
 
-    const misread = !opening && randomInt(1, 3) === 1 ? cans[randomInt(0, cans.length - 1)] : undefined;
+    const items = cans.map((can) => ({
+      productId: can.id, quantity: can.onHand, note: can === found ? "Found extra cans in the reserve." : null,
+      openingUnitCostMinor: opening ? can.costMinor : null,
+    }));
+    counts.push({
+      effectiveAt: countedAt, partial: false, items, note: null, backdatingReason: "Demo history",
+      miscounted: !opening && randomInt(1, 3) === 1,
+    });
     for (const can of cans) {
-      const note = can === found ? "Found extra cans in the reserve." : null;
-      items.push({
-        countId: id, productId: can.id, quantity: can.onHand, note,
-        openingUnitCostMinor: opening ? can.costMinor : null,
-        revision: can === misread ? 2 : 1,
-      });
-      if (can === misread) {
-        countCorrections.push({
-          countId: id, productId: can.id, revision: 1, previousQuantity: can.onHand + randomInt(1, 3),
-          previousOpeningUnitCostMinor: null, previousNote: note,
-          correctedAt: new Date(countedAt.getTime() + hourMs / 2),
-        });
-      }
       inferredCanSales += Math.max(0, can.expectedStock - can.onHand);
       can.expectedStock = can.onHand;
     }
@@ -224,7 +217,7 @@ function generateHistory(firstDay: number) {
   }
 
   return {
-    catalogue, canPrices, counts, items, countCorrections, deliveries, bottles, bottleHistory,
+    catalogue, canPrices, counts, deliveries, bottles, bottleHistory,
     liquorOpening: liquors.map((drink) => ({ productId: drink.id, recordedAt: openingAt })),
     inferredCanSales,
   };
@@ -233,27 +226,36 @@ function generateHistory(firstDay: number) {
 async function seedDemo(db: PostgresJsDatabase, firstDay: number) {
   const data = generateHistory(firstDay);
   await withInventoryTransaction(db, async (tx) => {
-    await tx.execute(sql`lock table ${products}, ${stockCounts}, ${records} in share row exclusive mode`);
+    await tx.execute(sql`lock table ${products}, ${records} in share row exclusive mode`);
     const [result] = await tx.execute<{ hasInventory: boolean }>(sql`
-      select exists (select 1 from ${products}) or exists (select 1 from ${stockCounts})
-        or exists (select 1 from ${records}) as "hasInventory"
+      select exists (select 1 from ${products}) or exists (select 1 from ${records}) as "hasInventory"
     `);
     if (result?.hasInventory) throw new Error("Demo seed requires an empty Klokkylen database.");
 
     await tx.insert(products).values(data.catalogue.map(({ id, name, kind, shelf, container, volumeMl, alcoholByVolume, imageUrl, source, costMinor }) =>
       ({ id, name, kind, shelf, container, volumeMl, alcoholByVolume, imageUrl, productUrl: source, defaultPurchasePriceMinor: costMinor })));
     await tx.insert(sellingPrices).values(data.canPrices);
-    await tx.insert(stockCounts).values(data.counts);
-    await tx.insert(stockCountItems).values(data.items);
-    if (data.countCorrections.length) await tx.insert(stockCountCorrections).values(data.countCorrections);
-    for (const delivery of data.deliveries) await saveStockPurchase(tx, delivery, null);
+    // Records post in the order they happened, so nothing is re-posted.
+    const saves = [
+      ...data.deliveries.map((delivery) => ({ at: delivery.effectiveAt, save: () => saveStockPurchase(tx, delivery, null) })),
+      ...data.counts.map(({ miscounted, ...count }) => ({ at: count.effectiveAt, save: async () => {
+        if (miscounted) {
+          const [first, ...rest] = count.items;
+          const misread = { ...count, items: [{ ...first!, quantity: first!.quantity + 2 }, ...rest] };
+          const recordId = await saveStockCount(tx, misread, null);
+          await voidRecord(tx, { recordId, reason: "Miscounted the first drink.", accountId: null });
+        }
+        await saveStockCount(tx, count, null);
+      } })),
+    ].sort((a, b) => a.at.valueOf() - b.at.valueOf());
+    for (const { save } of saves) await save();
     await tx.insert(liquorOpeningStock).values(data.liquorOpening);
     await tx.insert(liquorBottles).values(data.bottles);
     if (data.bottleHistory.length) await tx.insert(liquorBottleHistory).values(data.bottleHistory);
   });
 
   console.log(`Seeded ${days} days with ${data.catalogue.length} products, ${data.deliveries.length} stockPurchases, ${data.counts.length} stock counts, and ${data.bottles.length} liquor bottles.`);
-  console.log(`${data.inferredCanSales} inferred can sales, ${data.countCorrections.length} stock count corrections, and ${data.bottleHistory.length} liquor bottle history entries.`);
+  console.log(`${data.inferredCanSales} unrecorded can sales, ${data.counts.filter(({ miscounted }) => miscounted).length} voided stock counts, and ${data.bottleHistory.length} liquor bottle history entries.`);
 }
 
 const databaseUrl = process.env.DEMO_DATABASE_URL;

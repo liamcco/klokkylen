@@ -14,7 +14,7 @@ export const historyRangeLabels: Record<HistoryRange, string> = {
 
 export const historyEventKinds = [
   "stock-purchase", "stock-count", "price", "bottle-arrival", "bottle-open", "bottle-empty",
-  "stock-count-correction", "price-correction", "report-superseded",
+  "price-correction", "report-superseded",
   "bottle-open-reversed", "bottle-empty-restored", "bottle-empty-corrected", "bottle-cost-corrected", "bottle-removed",
 ] as const;
 
@@ -29,7 +29,6 @@ export const historyEventLabels: Record<HistoryEventKind, string> = {
   "bottle-empty": "Flaska tömd",
   "bottle-open-reversed": "Öppning ångrad",
   "bottle-empty-restored": "Tömning ångrad",
-  "stock-count-correction": "Inventering korrigerad",
   "price-correction": "Prisändring korrigerad",
   "report-superseded": "Slutrapport ersatt",
   "bottle-empty-corrected": "Tömning korrigerad",
@@ -38,7 +37,7 @@ export const historyEventLabels: Record<HistoryEventKind, string> = {
 };
 
 export const liquorHistoryEventKinds = historyEventKinds.filter((kind) =>
-  kind !== "stock-count" && kind !== "stock-count-correction" && kind !== "report-superseded");
+  kind !== "stock-count" && kind !== "report-superseded");
 export const historyEventSearchLimit = 100;
 
 export function readHistoryEventKind(value: unknown) {

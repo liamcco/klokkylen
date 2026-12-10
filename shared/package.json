@@ -4,7 +4,6 @@
   "type": "module",
   "exports": {
     "./catalogue": "./catalogue.ts",
-    "./corrections": "./corrections.ts",
     "./http-values": "./http-values.ts",
     "./history": "./history.ts",
     "./ledger": "./ledger.ts",

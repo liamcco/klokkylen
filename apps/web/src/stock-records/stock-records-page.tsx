@@ -1,9 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { ChevronRight, ClipboardList, Package, Plus } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import type { StockPurchaseSummary } from "@klokkylen/contracts/stock-purchases";
-import type { StockCountListItem } from "@klokkylen/contracts/stock-counts";
+import type { StockCountSummary } from "@klokkylen/contracts/stock-counts";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Badge } from "~/shared/ui/badge";
 import { Button, buttonVariants } from "~/shared/ui/button";
@@ -12,10 +12,9 @@ import { productsQuery } from "~/catalogue/api";
 import { stockPurchasesQuery } from "~/stock-purchases/api";
 import { StockPurchaseDetails } from "~/stock-purchases/stock-purchase-details";
 import { StockPurchaseForm } from "~/stock-purchases/stock-purchase-form";
-import { discardStockCountDraft, openStockCountDraft, stockCountDraftQuery, stockCountEditorQuery, stockCountsQuery, undoStockCountDraft } from "~/stock-counts/api";
+import { stockCountsQuery } from "~/stock-counts/api";
 import { CountDetails } from "~/stock-counts/count-details";
 import { CountForm } from "~/stock-counts/count-form";
-import { refreshInventory } from "~/inventory/cache";
 import type { RecordKind } from "./search";
 
 const route = getRouteApi("/admin/stock-records");
@@ -25,9 +24,9 @@ const recordTypes = {
 } as const;
 
 type RecordFilter = RecordKind | "all";
-type StockRecord = { id: string; at: Date } & (
-  | { kind: "count"; fromReport: boolean }
-  | { kind: "stock-purchase"; supplier: string | null; voided: boolean }
+type StockRecord = { id: string; at: Date; voided: boolean } & (
+  | { kind: "count"; fromReport: boolean; partial: boolean }
+  | { kind: "stock-purchase"; supplier: string | null }
 );
 
 const filters = [
@@ -42,9 +41,11 @@ const weekday = new Intl.DateTimeFormat("sv-SE", { weekday: "short", timeZone })
 const clock = new Intl.DateTimeFormat("sv-SE", { timeStyle: "short", timeZone });
 const dateTime = new Intl.DateTimeFormat("sv-SE", { dateStyle: "medium", timeStyle: "short", timeZone });
 
-function recordsByMonth(counts: StockCountListItem[], stockPurchases: StockPurchaseSummary[], filter: RecordFilter) {
+function recordsByMonth(counts: StockCountSummary[], stockPurchases: StockPurchaseSummary[], filter: RecordFilter) {
   const records: StockRecord[] = [
-    ...counts.map(({ id, countedAt, fromReport }) => ({ id, kind: "count" as const, at: new Date(countedAt), fromReport })),
+    ...counts.map(({ id, effectiveAt, fromReport, partial, status }) => ({
+      id, kind: "count" as const, at: new Date(effectiveAt), fromReport, partial, voided: status === "void",
+    })),
     ...stockPurchases.map(({ id, effectiveAt, supplier, status }) => ({
       id, kind: "stock-purchase" as const, at: new Date(effectiveAt), supplier: supplier?.name ?? null, voided: status === "void",
     })),
@@ -65,18 +66,8 @@ export function StockRecordsPage() {
   const navigate = route.useNavigate();
   const { liquorBarcode, record, draft } = route.useSearch();
   const kind = record?.kind ?? (liquorBarcode ? "stock-purchase" : draft);
-  const queryClient = useQueryClient();
-  const [editorId] = useState(() => crypto.randomUUID());
-  const [editingDraftId, setEditingDraftId] = useState<string | null>(null);
-  const [discardId, setDiscardId] = useState<string | null>(null);
-  const [draftError, setDraftError] = useState<string | null>(null);
-  const seenDraft = useRef<string | null | undefined>(undefined);
-  const sharedDraft = useQuery(stockCountDraftQuery);
-  const currentDraft = sharedDraft.data;
-  const finishedDraft = currentDraft?.state === "finished" ? currentDraft : null;
-  const canUndo = Boolean(finishedDraft?.undoUntil && Date.parse(finishedDraft.undoUntil) > Date.now());
   const [filter, setFilter] = useState<RecordFilter>("all");
-  const catalogue = useQuery({ ...productsQuery, enabled: kind === "stock-purchase" });
+  const catalogue = useQuery({ ...productsQuery, enabled: Boolean(kind) });
   const counts = useQuery(stockCountsQuery);
   const stockPurchases = useQuery(stockPurchasesQuery);
   const months = recordsByMonth(counts.data ?? [], stockPurchases.data ?? [], filter);
@@ -90,94 +81,21 @@ export function StockRecordsPage() {
     void navigate({ search: { record: { kind, id } }, replace: true, resetScroll: false });
   }
 
-  const openDraft = useMutation({
-    mutationFn: () => openStockCountDraft(editorId),
-    onSuccess: async (shared) => {
-      await queryClient.cancelQueries({ queryKey: stockCountDraftQuery.queryKey, exact: true });
-      queryClient.setQueryData(stockCountDraftQuery.queryKey, shared);
-      if (shared.state !== "active") return;
-      await queryClient.cancelQueries({ queryKey: stockCountEditorQuery(shared.id, editorId).queryKey });
-      queryClient.setQueryData(stockCountEditorQuery(shared.id, editorId).queryKey, shared);
-      setEditingDraftId(shared.id);
-      void navigate({ search: { draft: "count" }, resetScroll: false });
-    },
-    onError: (error) => setDraftError(error.message),
-  });
-
-  const undoDraft = useMutation({
-    mutationFn: undoStockCountDraft,
-    onSuccess: async (reopened) => {
-      await queryClient.cancelQueries({ queryKey: stockCountDraftQuery.queryKey });
-      queryClient.setQueryData(stockCountDraftQuery.queryKey, reopened);
-      queryClient.setQueryData(stockCountEditorQuery(reopened.id, editorId).queryKey, reopened);
-      setEditingDraftId(reopened.id);
-      void refreshInventory(queryClient);
-      void navigate({ search: { draft: "count" }, replace: true, resetScroll: false });
-    },
-    onError: (error) => {
-      setDraftError(error.message);
-      void sharedDraft.refetch();
-    },
-  });
-
-  const discardDraft = useMutation({
-    mutationFn: discardStockCountDraft,
-    onSuccess: () => {
-      setDiscardId(null);
-      setEditingDraftId(null);
-      void queryClient.invalidateQueries({ queryKey: stockCountDraftQuery.queryKey });
-      void navigate({ search: {}, replace: true, resetScroll: false, ignoreBlocker: true });
-    },
-    onError: (error) => setDraftError(error.message),
-  });
-
-  useEffect(() => {
-    if (sharedDraft.data === undefined) return;
-    const activeId = currentDraft?.state === "active" ? currentDraft.id : null;
-    const previous = seenDraft.current;
-    seenDraft.current = activeId;
-    if (activeId && previous !== undefined && previous !== activeId && !kind && !openDraft.isPending && !undoDraft.isPending) {
-      setEditingDraftId(activeId);
-      void navigate({ search: { draft: "count" }, resetScroll: false });
-    }
-  }, [currentDraft, kind, navigate, openDraft.isPending, sharedDraft.data, undoDraft.isPending]);
-
-  function startOrJoin() {
-    setDraftError(null);
-    openDraft.mutate();
-  }
-
-  function offerUndo() {
-    if (!finishedDraft) return;
-    setDraftError(null);
-    undoDraft.mutate(finishedDraft.id);
-  }
-
   return (
     <>
       <header className="grid gap-5 border-b border-primary/25 pb-5 sm:flex sm:items-end sm:justify-between">
         <h1>Inventeringar och inköp</h1>
         <div className="grid grid-cols-2 gap-2 sm:flex">
-          {currentDraft?.state === "expired" ? <Button type="button" variant="outline" size="lg" className="h-11"
-            onClick={() => { setDraftError(null); setDiscardId(currentDraft.id); }}>Ta bort utkast</Button>
-            : canUndo ? <Button type="button" variant="outline" size="lg" className="h-11"
-              disabled={undoDraft.isPending} onClick={offerUndo}>Ångra slutförande</Button>
-              : <Button type="button" variant="outline" size="lg" className="h-11 px-2 sm:px-4"
-                aria-haspopup="dialog" disabled={openDraft.isPending || sharedDraft.isPending} onClick={startOrJoin}>
-                <Plus aria-hidden="true" /> {currentDraft?.state === "active" ? "Gå med i inventering" : "Ny inventering"}
-              </Button>}
+          <Button type="button" variant="outline" size="lg" className="h-11 px-2 sm:px-4" aria-haspopup="dialog"
+            onClick={() => void navigate({ search: { draft: "count" }, resetScroll: false })}>
+            <Plus aria-hidden="true" /> Ny inventering
+          </Button>
           <Button type="button" size="lg" className="h-11 px-2 sm:px-4" aria-haspopup="dialog"
             onClick={() => void navigate({ search: { draft: "stock-purchase" }, resetScroll: false })}>
             <Plus aria-hidden="true" /> Registrera inköp
           </Button>
         </div>
       </header>
-
-      {currentDraft?.state === "expired" && <p className="mt-3 text-sm text-muted-foreground">
-        Inventeringen startades {dateTime.format(new Date(currentDraft.openedAt))}. Utkastet har gått ut.
-      </p>}
-      {draftError && !kind && !discardId && <Alert variant="destructive" className="mt-3"><AlertTitle>{draftError}</AlertTitle></Alert>}
-      {sharedDraft.isError && !sharedDraft.data && <RecordsError message={sharedDraft.error.message} retry={() => void sharedDraft.refetch()} />}
 
       <div className="my-4 flex flex-wrap gap-1.5" role="group" aria-label="Filtrera inventeringar och inköp">
         {filters.map(({ value, label }) => (
@@ -216,10 +134,11 @@ export function StockRecordsPage() {
                         <Icon aria-hidden="true" />
                       </span>
                       <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 font-semibold">
-                        <span className={entry.kind === "stock-purchase" && entry.voided ? "line-through opacity-70" : undefined}>{name}</span>
+                        <span className={entry.voided ? "line-through opacity-70" : undefined}>{name}</span>
+                        {entry.kind === "count" && entry.partial && !entry.fromReport && <span className="font-normal text-muted-foreground">Delinventering</span>}
                         {entry.kind === "count" && entry.fromReport && <Badge variant="secondary">Från rapport</Badge>}
                         {entry.kind === "stock-purchase" && entry.supplier && <span className="font-normal text-muted-foreground wrap-anywhere">{entry.supplier}</span>}
-                        {entry.kind === "stock-purchase" && entry.voided && <Badge variant="secondary">Makulerad</Badge>}
+                        {entry.voided && <Badge variant="secondary">Makulerad</Badge>}
                       </span>
                       <span aria-hidden="true" className="ml-auto text-sm text-muted-foreground tabular-nums">{clock.format(at)}</span>
                       <ChevronRight aria-hidden="true" className="text-muted-foreground" />
@@ -235,20 +154,15 @@ export function StockRecordsPage() {
       <AppDialog open={Boolean(kind)} onClose={close} wide
         title={(record ? type?.name : type?.create) ?? "Inventeringar och inköp"}
         key={record ? record.kind + record.id : liquorBarcode}>
-        {kind === "count" && (record
-          ? <>
-            {canUndo && record.id === finishedDraft?.countId && <Button type="button" variant="outline" className="mb-4 h-11"
-              disabled={undoDraft.isPending} onClick={offerUndo}>Ångra slutförande</Button>}
-            {draftError && <Alert variant="destructive"><AlertTitle>{draftError}</AlertTitle></Alert>}
-            <CountDetails id={record.id} />
-          </>
-          : editingDraftId ? <CountForm key={editingDraftId} id={editingDraftId} editorId={editorId} onCancel={close}
-            onDiscard={() => { setDraftError(null); setDiscardId(editingDraftId); }}
-            onSave={(id) => showSavedRecord("count", id)} />
-            : <Button type="button" onClick={startOrJoin} disabled={openDraft.isPending}>
-              {currentDraft?.state === "active" ? "Gå med i inventering" : "Ny inventering"}
-            </Button>)}
-        {kind === "stock-purchase" && !catalogue.data && <>
+        {kind === "count" && record && <CountDetails id={record.id}
+          onRedo={() => void navigate({ search: { draft: "count" }, replace: true, resetScroll: false })} />}
+        {kind && !record && !catalogue.data && <>
+          {catalogue.isError ? <RecordsError message={catalogue.error.message} retry={() => void catalogue.refetch()} />
+            : <p role="status">Läser in produktkatalogen…</p>}
+        </>}
+        {kind === "count" && !record && catalogue.data && <CountForm catalogue={catalogue.data} onCancel={close}
+          onSave={(id) => showSavedRecord("count", id)} />}
+        {kind === "stock-purchase" && record && !catalogue.data && <>
           {catalogue.isError ? <RecordsError message={catalogue.error.message} retry={() => void catalogue.refetch()} />
             : <p role="status">Läser in produktkatalogen…</p>}
         </>}
@@ -257,17 +171,6 @@ export function StockRecordsPage() {
             onRedo={() => void navigate({ search: { draft: "stock-purchase" }, replace: true, resetScroll: false })} />
           : <StockPurchaseForm catalogue={catalogue.data} initialLiquorBarcode={liquorBarcode} onCancel={close}
               onSave={(id) => showSavedRecord("stock-purchase", id)} />)}
-      </AppDialog>
-      <AppDialog open={Boolean(discardId)} onClose={() => setDiscardId(null)} title="Ta bort utkast?"
-        description={currentDraft?.state === "expired" && currentDraft.activeEditors > 0
-          ? "Andra administratörer redigerar fortfarande. Alla uppgifter i det gemensamma utkastet tas bort."
-          : "Alla uppgifter i det gemensamma utkastet tas bort."} centered>
-        {draftError && <Alert variant="destructive"><AlertTitle>{draftError}</AlertTitle></Alert>}
-        <div className="dialog-actions">
-          <Button type="button" variant="outline" onClick={() => setDiscardId(null)}>Behåll utkast</Button>
-          <Button type="button" variant="destructive" disabled={discardDraft.isPending}
-            onClick={() => { if (discardId) discardDraft.mutate(discardId); }}>Ta bort utkast</Button>
-        </div>
       </AppDialog>
     </>
   );

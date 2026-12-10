@@ -1,9 +1,13 @@
 import type { Running } from "./running";
 
 /** Record kinds that post stock movements. Later kinds add a rule here and nothing else in the re-posting loop. */
-export type PostingKind = "stock-purchase";
+export type PostingKind = "stock-purchase" | "stock-count";
 
-/** What a record line states, as saved on the line. */
+/**
+ * What a record line states, as saved on the line. A Stock count line states the counted quantity and the cost a
+ * surplus falls back to when the drink has no average cost: the Opening stock cost or Förvalt inköpspris when the
+ * count was saved, or null when neither was known.
+ */
 export type StatedLine = { quantity: number; unitCostMinor: number | null };
 
 /** A movement's signed quantity and unit cost. */
@@ -22,11 +26,30 @@ type PostingRule = {
   precedence: number;
 };
 
+/**
+ * A drink has an average cost once something has arrived. Stock on hand always has one; without stock, an average
+ * above 0 is kept from earlier arrivals.
+ */
+function hasAverageCost({ balance, averageCostMinor }: Running) {
+  return balance > 0 || averageCostMinor > 0;
+}
+
+/**
+ * A Stock count asserts the counted quantity, so it moves `counted − balance before`. A surplus is valued at the
+ * average cost, falling back to the line's stated cost, then 0 (flagged in reads); a shortfall leaves at the average.
+ */
+const countMovement: MovementRule = ({ quantity: counted, unitCostMinor: fallback }, before) => {
+  const quantity = counted - before.balance;
+  const surplusCost = hasAverageCost(before) ? before.averageCostMinor : fallback ?? 0;
+  return { quantity, unitCostMinor: quantity > 0 ? surplusCost : before.averageCostMinor };
+};
+
 export const postingRules: Record<PostingKind, PostingRule> = {
   "stock-purchase": {
     movement: ({ quantity, unitCostMinor }) => ({ quantity, unitCostMinor: unitCostMinor ?? 0 }),
     precedence: 0,
   },
+  "stock-count": { movement: countMovement, precedence: 1 },
 };
 
 export function isPostingKind(kind: string): kind is PostingKind {

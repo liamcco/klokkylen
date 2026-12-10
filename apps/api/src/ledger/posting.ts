@@ -8,17 +8,20 @@ import { isPostingKind, postingRules, type PostingKind } from "./rules";
 
 export type LineToPost = {
   productId: string;
-  /** The quantity the line states in the product's stock unit, such as units received. */
+  /** The quantity the line states in the product's stock unit, such as units received or counted. */
   quantity: number;
-  /** Cost per unit, excluding pant. */
-  unitCostMinor: number;
+  /** Cost per unit excluding pant; for a Stock count, the cost a surplus falls back to (see `StatedLine`). */
+  unitCostMinor: number | null;
   note: string | null;
 };
 
 export type RecordToPost = {
   kind: PostingKind;
-  /** When the record happened. A lead of up to five minutes over the database clock is clamped to the recorded time. */
-  effectiveAt: Date;
+  /**
+   * When the record happened, or null for the time it is recorded. A lead of up to five minutes over the database
+   * clock is clamped to the recorded time.
+   */
+  effectiveAt: Date | null;
   /** Required when the effective time is more than 7 days before the recorded time. */
   backdatingReason: string | null;
   note: string | null;
@@ -75,10 +78,11 @@ async function repostProducts(
  */
 export async function post(tx: InventoryTransaction, record: RecordToPost): Promise<PostedRecord> {
   const recordedAt = await databaseTime(tx);
-  if (record.effectiveAt.valueOf() > recordedAt.valueOf() + maxEffectiveLeadMs) {
+  const requested = record.effectiveAt ?? recordedAt;
+  if (requested.valueOf() > recordedAt.valueOf() + maxEffectiveLeadMs) {
     throw new LedgerError("FUTURE_EFFECTIVE_TIME", "The effective time is more than 5 minutes ahead of the server clock.");
   }
-  const effectiveAt = record.effectiveAt > recordedAt ? recordedAt : record.effectiveAt;
+  const effectiveAt = requested > recordedAt ? recordedAt : requested;
   if (needsBackdatingReason(effectiveAt, recordedAt) && !record.backdatingReason?.trim()) {
     throw new LedgerError("REASON_REQUIRED", "Enter a reason for a record dated more than 7 days ago.");
   }

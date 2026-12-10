@@ -1,11 +1,11 @@
 import { isJsonObject, isRecordId, parseEventTime, parseText } from "./http-values";
-import { maxReasonLength, type StockMovement } from "./ledger";
-import { parseReason } from "./ledger-wire";
+import { maxReasonLength } from "./ledger";
+import { isStockMovement, parseReason } from "./ledger-wire";
 import { maxStockQuantity } from "./stock-counts";
 import { isSupplier, maxSupplierNameLength, type SupplierChoice } from "./suppliers";
 import { stockPurchaseUnits, type StockPurchase, type StockPurchaseSummary } from "./stock-purchases";
 import {
-  arrayOf, hasFields, isFiniteNumber, isInteger, isString, isTimestamp, nullable, oneOf, type Check, type FieldChecks,
+  arrayOf, hasFields, isInteger, isString, isTimestamp, nullable, oneOf, type Check, type FieldChecks,
 } from "./wire-checks";
 
 type Parsed<T> = { value: T } | { error: string; status?: 404 };
@@ -117,8 +117,6 @@ export function parseStockPurchaseBody(body: Record<string, unknown>): Parsed<St
 }
 
 const isQuantity: Check<number> = (value): value is number => isAmount(value);
-const isSignedQuantity: Check<number> = (value): value is number => isInteger(value) && Math.abs(value) <= maxStockQuantity;
-const isCost: Check<number> = (value): value is number => isFiniteNumber(value) && value >= 0;
 
 const summaryFields = {
   id: isRecordId,
@@ -131,15 +129,6 @@ const summaryFields = {
 export function isStockPurchaseSummary(value: unknown): value is StockPurchaseSummary {
   return hasFields<StockPurchaseSummary>(value, summaryFields);
 }
-
-const isMovement: Check<StockMovement> = (value): value is StockMovement => hasFields<StockMovement>(value, {
-  productId: isRecordId,
-  quantity: isSignedQuantity,
-  unitCostMinor: isCost,
-  balanceBefore: isSignedQuantity,
-  balanceAfter: isSignedQuantity,
-  averageCostAfterMinor: isCost,
-});
 
 const isLine: Check<StockPurchase["lines"][number]> = (value): value is StockPurchase["lines"][number] =>
   hasFields<StockPurchase["lines"][number]>(value, {
@@ -166,7 +155,7 @@ export function isStockPurchase(value: unknown): value is StockPurchase {
     returnedPantMinor: isQuantity,
     note: nullable(isString),
     lines: arrayOf(isLine),
-    movements: arrayOf(isMovement),
+    movements: arrayOf(isStockMovement),
   });
 }
 

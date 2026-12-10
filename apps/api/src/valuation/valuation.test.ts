@@ -1,6 +1,5 @@
 import { afterAll, expect, setSystemTime, test } from "bun:test";
 import postgres from "postgres";
-import type { StockCount } from "@klokkylen/contracts/stock-counts";
 import type { InventoryValuation } from "@klokkylen/contracts/valuation";
 import type { InventoryHistory } from "@klokkylen/contracts/history";
 import { createApp } from "../app";
@@ -66,18 +65,15 @@ integrationTest("values past stock using net costs, and effective selling prices
   const drink = await register(300);
   const unknown = await register(200);
   const liquor = await register(9000, "liquor");
-  const count = await post("/stock-counts", {
-    countedAt: openingAt,
-    items: [{ productId: drink, quantity: 4 }, { productId: unknown, quantity: 2 }],
+  const openingCount = (openingUnitCostMinor: number) => post("/stock-counts", {
+    effectiveAt: openingAt, partial: true,
+    items: [{ productId: drink, quantity: 4, openingUnitCostMinor }, { productId: unknown, quantity: 2 }],
   });
-  await post(`/stock-counts/${count}/items/${drink}/corrections`, {
-    quantity: 4, openingUnitCostMinor: 125, revision: 1, reason: "Found the opening receipt",
-  });
+  const count = await openingCount(125);
   const opening = await valuation(openingAt);
   expect(opening).toMatchObject({
     at: openingAt,
     knownPurchaseValueMinor: openingBaseline.knownPurchaseValueMinor + 500,
-    unknownCostUnits: openingBaseline.unknownCostUnits + 2,
     sellingValueMinor: openingBaseline.sellingValueMinor + 1600,
   });
   const kindChange = await app.request(`/api/products/${drink}`, {
@@ -89,10 +85,9 @@ integrationTest("values past stock using net costs, and effective selling prices
   const pricesPath = `/products/${drink}/prices`;
   await post(pricesPath, { effectiveDate, amountMinor: 400 });
   const [price] = await (await app.request("/api" + pricesPath)).json() as { id: string }[];
-  await post("/stock-counts", {
-    countedAt: emptyAt, items: [{ productId: drink, quantity: 5 }],
-  });
+  await post("/stock-counts", { effectiveAt: emptyAt, partial: true, items: [{ productId: drink, quantity: 5 }] });
 
+  // A backdated Inköp averages its net cost, excluding pant, into the opening stock: (4 × 125 + 601 + 203) / 12.
   const lines = [
     { productId: drink, quantity: 2, unitsPerPack: 3, netAmountMinor: 601, pantPerCanMinor: 10 },
     { productId: drink, quantity: 2, netAmountMinor: 203, pantPerCanMinor: 10 },
@@ -102,16 +97,16 @@ integrationTest("values past stock using net costs, and effective selling prices
   await post(`/liquor/${liquor}/actions`, { action: "empty", emptiedAt: emptyAt });
 
   expect(await valuation(openingAt)).toEqual(opening);
-  expect(await valuation(arrivedAt)).toMatchObject({
-    knownPurchaseValueMinor: arrivalBaseline.knownPurchaseValueMinor + 16707,
-    drinkPurchaseValueMinor: arrivalBaseline.drinkPurchaseValueMinor + 1206,
+  const arrival = await valuation(arrivedAt);
+  expect(arrival.drinkPurchaseValueMinor).toBeCloseTo(arrivalBaseline.drinkPurchaseValueMinor + 1304, 6);
+  expect(arrival).toMatchObject({
     liquorPurchaseValueMinor: arrivalBaseline.liquorPurchaseValueMinor + 15501,
-    unknownCostUnits: arrivalBaseline.unknownCostUnits + 2,
     sellingValueMinor: arrivalBaseline.sellingValueMinor + 4000,
   });
   expect((await valuation(priceChangeAt)).sellingValueMinor).toBe(priceBaseline.sellingValueMinor + 5200);
-  expect(await valuation(emptyAt)).toMatchObject({
-    knownPurchaseValueMinor: emptyBaseline.knownPurchaseValueMinor + 8253,
+  const emptied = await valuation(emptyAt);
+  expect(emptied.knownPurchaseValueMinor).toBeCloseTo(emptyBaseline.knownPurchaseValueMinor + 7750.5 + 5 * 1304 / 12, 6);
+  expect(emptied).toMatchObject({
     liquorPurchaseValueMinor: emptyBaseline.liquorPurchaseValueMinor + 7750.5,
     sellingValueMinor: emptyBaseline.sellingValueMinor + 2400,
   });
@@ -122,33 +117,27 @@ integrationTest("values past stock using net costs, and effective selling prices
   expect((await valuation(priceChangeAt)).sellingValueMinor).toBe(priceBaseline.sellingValueMinor + 4600);
   expect((await valuation(arrivedAt)).sellingValueMinor).toBe(arrivalBaseline.sellingValueMinor + 4000);
 
-  await post(`/stock-counts/${count}/items/${drink}/corrections`, {
-    quantity: 4, openingUnitCostMinor: 0, revision: 2, reason: "Opening stock was donated",
+  // The opening stock was donated: the count is voided and entered again at cost 0, which re-posts the average.
+  const voided = await app.request(`/api/records/${count}/void`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reason: "Opening stock was donated" }),
   });
+  expect(voided.status).toBe(200);
+  await openingCount(0);
   expect(await valuation(openingAt)).toMatchObject({
     knownPurchaseValueMinor: openingBaseline.knownPurchaseValueMinor,
-    unknownCostUnits: openingBaseline.unknownCostUnits + 2,
+    sellingValueMinor: openingBaseline.sellingValueMinor + 1600,
   });
-  const details: StockCount = await (await app.request(`/api/stock-counts/${count}`)).json();
-  expect(details.items.find(({ productId }) => productId === drink)?.corrections[0])
-    .toMatchObject({ previousOpeningUnitCostMinor: 125, reason: "Opening stock was donated" });
+  expect((await valuation(emptyAt)).drinkPurchaseValueMinor).toBeCloseTo(emptyBaseline.drinkPurchaseValueMinor + 5 * 804 / 12, 6);
 
+  // An earlier count of the drink without Förvalt inköpspris has no cost; the later counts still hold.
   const earlierAt = dateAt(5, 12);
   const earlierBaseline = await valuation(earlierAt);
-  const earlierCount = await post("/stock-counts", {
-    countedAt: earlierAt, items: [{ productId: drink, quantity: 6 }],
-  });
-  const duplicateCost = await app.request(`/api/stock-counts/${earlierCount}/items/${drink}/corrections`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ quantity: 6, openingUnitCostMinor: 500, revision: 1, reason: "Late first count" }),
-  });
-  expect(duplicateCost.status).toBe(409);
+  await post("/stock-counts", { effectiveAt: earlierAt, partial: true, items: [{ productId: drink, quantity: 6 }] });
   expect(await valuation(earlierAt)).toMatchObject({
     knownPurchaseValueMinor: earlierBaseline.knownPurchaseValueMinor,
-    unknownCostUnits: earlierBaseline.unknownCostUnits,
     sellingValueMinor: earlierBaseline.sellingValueMinor + 1800,
   });
+  expect((await valuation(openingAt)).sellingValueMinor).toBe(openingBaseline.sellingValueMinor + 1600);
 });
 
 integrationTest("values full liquor bottles whether opened or unopened and flags unknown costs", async () => {
@@ -193,17 +182,12 @@ integrationTest("values cans and glass bottles together and estimates their prof
   const liquor = await post("/products", {
     name: "Shot valuation " + crypto.randomUUID(), kind: "liquor", barcodes: [], volumeMl: 500, alcoholByVolume: 32,
   });
-  const firstCount = await post("/stock-counts", {
-    countedAt: openedAt,
-    items: [{ productId: can, quantity: 5 }, { productId: glassBottle, quantity: 5 }],
-  });
-  for (const [productId, cost] of [[can, 200], [glassBottle, 100]] as const) {
-    await post(`/stock-counts/${firstCount}/items/${productId}/corrections`, {
-      quantity: 5, openingUnitCostMinor: cost, revision: 1, reason: "Enter opening cost",
-    });
-  }
   await post("/stock-counts", {
-    countedAt: closedAt,
+    effectiveAt: openedAt, partial: true, backdatingReason: "Counted before tracking started",
+    items: [{ productId: can, quantity: 5, openingUnitCostMinor: 200 }, { productId: glassBottle, quantity: 5, openingUnitCostMinor: 100 }],
+  });
+  await post("/stock-counts", {
+    effectiveAt: closedAt, partial: true,
     items: [{ productId: can, quantity: 3 }, { productId: glassBottle, quantity: 3 }],
   });
   await addBottles(liquor, openedAt, [10000, 10000]);

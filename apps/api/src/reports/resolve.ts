@@ -2,7 +2,7 @@ import { and, eq } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { emptyReports } from "../db/schema";
 import { withInventoryTransaction } from "../inventory/transaction";
-import { insertStockCount } from "../stock-counts/save";
+import { saveStockCount } from "../stock-counts/save";
 import { pendingReport } from "./reports";
 
 export class EmptyReportResolutionError extends Error {
@@ -11,6 +11,7 @@ export class EmptyReportResolutionError extends Error {
   }
 }
 
+/** Resolves an Empty report with a Partial stock count of the drink: zero, or the quantity found. */
 export function resolveEmptyReport(
   db: PostgresJsDatabase,
   { id, decision, quantity, accountId }: {
@@ -29,8 +30,11 @@ export function resolveEmptyReport(
       .where(and(eq(emptyReports.id, id), pendingReport));
     if (!report) throw new EmptyReportResolutionError("Rapporten väntar inte längre på kontroll. Ladda om sidan.", 409);
     const resolvedQuantity = decision === "confirmed" ? 0 : quantity;
-    const count = await insertStockCount(tx, [{ productId: report.productId, quantity: resolvedQuantity, note: null }], accountId);
-    await tx.update(emptyReports).set({ countId: count.id, decision, resolvedQuantity }).where(eq(emptyReports.id, id));
-    return { id: count.id };
+    const countId = await saveStockCount(tx, {
+      effectiveAt: null, partial: true, note: null, backdatingReason: null,
+      items: [{ productId: report.productId, quantity: resolvedQuantity, note: null, openingUnitCostMinor: null }],
+    }, accountId, { resolvesReport: true });
+    await tx.update(emptyReports).set({ countId, decision, resolvedQuantity }).where(eq(emptyReports.id, id));
+    return { id: countId };
   });
 }

@@ -11,7 +11,7 @@ const client = url ? postgres(url) : undefined;
 const app = createApp(client, signedInAsAdmin);
 afterAll(async () => client?.end());
 
-test.skipIf(!client)("shows recorded corrections beside the restated effective timeline", async () => {
+test.skipIf(!client)("shows recorded price and bottle corrections beside the restated effective timeline", async () => {
   const { signIn } = memberTestApp(client!);
   const admin = await signIn({ admin: true, name: "History recorder" });
   const editor = await signIn({ admin: true, name: "History editor" });
@@ -35,8 +35,7 @@ test.skipIf(!client)("shows recorded corrections beside the restated effective t
   const { id: productId } = await write("/products", { ...drink, initialPrice: { amountMinor: 2500, effectiveDate: enteredPriceDate } });
   await write("/stock-purchases", { effectiveAt: arrivedAt, lines: [{ productId, quantity: 5, netAmountMinor: 3201 }] });
 
-  const { id: countId } = await write("/stock-counts", { countedAt, items: [{ productId, quantity: 4 }] });
-  await write(`/stock-counts/${countId}/items/${productId}/corrections`, { revision: 1, quantity: 3 }, editor.request);
+  await write("/stock-counts", { effectiveAt: countedAt, partial: true, items: [{ productId, quantity: 4 }] });
   const [price] = await read(`/products/${productId}/prices`);
   await write(`/products/${productId}/prices/${price.id}/corrections`, {
     revision: 1, effectiveDate: countedAt.slice(0, 10), amountMinor: 2600, reason: "Wrong price and date",
@@ -54,11 +53,8 @@ test.skipIf(!client)("shows recorded corrections beside the restated effective t
   expect(events.map(({ kind, id, actorName }) => ({ kind, id, actorName }))).toEqual([
     { kind: "bottle-cost-corrected", id: bottle.id, actorName: "History editor" },
     { kind: "price-correction", id: price.id, actorName: "History editor" },
-    { kind: "stock-count-correction", id: countId, actorName: "History editor" },
   ]);
   expect(events.every(({ at, recordedAt }) => at === recordedAt)).toBe(true);
-  expect(new Date(events[2]!.effectiveAt!).toISOString()).toBe(countedAt);
-  expect(await read(`/stock-counts/${countId}`)).toMatchObject({ items: [{ quantity: 3, corrections: [{ previousQuantity: 4 }] }] });
   expect(await read(`/products/${productId}/prices`)).toMatchObject([
     { amountMinor: 2600, corrections: [{ previousEffectiveDate: enteredPriceDate, previousAmountMinor: 2500 }] },
   ]);
@@ -72,10 +68,10 @@ test.skipIf(!client)("paginates simultaneous events in both directions and match
   const at = new Date(Date.now() - 86_400_000).toISOString();
   const monthsAgo = new Date(Date.now() - 180 * 86_400_000).toISOString();
   // These counts can be empty because this test exercises the event feed, independently of the write API.
-  const counts = await client!`insert into klokkylen.stock_counts (counted_at)
-    select ${at}::timestamptz from generate_series(1, 26) returning id`;
-  const [olderCount] = await client!`insert into klokkylen.stock_counts (counted_at)
-    values (${monthsAgo}::timestamptz) returning id`;
+  const counts = await client!`insert into klokkylen.records (kind, effective_at, recorded_at)
+    select 'stock-count', ${at}::timestamptz, ${at}::timestamptz from generate_series(1, 26) returning id`;
+  const [olderCount] = await client!`insert into klokkylen.records (kind, effective_at, recorded_at)
+    values ('stock-count', ${monthsAgo}::timestamptz, ${monthsAgo}::timestamptz) returning id`;
 
   async function events(query: Record<string, string>) {
     const response = await app.request(`/api/history/events?${new URLSearchParams(query)}`);
@@ -112,10 +108,10 @@ test.skipIf(!client)("paginates simultaneous events in both directions and match
 });
 
 test.skipIf(!client)("uses a rolling 24-hour range for charts and events", async () => {
-  const [within] = await client!`insert into klokkylen.stock_counts (counted_at, actor_name)
-    values (now() - interval '23 hours', '24-hour test') returning id`;
-  const [outside] = await client!`insert into klokkylen.stock_counts (counted_at, actor_name)
-    values (now() - interval '25 hours', '24-hour test') returning id`;
+  const [within] = await client!`insert into klokkylen.records (kind, effective_at, recorded_at, actor_name)
+    values ('stock-count', now() - interval '23 hours', now() - interval '23 hours', '24-hour test') returning id`;
+  const [outside] = await client!`insert into klokkylen.records (kind, effective_at, recorded_at, actor_name)
+    values ('stock-count', now() - interval '25 hours', now() - interval '25 hours', '24-hour test') returning id`;
 
   const response = await app.request("/api/history?range=24h");
   expect(response.status).toBe(200);
@@ -155,10 +151,10 @@ test.skipIf(!client)("filters events by liquor and catalogue tags before paginat
     values (${liquor!.id}, ${mixed!.id}, ${line!.id}, ${at}, ${openedAt}, ${emptiedAt}) returning id`;
   const [arrival] = await client!`insert into klokkylen.liquor_bottles (product_id, arrived_at)
     values (${liquor!.id}, ${at}) returning id`;
-  const [count] = await client!`insert into klokkylen.stock_counts (counted_at)
-    select ${at}::timestamptz from generate_series(1, 26) returning id`;
-  await client!`insert into klokkylen.stock_count_items (count_id, product_id, quantity)
-    values (${count!.id}, ${beer!.id}, 1)`;
+  const [count] = await client!`insert into klokkylen.records (kind, effective_at, recorded_at)
+    select 'stock-count', ${at}::timestamptz, ${at}::timestamptz from generate_series(1, 26) returning id`;
+  await client!`insert into klokkylen.record_lines (record_id, position, product_id, quantity)
+    values (${count!.id}, 0, ${beer!.id}, 1)`;
 
   async function eventIdsAt(filters: Record<string, string>) {
     const response = await app.request("/api/history/events?" + new URLSearchParams({ at, ...filters }));
@@ -221,12 +217,14 @@ test.skipIf(!client)("searches and filters the entire event log before calculati
   const first = "2026-03-28T23:00:00Z";
   const last = "2026-03-29T21:59:59Z";
   const actor = "Historiktest 100%";
-  await client!`insert into klokkylen.stock_counts (counted_at, actor_name)
-    select ${last}::timestamptz, ${actor} from generate_series(1, 25)`;
-  const [boundary] = await client!`insert into klokkylen.stock_counts (counted_at, actor_name)
-    values (${first}, ${actor}) returning id`;
-  await client!`insert into klokkylen.stock_counts (counted_at, actor_name)
-    values ('2026-03-28T22:59:59Z', ${actor}), ('2026-03-29T22:00:00Z', ${actor}), (${first}, 'Historiktest 100x')`;
+  await client!`insert into klokkylen.records (kind, effective_at, recorded_at, actor_name)
+    select 'stock-count', ${last}::timestamptz, ${last}::timestamptz, ${actor} from generate_series(1, 25)`;
+  const [boundary] = await client!`insert into klokkylen.records (kind, effective_at, recorded_at, actor_name)
+    values ('stock-count', ${first}, ${first}, ${actor}) returning id`;
+  await client!`insert into klokkylen.records (kind, effective_at, recorded_at, actor_name)
+    values ('stock-count', '2026-03-28T22:59:59Z', '2026-03-28T22:59:59Z', ${actor}),
+      ('stock-count', '2026-03-29T22:00:00Z', '2026-03-29T22:00:00Z', ${actor}),
+      ('stock-count', ${first}, ${first}, 'Historiktest 100x')`;
   await client!`insert into klokkylen.records (kind, effective_at, recorded_at, actor_name)
     values ('stock-purchase', ${last}, ${last}, ${actor})`;
 

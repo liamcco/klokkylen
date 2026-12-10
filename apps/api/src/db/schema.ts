@@ -2,7 +2,6 @@ import { sql } from "drizzle-orm";
 import { boolean, check, date, foreignKey, index, integer, jsonb, numeric, pgSchema, primaryKey, smallint, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { containers, productKinds, shelves } from "@klokkylen/contracts/catalogue";
 
-import type { StockCountDraftItem } from "@klokkylen/contracts/stock-counts";
 import type { StoredBottleAction, StoredBottleState } from "../liquor/storage";
 
 export const klokkylen = pgSchema("klokkylen");
@@ -102,63 +101,6 @@ export const priceCorrections = klokkylen.table("price_corrections", {
   primaryKey({ columns: [table.priceId, table.revision] }),
 ]);
 
-export const stockCounts = klokkylen.table("stock_counts", {
-  id: uuid().defaultRandom().primaryKey(),
-  countedAt: timestamp("counted_at", { withTimezone: true }).notNull().defaultNow(),
-  accountId: uuid("account_id").references(() => accounts.id),
-  actorName: text("actor_name"),
-  savedAt: timestamp("saved_at", { withTimezone: true }).notNull().defaultNow(),
-  withdrawnAt: timestamp("withdrawn_at", { withTimezone: true }),
-});
-
-export const stockCountDrafts = klokkylen.table("stock_count_draft", {
-  slot: integer().primaryKey().default(1),
-  id: uuid().defaultRandom().notNull(),
-  openedAt: timestamp("opened_at", { withTimezone: true }).notNull(),
-  revision: integer().notNull().default(0),
-  items: jsonb().$type<StockCountDraftItem[]>().notNull().default([]),
-  editors: jsonb().$type<Record<string, { accountId: string | null; seenAt: number }>>().notNull().default({}),
-  countId: uuid("count_id").references(() => stockCounts.id),
-}, (table) => [
-  check("stock_count_draft_single_slot", sql`${table.slot} = 1`),
-]);
-
-export const stockCountItems = klokkylen.table("stock_count_items", {
-  countId: uuid("count_id").notNull().references(() => stockCounts.id),
-  productId: uuid("product_id").notNull().references(() => products.id),
-  quantity: integer().notNull(),
-  openingUnitCostMinor: integer("opening_unit_cost_minor"),
-  note: text(),
-  revision: integer().notNull().default(1),
-}, (table) => [
-  primaryKey({ columns: [table.countId, table.productId] }),
-  index("stock_count_items_product_idx").on(table.productId),
-  uniqueIndex("stock_count_items_opening_cost_product_idx").on(table.productId)
-    .where(sql`${table.openingUnitCostMinor} is not null`),
-  check("stock_count_items_nonnegative_quantity", sql`${table.quantity} >= 0`),
-  check("stock_count_items_nonnegative_opening_cost", sql`${table.openingUnitCostMinor} >= 0`),
-]);
-
-export const stockCountCorrections = klokkylen.table("stock_count_corrections", {
-  countId: uuid("count_id").notNull(),
-  productId: uuid("product_id").notNull(),
-  revision: integer().notNull(),
-  previousQuantity: integer("previous_quantity").notNull(),
-  previousOpeningUnitCostMinor: integer("previous_opening_unit_cost_minor"),
-  previousNote: text("previous_note"),
-  reason: text(),
-  correctedBy: text("corrected_by"),
-  accountId: uuid("account_id").references(() => accounts.id),
-  actorName: text("actor_name"),
-  correctedAt: timestamp("corrected_at", { withTimezone: true }).notNull().defaultNow(),
-}, (table) => [
-  primaryKey({ columns: [table.countId, table.productId, table.revision] }),
-  foreignKey({
-    columns: [table.countId, table.productId],
-    foreignColumns: [stockCountItems.countId, stockCountItems.productId],
-  }),
-]);
-
 export const liquorOpeningStock = klokkylen.table("liquor_opening_stock", {
   productId: uuid("product_id").primaryKey().references(() => products.id),
   accountId: uuid("account_id").references(() => accounts.id),
@@ -223,23 +165,14 @@ export const emptyReports = klokkylen.table("empty_reports", {
   reporterId: uuid("reporter_id").notNull().references(() => accounts.id),
   actorName: text("actor_name"),
   reportedAt: timestamp("reported_at", { withTimezone: true }).notNull().defaultNow(),
-  countId: uuid("count_id").unique().references(() => stockCounts.id),
+  /** The partial stock count that resolved the report. */
+  countId: uuid("count_id").unique().references(() => records.id),
   decision: text().$type<"confirmed" | "denied">(),
   resolvedQuantity: integer("resolved_quantity"),
   supersededAt: timestamp("superseded_at", { withTimezone: true }),
-  supersededByCountId: uuid("superseded_by_count_id"),
+  supersededByCountId: uuid("superseded_by_count_id").references(() => records.id),
   supersededByStockPurchaseId: uuid("superseded_by_stock_purchase_id"),
 }, (table) => [
-  foreignKey({
-    name: "empty_reports_resolving_observation",
-    columns: [table.countId, table.productId],
-    foreignColumns: [stockCountItems.countId, stockCountItems.productId],
-  }),
-  foreignKey({
-    name: "empty_reports_superseding_observation",
-    columns: [table.supersededByCountId, table.productId],
-    foreignColumns: [stockCountItems.countId, stockCountItems.productId],
-  }),
   foreignKey({
     name: "empty_reports_superseding_stock_purchase",
     columns: [table.supersededByStockPurchaseId],
@@ -406,3 +339,9 @@ export const purchaseReceiptLines = klokkylen.table("purchase_receipt_lines", {
   check("purchase_receipt_lines_positive_quantity", sql`${table.packs} > 0 and ${table.unitsPerPack} > 0`),
   check("purchase_receipt_lines_nonnegative_amounts", sql`${table.netAmountMinor} >= 0 and ${table.pantMinor} >= 0`),
 ]);
+
+/** Whether a stock count record is full, with a Zero check, or partial. */
+export const stockCountRecords = klokkylen.table("stock_count_records", {
+  recordId: uuid("record_id").primaryKey().references(() => records.id),
+  partial: boolean().notNull(),
+});

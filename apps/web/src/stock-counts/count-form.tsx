@@ -1,370 +1,370 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useForm, useStore } from "@tanstack/react-form";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, ScanBarcode, Trash2 } from "lucide-react";
-import type { Product } from "@klokkylen/contracts/catalogue";
-import type { StockCountDraft, StockCountDraftItem, StockCountDraftReview } from "@klokkylen/contracts/stock-counts";
-import { productsQuery } from "~/catalogue/api";
+import { useEffect, useId, useRef, useState } from "react";
+import type { Product, ProductList } from "@klokkylen/contracts/catalogue";
+import { maxReasonLength, needsBackdatingReason } from "@klokkylen/contracts/ledger";
+import { maxStockQuantity } from "@klokkylen/contracts/stock-counts";
 import { drinkMeasurements } from "~/catalogue/format";
 import { ProductScanner } from "~/catalogue/product-scanner";
-import { refreshInventory } from "~/inventory/cache";
 import { ApiError } from "~/shared/api";
+import { localDateTime, validateLocalDateTime } from "~/shared/date-time";
+import { decimal, wholeNumber } from "~/shared/form-validation";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
+import { DateTimeField } from "~/shared/ui/date-picker";
 import { Form } from "~/shared/ui/form";
-import { AppDialog } from "~/shared/ui/dialog";
+import { FormInput, FormTextarea } from "~/shared/ui/form-field";
 import { Input } from "~/shared/ui/input";
-import { useDraftGuard } from "~/stock-records/use-draft-guard";
-import { finishStockCountDraft, reviewStockCountDraft, stockCountDraftQuery, stockCountEditorQuery } from "./api";
+import { amountText } from "~/stock-purchases/receipt-draft";
+import { localDeviceStorage } from "~/stock-purchases/purchase-draft";
+import { expectedStockQuery } from "./api";
+import {
+  countedAt, discardStockCountDraft, emptyStockCountDraft, keepStockCountDraft, readStockCountDraft, stockCountBody,
+  type CountDraftItem, type StockCountDraft,
+} from "./count-draft";
+import { countReview } from "./count-review";
+import { saveStockCountOptions } from "./mutations";
 import { NewCountEntry } from "./new-count-entry";
-import { useCountDraft } from "./use-count-draft";
 
-const relativeTime = new Intl.RelativeTimeFormat("sv", { numeric: "auto", style: "short" });
-
-function RowActivity({ row }: { row: StockCountDraftItem }) {
-  const counted = row.quantity !== null;
-  const name = (counted ? row.countedBy : row.changedBy) ?? "En admin";
-  const time = (counted ? row.countedAt : row.changedAt) ?? row.changedAt;
-  const seconds = Math.max(0, Math.floor((Date.now() - Date.parse(time)) / 1000));
-  const elapsed = seconds < 60 ? relativeTime.format(-seconds, "second") : relativeTime.format(-Math.floor(seconds / 60), "minute");
-  return <p className="text-xs text-muted-foreground">
-    {counted ? `${name} angav ${row.quantity} ${elapsed}` : `${name} lade till drycken ${elapsed}. Antal saknas.`}
-  </p>;
+function signed(value: number) {
+  return value > 0 ? `+${value}` : String(value);
 }
 
-export function CountForm({ id, editorId, onSave, onCancel, onDiscard }: {
-  id: string;
-  editorId: string;
-  onSave: (id: string) => void;
+/**
+ * A blind stock count by one person: drinks are counted without expected stock in view, then compared in the Count
+ * review, where a full count's Zero check is resolved before saving. The form is kept on this device until saved.
+ */
+export function CountForm({ catalogue, onCancel, onSave }: {
+  catalogue: ProductList;
   onCancel: () => void;
-  onDiscard: () => void;
+  onSave: (id: string) => void;
 }) {
   const formId = useId();
-  const guard = useDraftGuard();
+  const queryClient = useQueryClient();
+  const [storage] = useState(localDeviceStorage);
+  const [restored, setRestored] = useState(() => readStockCountDraft(storage) !== null);
+  const [defaultValues] = useState(() => readStockCountDraft(storage) ?? emptyStockCountDraft());
+  const pristine = useRef(JSON.stringify(defaultValues));
   const addButton = useRef<HTMLButtonElement>(null);
+  const reviewIntent = useRef(false);
   const [adding, setAdding] = useState(false);
   const [scanning, setScanning] = useState(false);
-  const [review, setReview] = useState<(StockCountDraftReview & { partial: boolean }) | null>(null);
-  const reviewedRevision = useRef<number | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [confirming, setConfirming] = useState<"finish" | "partial" | null>(null);
-  const [inputError, setInputError] = useState<string | null>(null);
-  const queryClient = useQueryClient();
-  const catalogue = useQuery(productsQuery);
-  const { draft, pending, edit, stage, persist, flush, clear } = useCountDraft(id, editorId, (previous, next) => {
-    if (reviewedRevision.current === previous && next === previous + 1) reviewedRevision.current = next;
-  });
-  const drinks = catalogue.data?.products.filter(({ kind }) => kind === "unit") ?? [];
-  const rows = draft.data?.state === "active" ? draft.data.items : [];
-  const byId = new Map(rows.map((row) => [row.productId, row]));
-  const listed = rows.flatMap((row) => {
-    const drink = drinks.find(({ id }) => id === row.productId);
-    return drink ? [{ drink, row }] : [];
-  });
-  const available = drinks.filter(({ id }) => !byId.has(id));
-  const enteredCount = listed.filter(({ row }) => (pending[row.productId]?.quantity ?? row.quantity?.toString())?.trim()).length;
-  const closed = draft.data?.state === "finished" || draft.data?.state === "expired" ||
-    (draft.error instanceof ApiError && (draft.error.code === "DRAFT_CLOSED" || draft.error.code === "DRAFT_EXPIRED"));
+  const [review, setReview] = useState<{ partial: boolean; at: string | undefined } | null>(null);
+  const save = useMutation(saveStockCountOptions(queryClient));
+  const drinks = catalogue.products.filter(({ kind }) => kind === "unit");
+  const drinksById = new Map(drinks.map((drink) => [drink.id, drink]));
 
-  useEffect(() => {
-    if (Object.keys(pending).length) guard.markDirty();
-    else guard.markSaved();
-  }, [pending, guard]);
-
-  function showError(error: unknown) {
-    setInputError(error instanceof Error ? error.message : "Det gick inte att spara ändringen.");
-  }
-
-  function saveRow(productId: string, replace?: { revision: number | null }) {
-    return persist(productId, replace).catch(showError);
-  }
-
-  async function submit(partial: boolean) {
-    if (busy || adding) return;
-    setBusy(true);
-    setInputError(null);
-    try {
-      const editorQuery = stockCountEditorQuery(id, editorId);
-      await flush();
-      const current = queryClient.getQueryData(editorQuery.queryKey);
-      const next = await reviewStockCountDraft(id, editorId, partial);
-      const visibleRevision = reviewedRevision.current ?? (current?.state === "active" ? current.revision : null);
-      const differentDraft = next.revision !== visibleRevision;
-      const unconfirmedPurchases = next.purchaseProducts.length > 0 &&
-        (!review || review.partial !== partial || review.purchaseToken !== next.purchaseToken);
-      if (differentDraft || next.zeroCheck.length || unconfirmedPurchases) {
-        if (differentDraft) {
-          setInputError("Inventeringen har ändrats. Kontrollera de senaste uppgifterna innan du sparar.");
-          void draft.refetch();
-        }
-        reviewedRevision.current = next.revision;
-        setReview({ ...next, partial });
+  const form = useForm({
+    defaultValues,
+    onSubmit: ({ value }) => {
+      if (adding || !value.items.length) return;
+      const at = countedAt(value)?.toISOString();
+      if (!review) {
+        setReview({ partial: reviewIntent.current, at });
+        save.reset();
         requestAnimationFrame(() => document.getElementById(`${formId}-review`)?.focus());
         return;
       }
-      const saved = await finishStockCountDraft(id, editorId, partial, next);
-      guard.markSaved();
-      await queryClient.cancelQueries({ queryKey: stockCountDraftQuery.queryKey });
-      const finished: StockCountDraft = {
-        id, openedAt: current?.openedAt ?? saved.savedAt, state: "finished", countId: saved.id,
-        undoUntil: new Date(Date.parse(saved.savedAt) + 120_000).toISOString(),
-      };
-      queryClient.setQueryData(stockCountDraftQuery.queryKey, finished);
-      void refreshInventory(queryClient);
-      void queryClient.invalidateQueries({ queryKey: stockCountDraftQuery.queryKey, exact: true });
-      onSave(saved.id);
-    } catch (error) {
-      showError(error);
-      if (error instanceof ApiError && ["DRAFT_CHANGED", "DRAFT_REVIEW_REQUIRED", "DRAFT_CLOSED"].includes(error.code ?? "")) {
-        void draft.refetch();
-      }
-    } finally {
-      setBusy(false);
+      if (zeroCheck.length) return;
+      const openingStock = new Set(rows.filter((row) => row.openingStock).map((row) => row.productId));
+      save.mutate(stockCountBody(value, review.partial, openingStock), {
+        onSuccess: ({ id }) => { discardStockCountDraft(storage); onSave(id); },
+        onError: (error) => {
+          if (error instanceof ApiError && error.code === "ZERO_CHECK_REQUIRED") void expected.refetch();
+        },
+      });
+    },
+  });
+  const values = useStore(form.store, (state) => state.values);
+  const { items } = values;
+  useEffect(() => {
+    if (!save.isSuccess && JSON.stringify(values) !== pristine.current) keepStockCountDraft(storage, values);
+  }, [save.isSuccess, storage, values]);
+
+  const expected = useQuery({ ...expectedStockQuery(review?.at), enabled: review !== null });
+  const counted = items.map(({ productId, quantity }) => ({ productId, quantity: Number(quantity) }));
+  const { rows, zeroCheck } = countReview(counted, expected.data ?? [], review?.partial ?? true);
+
+  // Opening stock is prefilled with Förvalt inköpspris once the review shows which drinks have no history.
+  const prefilled = useRef(new Set<string>());
+  useEffect(() => {
+    if (!expected.data) return;
+    form.state.values.items.forEach((item, index) => {
+      const opening = !expected.data.some(({ id, expectedStock }) => id === item.productId && expectedStock !== null);
+      const cost = drinksById.get(item.productId)?.purchasePriceMinor;
+      if (!opening || item.openingCost || cost == null || prefilled.current.has(item.productId)) return;
+      prefilled.current.add(item.productId);
+      form.setFieldValue(`items[${index}].openingCost`, amountText(cost));
+    });
+  });
+
+  const backdated = (() => {
+    try {
+      const at = countedAt(values);
+      return at !== undefined && needsBackdatingReason(at, new Date());
+    } catch {
+      return false;
     }
+  })();
+
+  function clearForm() {
+    discardStockCountDraft(storage);
+    const empty = emptyStockCountDraft();
+    pristine.current = JSON.stringify(empty);
+    form.reset(empty);
+    setRestored(false);
+    setReview(null);
+    setAdding(false);
   }
 
-  if (closed) {
-    const countId = draft.data?.state === "finished" ? draft.data.countId : null;
-    return <>
-    {guard.discardDialog}
-    <p role="status">{draft.data?.state === "expired" ? "Utkastet har gått ut." : "Inventeringen är avslutad."}</p>
-    {Object.keys(pending).length > 0 && <div className="mt-4">
-      <p className="font-semibold">Dina osparade ändringar</p>
-      <ul className="mt-2 divide-y rounded-lg border">
-        {Object.entries(pending).map(([productId, value]) => <li key={productId} className="grid gap-2 p-3">
-          <span>{drinks.find((drink) => drink.id === productId)?.name ?? "Dryck"}</span>
-          <Input readOnly value={value.quantity} aria-label="Osparat antal" />
-          {value.note && <Input readOnly value={value.note} aria-label="Osparad anteckning" />}
-        </li>)}
+  function addCount(drink: Product, quantity: string) {
+    const current = form.state.values.items;
+    const index = current.findIndex(({ productId }) => productId === drink.id);
+    if (index >= 0) form.setFieldValue(`items[${index}].quantity`, quantity);
+    else form.pushFieldValue("items", { productId: drink.id, quantity, note: "", openingCost: "" } satisfies CountDraftItem);
+  }
+
+  function closeEntry() {
+    setAdding(false);
+    requestAnimationFrame(() => addButton.current?.focus());
+  }
+
+  const available = drinks.filter(({ id }) => !items.some(({ productId }) => productId === id));
+  const timeField = <div className="grid gap-3 sm:grid-cols-2">
+    <form.Field name="countedAt" validators={{ onSubmit: ({ value }) =>
+      value.trim() ? validateLocalDateTime(value, "inventeringstid") : undefined,
+    }}>
+      {(field) => field.state.value
+        ? <div className="grid max-w-xs gap-1">
+          <DateTimeField field={field} label="Räknades" />
+          <Button type="button" variant="link" className="w-fit px-0" onClick={() => field.handleChange("")}>Använd tiden när den sparas</Button>
+        </div>
+        : <div className="grid gap-1 text-sm">
+          <p className="font-medium">Räknades</p>
+          <p className="text-muted-foreground">När inventeringen sparas.</p>
+          <Button type="button" variant="link" className="w-fit px-0" onClick={() => field.handleChange(localDateTime(new Date()))}>
+            Ange en tidigare tid
+          </Button>
+        </div>}
+    </form.Field>
+    {backdated && <form.Field name="backdatingReason" validators={{ onSubmit: ({ value }) =>
+      value.trim() ? undefined : "Ange varför inventeringen registreras mer än 7 dagar i efterhand.",
+    }}>
+      {(field) => <FormInput field={field} label="Anledning till sen registrering"
+        control={{ className: "h-11", maxLength: maxReasonLength, "aria-required": true }} />}
+    </form.Field>}
+  </div>;
+
+  const countList = <form.Field name="items" mode="array">
+    {(itemsField) => itemsField.state.value.length
+      ? <ul aria-label="Räknade drycker" className="divide-y border-y">
+        {itemsField.state.value.map((item, index) => {
+          const drink = drinksById.get(item.productId);
+          const name = drink?.name ?? "Okänd dryck";
+          return <li key={item.productId}
+            className="grid grid-cols-[minmax(0,1fr)_5.5rem_auto] items-start gap-x-2 gap-y-1 py-3 sm:grid-cols-[minmax(0,1fr)_7rem_auto] sm:gap-x-3">
+            <div className="pt-1">
+              <p className="font-semibold leading-snug wrap-anywhere">{name}</p>
+              {drink && <p className="text-xs text-muted-foreground">
+                {[drinkMeasurements(drink), !drink.active && "Inaktiv"].filter(Boolean).join(" / ")}
+              </p>}
+            </div>
+            <form.Field name={`items[${index}].quantity`} validators={{ onSubmit: ({ value }) => wholeNumber(value, 0, maxStockQuantity) }}>
+              {(field) => <FormInput field={field} label={`Antal för ${name}`} labelClassName="sr-only"
+                control={{ className: "h-11 text-right tabular-nums", inputMode: "numeric", "aria-required": true }} />}
+            </form.Field>
+            <Button type="button" variant="ghost" size="icon" className="size-11 text-muted-foreground"
+              aria-label={`Ta bort ${name}`} onClick={() => itemsField.removeValue(index)}><Trash2 aria-hidden="true" /></Button>
+            <details className="col-span-full text-sm" open={Boolean(item.note) || undefined}>
+              <summary className="w-fit cursor-pointer text-muted-foreground">Anteckning</summary>
+              <form.Field name={`items[${index}].note`}>
+                {(field) => <FormInput field={field} label={`Anteckning för ${name}`} labelClassName="sr-only"
+                  control={{ className: "mt-2 h-11", maxLength: 1000 }} />}
+              </form.Field>
+            </details>
+          </li>;
+        })}
       </ul>
-    </div>}
-    <div className="dialog-actions">
-      {countId && <Button type="button" onClick={() => onSave(countId)}>Visa inventering</Button>}
-      <Button type="button" variant="outline" onClick={onCancel}>Stäng</Button>
+      : !adding && <p className="mb-4 rounded-xl border border-dashed bg-muted/20 p-4 text-sm text-muted-foreground">
+        {drinks.length ? "Lägg till dryckerna du hittar i kylen och reservlagret." : "Registrera en dryck i produktkatalogen för att börja inventera."}
+      </p>}
+  </form.Field>;
+
+  const reviewSection = review && <section aria-labelledby={`${formId}-review`} className="grid gap-4">
+    <div>
+      <h2 id={`${formId}-review`} tabIndex={-1} className="text-lg font-semibold outline-none">
+        {review.partial ? "Granska delinventering" : "Granska inventering"}
+      </h2>
+      <p className="text-sm text-muted-foreground">Jämför med förväntat lager. Räkna om drycker med stora skillnader innan du sparar.</p>
     </div>
-    </>;
-  }
-
-  if (!draft.data) return draft.error ? <Alert variant="destructive">
-    <AlertTitle>{draft.error.message}</AlertTitle>
-    <Button type="button" variant="link" onClick={() => void draft.refetch()}>Försök igen</Button>
-  </Alert> : <p role="status">Öppnar inventeringen…</p>;
-
-  function quantityInput(productId: string, name: string, autoFocus = false) {
-    const row = byId.get(productId);
-    return <Input id={`${formId}-${productId}-qty`} aria-label={`Antal för ${name}`} inputMode="numeric"
-      className="h-11 text-right tabular-nums" autoFocus={autoFocus}
-      value={pending[productId]?.quantity ?? row?.quantity?.toString() ?? ""}
-      onChange={(event) => stage(productId, "quantity", event.currentTarget.value, row)}
-      onBlur={() => { if (!autoFocus && !pending[productId]?.conflict) void saveRow(productId); }}
-      onKeyDown={(event) => {
-        if (event.key === "Enter" && !autoFocus) {
-          event.preventDefault();
-          event.currentTarget.blur();
-        }
-      }} />;
-  }
-
-  function conflictActions(productId: string) {
-    if (!pending[productId]?.conflict) return null;
-    const row = byId.get(productId);
-    return <div className="col-span-full grid gap-1 rounded-lg border p-2">
-      <p className="text-sm">{row?.quantity == null ? "Drycken har inget sparat antal." : `Sparat antal: ${row.quantity}`}</p>
-      {row && <RowActivity row={row} />}
-      <div className="flex flex-wrap gap-2">
-        <Button type="button" size="sm" variant="outline" onClick={() => { clear(productId); setInputError(null); }}>Behåll sparat antal</Button>
-        <Button type="button" size="sm" onClick={() => void saveRow(productId, { revision: row?.revision ?? null })}>Ersätt med mitt antal</Button>
+    {expected.isPending && <p role="status" className="text-sm text-muted-foreground">Hämtar förväntat lager…</p>}
+    {expected.isError && <Alert variant="destructive"><AlertTitle>{expected.error.message}</AlertTitle>
+      <Button type="button" variant="link" className="w-fit px-0" onClick={() => void expected.refetch()}>Försök igen</Button>
+    </Alert>}
+    {expected.isSuccess && <>
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm tabular-nums">
+          <thead className="text-left text-muted-foreground">
+            <tr><th className="py-2 font-medium">Dryck</th><th className="py-2 text-right font-medium">Räknat</th>
+              <th className="py-2 text-right font-medium">Förväntat</th><th className="py-2 text-right font-medium">Skillnad</th></tr>
+          </thead>
+          <tbody className="divide-y border-y">
+            {rows.map((row) => {
+              const index = items.findIndex(({ productId }) => productId === row.productId);
+              const name = drinksById.get(row.productId)?.name ?? "Okänd dryck";
+              return <tr key={row.productId} className={row.large ? "bg-destructive/8" : undefined}>
+                <td className="py-2 pr-2 align-top">
+                  <p className="font-semibold wrap-anywhere">{name}</p>
+                  {row.large && <p className="text-xs font-medium text-destructive">Stor skillnad – räkna gärna om</p>}
+                  {row.openingStock && <div className="mt-1 grid max-w-48 gap-1">
+                    <p className="text-xs text-muted-foreground">Ingående lager. Ange inköpspris per styck.</p>
+                    <form.Field name={`items[${index}].openingCost`} validators={{ onSubmit: ({ value }) =>
+                      decimal(value, { label: "ett inköpspris", max: 1_000_000 }),
+                    }}>
+                      {(field) => <FormInput field={field} label={`Inköpspris per styck för ${name}`} labelClassName="sr-only"
+                        control={{ className: "h-10", inputMode: "decimal", placeholder: "0,00 kr" }} />}
+                    </form.Field>
+                    {!items[index]?.openingCost.trim() && row.counted > 0 &&
+                      <p className="text-xs text-muted-foreground">Utan pris värderas lagret till 0 kr och flaggas.</p>}
+                  </div>}
+                </td>
+                <td className="py-2 text-right align-top">{row.counted}</td>
+                <td className="py-2 text-right align-top">{row.expected ?? "–"}</td>
+                <td className={`py-2 text-right align-top ${row.large ? "font-semibold text-destructive" : ""}`}>
+                  {row.difference === null ? "–" : signed(row.difference)}
+                </td>
+              </tr>;
+            })}
+          </tbody>
+        </table>
       </div>
-    </div>;
-  }
+      {zeroCheck.length > 0 && <div className="grid gap-2 rounded-lg border p-3">
+        <h3 className="font-semibold">Nollinventering</h3>
+        <p className="text-sm text-muted-foreground">
+          Dryckerna har inte räknats. Kontrollera både kylen och reservlagret. Välj Slut eller ange hur många du hittar.
+        </p>
+        <ul className="divide-y">
+          {zeroCheck.map((drink) => <ZeroCheckRow key={drink.id} name={drink.name} expectedStock={drink.expectedStock ?? 0}
+            onCount={(quantity) => {
+              const product = drinksById.get(drink.id);
+              if (product) addCount(product, quantity);
+            }} />)}
+        </ul>
+      </div>}
+    </>}
+  </section>;
 
   return <>
-    {guard.discardDialog}
+    {restored && <Alert className="mb-4">
+      <AlertTitle>En osparad inventering har återställts från den här enheten.</AlertTitle>
+      <Button type="button" variant="link" className="w-fit px-0" onClick={clearForm}>Rensa formuläret</Button>
+    </Alert>}
     {!review && <div className="mb-4 grid gap-3">
       <div className="flex flex-wrap gap-2 rounded-xl bg-muted/65 p-2">
         <Button ref={addButton} type="button" className="h-11 flex-1" aria-expanded={adding}
-          disabled={busy || (!adding && !available.length)} onClick={() => setAdding(!adding)}>
+          disabled={!adding && !available.length} onClick={() => adding ? closeEntry() : setAdding(true)}>
           <Plus aria-hidden="true" /> Lägg till dryck
         </Button>
         <Button type="button" variant="outline" className="h-11 flex-1 bg-card" aria-haspopup="dialog"
-          disabled={busy || adding || !drinks.length} onClick={() => setScanning(true)}>
+          disabled={adding || !drinks.length} onClick={() => setScanning(true)}>
           <ScanBarcode aria-hidden="true" /> Skanna
         </Button>
       </div>
-      {adding && <NewCountEntry drinks={available} onCancel={() => setAdding(false)} onAdd={(drink, quantity) => {
-        stage(drink.id, "quantity", quantity);
-        setAdding(false);
-        void saveRow(drink.id);
-        requestAnimationFrame(() => addButton.current?.focus());
+      {adding && <NewCountEntry drinks={available} onCancel={closeEntry} onAdd={(drink, quantity) => {
+        addCount(drink, quantity);
+        closeEntry();
       }} />}
-      {catalogue.isPending && <p role="status" className="text-sm text-muted-foreground">Läser in drycker…</p>}
-      {catalogue.isError && <Alert variant="destructive"><AlertTitle>{catalogue.error.message}</AlertTitle>
-        <Button type="button" variant="link" onClick={() => void catalogue.refetch()}>Försök igen</Button>
-      </Alert>}
     </div>}
     <Form submit={(event) => {
       const { submitter } = event.nativeEvent as SubmitEvent;
-      const partial = review?.partial ?? (submitter instanceof HTMLButtonElement && submitter.value === "partial");
-      if (busy || adding) return;
-      setConfirming(partial ? "partial" : "finish");
+      if (!review) reviewIntent.current = submitter instanceof HTMLButtonElement && submitter.value === "partial";
+      return form.handleSubmit();
     }}>
-      <fieldset disabled={busy || adding} className="min-w-0">
-        {!review && (listed.length ? <ul aria-label="Räknade drycker" className="divide-y border-y">
-          {listed.map(({ drink, row }) => <li key={drink.id}
-            className="grid grid-cols-[minmax(0,1fr)_5.5rem_auto] items-start gap-x-2 gap-y-1 py-3 sm:grid-cols-[minmax(0,1fr)_7rem_auto] sm:gap-x-3">
-            <div className="pt-1">
-              <p className="font-semibold leading-snug wrap-anywhere">{drink.name}</p>
-              <p className="text-xs text-muted-foreground">{[drinkMeasurements(drink), !drink.active && "Inaktiv"].filter(Boolean).join(" / ")}</p>
-              <RowActivity row={row} />
-            </div>
-            {quantityInput(drink.id, drink.name)}
-            <Button type="button" variant="ghost" size="icon" className="size-11 text-muted-foreground"
-              aria-label={`Ta bort ${drink.name}`} onClick={() => {
-                void edit(drink.id, { action: "remove", revision: row.revision }).then(() => clear(drink.id), showError);
-              }}><Trash2 aria-hidden="true" /></Button>
-            <details className="col-span-full text-sm">
-              <summary className="w-fit cursor-pointer text-muted-foreground">Anteckning</summary>
-              <Input aria-label={`Anteckning för ${drink.name}`} className="mt-2 h-11" maxLength={1000}
-                value={pending[drink.id]?.note ?? row.note ?? ""}
-                onChange={(event) => stage(drink.id, "note", event.currentTarget.value, row)}
-                onBlur={() => { if (!pending[drink.id]?.conflict) void saveRow(drink.id); }} />
-            </details>
-            {conflictActions(drink.id)}
-          </li>)}
-        </ul> : !adding && catalogue.isSuccess && <p className="mb-4 rounded-xl border border-dashed bg-muted/20 p-4 text-sm text-muted-foreground">
-          {drinks.length ? "Lägg till dryckerna du hittar i kylen och reservlagret." : "Registrera en dryck i produktkatalogen för att börja inventera."}
-        </p>)}
-        {!review && Object.keys(pending).filter((productId) => !byId.has(productId)).map((productId) => {
-          const name = drinks.find((drink) => drink.id === productId)?.name ?? "Dryck";
-          return <div key={productId} className="grid gap-2 border-b py-2">
-            <p>{name}</p>
-            {quantityInput(productId, name)}
-            {conflictActions(productId)}
-          </div>;
-        })}
-        {review && <section aria-labelledby={`${formId}-review`}>
-          <h2 id={`${formId}-review`} tabIndex={-1} className="text-lg font-semibold outline-none">
-            {review.zeroCheck.length ? "Nollinventering" : "Kontrollera inventeringen"}
-          </h2>
-          {review.zeroCheck.length > 0 && <>
-            <p className="text-sm text-muted-foreground">Kontrollera både kylen och reservlagret. Välj Slut eller ange hur många du hittar.</p>
-            <ul className="my-4 divide-y border-y">
-              {review.zeroCheck.map((drink) => {
-                const row = byId.get(drink.id);
-                return <li key={drink.id} className="grid grid-cols-[minmax(0,1fr)_auto_5.5rem] items-center gap-2 px-2 py-3">
-                  <div><p className="font-semibold">{drink.name}</p>
-                    <p className="text-xs text-muted-foreground">Förväntat lager: {drink.expectedStock}</p>
-                  </div>
-                  <Button type="button" variant={(pending[drink.id]?.quantity ?? row?.quantity?.toString()) === "0" ? "default" : "outline"}
-                    className="h-11" aria-label={`Slut för ${drink.name}`} onClick={() => {
-                      stage(drink.id, "quantity", "0", row);
-                      void saveRow(drink.id);
-                    }}>Slut</Button>
-                  {quantityInput(drink.id, drink.name)}
-                  {conflictActions(drink.id)}
-                </li>;
-              })}
-            </ul>
-          </>}
-          {review.purchaseProducts.length > 0 && <div className="mt-4 rounded-lg border p-3">
-            <p className="font-semibold">Inköp registrerade sedan dryckerna räknades</p>
-            <p className="text-sm text-muted-foreground">Bekräfta att antalen stämmer med det som finns nu.</p>
-            <ul className="mt-2 grid divide-y">
-              {review.purchaseProducts.map((productId) => {
-                const name = drinks.find((drink) => drink.id === productId)?.name ?? "Dryck";
-                return <li key={productId} className="grid grid-cols-[minmax(0,1fr)_5.5rem] items-center gap-2 py-2">
-                  <p>{name}</p>{quantityInput(productId, name)}{conflictActions(productId)}
-                </li>;
-              })}
-            </ul>
-          </div>}
-        </section>}
+      <fieldset disabled={save.isPending || adding} className="grid min-w-0 gap-4">
+        {review ? reviewSection : <>
+          {countList}
+          {timeField}
+          <form.Field name="note">
+            {(field) => <FormTextarea field={field} label="Anteckning (valfri)" control={{ maxLength: 1000 }} />}
+          </form.Field>
+        </>}
         <div className="dialog-actions">
-          {(inputError || draft.isError) && <Alert variant="destructive" className="w-full">
-            <AlertTitle>{inputError ?? draft.error?.message}</AlertTitle>
-          </Alert>}
+          {save.error && <Alert variant="destructive" className="w-full"><AlertTitle>{save.error.message}</AlertTitle></Alert>}
           <p role="status" className="mr-auto text-sm text-muted-foreground">
-            {enteredCount} {enteredCount === 1 ? "dryck räknad" : "drycker räknade"}
+            {items.length} {items.length === 1 ? "dryck räknad" : "drycker räknade"}
           </p>
           {review
-            ? <Button type="button" variant="outline" className="h-11" onClick={() => {
-              reviewedRevision.current = null;
-              setReview(null);
-              setInputError(null);
-            }}>Tillbaka</Button>
-            : <Button type="button" variant="ghost" className="h-11" onClick={onDiscard}>Ta bort utkast</Button>}
-          <Button type="submit" className="h-11" disabled={!drinks.length}>
-            {busy ? "Kontrollerar…" : review?.purchaseProducts.length ? "Bekräfta antal och spara"
-              : review || enteredCount === drinks.length ? "Slutför inventering" : "Fortsätt"}
-          </Button>
-          {!review && <Button type="submit" name="intent" value="partial" variant="outline" className="h-11"
-            disabled={!enteredCount}>Spara delinventering</Button>}
+            ? <>
+              <Button type="button" variant="outline" className="h-11" onClick={() => { setReview(null); save.reset(); }}>Tillbaka</Button>
+              <Button type="submit" className="h-11" disabled={!expected.isSuccess || zeroCheck.length > 0}>
+                {save.isPending ? "Sparar…" : review.partial ? "Spara delinventering" : "Spara inventering"}
+              </Button>
+            </>
+            : <>
+              {!restored && JSON.stringify(values) !== pristine.current &&
+                <Button type="button" variant="ghost" className="h-11" onClick={clearForm}>Rensa</Button>}
+              <Button type="button" variant="outline" className="h-11" onClick={onCancel}>Stäng</Button>
+              <Button type="submit" name="intent" value="partial" variant="outline" className="h-11" disabled={!items.length}>
+                Granska delinventering
+              </Button>
+              <Button type="submit" className="h-11" disabled={!items.length}>Granska inventering</Button>
+            </>}
         </div>
       </fieldset>
     </Form>
-    <AppDialog open={confirming !== null} onClose={() => setConfirming(null)} centered
-      title={confirming === "partial" ? "Spara delinventering?" : "Slutför inventering?"}
-      description={confirming === "partial"
-        ? "Drycker med antal sparas. Drycker utan antal räknas inte med. Utkastet stängs för alla."
-        : "Alla räknade drycker sparas. Utkastet stängs för alla."}>
-      <div className="dialog-actions">
-        <Button type="button" variant="outline" className="h-11" onClick={() => setConfirming(null)}>Avbryt</Button>
-        <Button type="button" className="h-11" onClick={() => {
-          const partial = confirming === "partial";
-          setConfirming(null);
-          void submit(partial);
-        }}>{confirming === "partial" ? "Spara delinventering" : "Slutför inventering"}</Button>
-      </div>
-    </AppDialog>
-    {scanning && <ProductScanner accepts={(product) => product.kind === "unit"}
+    {scanning && <ProductScanner registerKind="unit" accepts={(product) => product.kind === "unit"}
       rejection={() => "Streckkoden hör till sprit. Sprit inventeras på sidan Sprit."} onDone={() => setScanning(false)}>
-      {(drink, close) => <ScannedCountEntry key={drink.id}
-        onAdd={() => edit(drink.id, { action: "add" })}
-        onSave={async () => {
-          await persist(drink.id);
-          close();
-        }} onCancel={close} row={byId.get(drink.id)} conflict={conflictActions(drink.id)}
-        input={quantityInput(drink.id, drink.name, true)} />}
+      {(drink, close) => <ScannedCountEntry key={drink.id} name={drink.name}
+        initial={items.find(({ productId }) => productId === drink.id)?.quantity ?? ""}
+        onCancel={close} onSave={(quantity) => { addCount(drink, quantity); close(); }} />}
     </ProductScanner>}
   </>;
 }
 
-function ScannedCountEntry({ onAdd, onSave, onCancel, row, input, conflict }: {
-  onAdd: () => Promise<unknown>;
-  onSave: () => Promise<void>;
+function ZeroCheckRow({ name, expectedStock, onCount }: { name: string; expectedStock: number; onCount: (quantity: string) => void }) {
+  const id = useId();
+  const [quantity, setQuantity] = useState("");
+  const [error, setError] = useState<string | undefined>();
+  return <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 py-3 sm:grid-cols-[minmax(0,1fr)_auto_5.5rem_auto]">
+    <div><p className="font-semibold wrap-anywhere">{name}</p>
+      <p className="text-xs text-muted-foreground">Förväntat lager: {expectedStock}</p>
+    </div>
+    <Button type="button" variant="outline" className="h-11" aria-label={`Slut för ${name}`} onClick={() => onCount("0")}>Slut</Button>
+    <Input id={id} aria-label={`Antal för ${name}`} inputMode="numeric" className="h-11 text-right tabular-nums"
+      aria-invalid={error ? true : undefined} aria-describedby={error ? id + "-error" : undefined}
+      value={quantity} onChange={(event) => { setQuantity(event.currentTarget.value); setError(undefined); }} />
+    <Button type="button" variant="ghost" className="h-11" onClick={() => {
+      const problem = wholeNumber(quantity, 0, maxStockQuantity);
+      if (problem) setError(problem);
+      else onCount(quantity.trim());
+    }}>Ange<span className="sr-only"> antal för {name}</span></Button>
+    {error && <p id={id + "-error"} className="col-span-full text-sm text-destructive">{error}</p>}
+  </li>;
+}
+
+function ScannedCountEntry({ name, initial, onSave, onCancel }: {
+  name: string;
+  initial: string;
+  onSave: (quantity: string) => void;
   onCancel: () => void;
-  row?: StockCountDraftItem;
-  input: ReactNode;
-  conflict: ReactNode;
 }) {
-  const add = useRef(onAdd);
-  const [ready, setReady] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    let current = true;
-    void add.current().then(() => { if (current) setReady(true); }, (error: Error) => { if (current) setError(error.message); });
-    return () => { current = false; };
-  }, []);
-
-  return <Form className="mt-4 grid gap-2" submit={async () => {
-    if (!ready || saving) return;
-    setSaving(true);
-    setError(null);
-    try {
-      await onSave();
-    } catch (error) {
-      setError(error instanceof Error ? error.message : "Det gick inte att spara ändringen.");
-    } finally {
-      setSaving(false);
-    }
+  const id = useId();
+  const [quantity, setQuantity] = useState(initial);
+  const [error, setError] = useState<string | undefined>();
+  return <Form className="mt-4 grid gap-2" submit={() => {
+    const problem = wholeNumber(quantity, 0, maxStockQuantity);
+    if (problem) setError(problem);
+    else onSave(quantity.trim());
   }}>
-    {ready && <>{row && <RowActivity row={row} />}{input}{conflict}</>}
-    {!ready && !error && <p role="status">Hämtar drycken…</p>}
-    {error && <Alert variant="destructive"><AlertTitle>{error}</AlertTitle></Alert>}
+    <label htmlFor={id} className="text-sm font-medium">Antal för {name}</label>
+    <Input id={id} autoFocus inputMode="numeric" className="h-11 text-right tabular-nums" value={quantity}
+      aria-invalid={error ? true : undefined} aria-describedby={error ? id + "-error" : undefined}
+      onChange={(event) => { setQuantity(event.currentTarget.value); setError(undefined); }} />
+    {error && <p id={id + "-error"} className="text-sm text-destructive">{error}</p>}
     <div className="mt-2 flex flex-wrap justify-end gap-2">
       <Button type="button" variant="outline" className="h-11" onClick={onCancel}>Tillbaka</Button>
-      <Button type="submit" className="h-11" disabled={!ready || saving}>Spara och fortsätt</Button>
+      <Button type="submit" className="h-11">Spara och fortsätt</Button>
     </div>
   </Form>;
 }

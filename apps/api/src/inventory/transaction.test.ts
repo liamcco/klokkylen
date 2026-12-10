@@ -13,7 +13,7 @@ function post(path: string, body: object) {
   });
 }
 
-test.skipIf(!available)("a concurrent count correction and stock purchase are reconciled in write order", async () => {
+test.skipIf(!available)("a concurrent void of a count and a backdated Inköp are posted one after the other", async () => {
   const product = await post("/products", {
     name: `Reconciliation ${crypto.randomUUID()}`, kind: "unit", container: "can", shelf: "beer", barcodes: [],
     initialPrice: { amountMinor: 2500, effectiveDate: "2025-01-01" },
@@ -22,21 +22,22 @@ test.skipIf(!available)("a concurrent count correction and stock purchase are re
   const { id: productId } = await product.json() as { id: string };
   const now = Date.now();
   const past = (days: number) => new Date(now - days * 86_400_000).toISOString();
-  const opening = await post("/stock-counts", { countedAt: past(3), items: [{ productId, quantity: 10 }] });
-  const closing = await post("/stock-counts", { countedAt: past(1), items: [{ productId, quantity: 3 }] });
+  const opening = await post("/stock-counts", { effectiveAt: past(3), partial: true, items: [{ productId, quantity: 10 }] });
+  const closing = await post("/stock-counts", { effectiveAt: past(1), partial: true, items: [{ productId, quantity: 3 }] });
   expect([opening.status, closing.status]).toEqual([201, 201]);
   const { id: openingId } = await opening.json() as StockCount;
   const { id: closingId } = await closing.json() as StockCount;
 
-  const [purchase, correction] = await Promise.all([
+  const [purchase, voided] = await Promise.all([
     post("/stock-purchases", {
       effectiveAt: past(2), lines: [{ productId, quantity: 5, netAmountMinor: 500 }],
     }),
-    post(`/stock-counts/${openingId}/items/${productId}/corrections`, { quantity: 7, revision: 1 }),
+    post(`/records/${openingId}/void`, { reason: "Counted the wrong drink" }),
   ]);
-  expect([purchase.status, correction.status]).toEqual([201, 201]);
-  const { movements } = await purchase.json() as StockPurchase;
+  expect([purchase.status, voided.status]).toEqual([201, 200]);
+  const { id: purchaseId } = await purchase.json() as StockPurchase;
+  const { movements } = await (await app.request(`/api/stock-purchases/${purchaseId}`)).json() as StockPurchase;
   expect(movements).toMatchObject([{ productId, quantity: 5, balanceBefore: 0, balanceAfter: 5 }]);
   const count = await (await app.request(`/api/stock-counts/${closingId}`)).json() as StockCount;
-  expect(count.items).toMatchObject([{ productId, quantity: 3, expectedQuantity: 12, inferredSales: 9 }]);
+  expect(count.items).toMatchObject([{ productId, quantity: 3, expectedQuantity: 5, difference: -2 }]);
 });

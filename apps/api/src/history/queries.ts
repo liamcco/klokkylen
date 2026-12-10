@@ -86,12 +86,9 @@ export async function historyEvents(db: PostgresJsDatabase, range: HistoryRange,
       select event.product_id where event.product_id is not null
       union all
       select line.product_id from klokkylen.record_lines line
-      where event.kind = 'stock-purchase' and line.record_id = event.id
+      where event.kind in ('stock-purchase', 'stock-count') and line.record_id = event.id
       union all
       select (line->>'productId')::uuid from jsonb_array_elements(event.previous_lines) line
-      union all
-      select item.product_id from klokkylen.stock_count_items item
-      where event.kind = 'stock-count' and item.count_id = event.id
     ) matched(product_id)
     where true
       ${productIds.length ? sql`and matched.product_id = any(array[${sql.join(productIds.map((id) => sql`${id}`), sql`, `)}]::uuid[])` : sql``}
@@ -136,9 +133,9 @@ export async function historyEvents(db: PostgresJsDatabase, range: HistoryRange,
         or strpos(lower(event."currentActorName"), lower(${q})) > 0
         or event.kind = any(array[${sql.join(matchingKinds.map((kind) => sql`${kind}`), sql`, `)}]::text[])
         or (event.kind = 'stock-count' and exists (
-          select 1 from klokkylen.stock_count_items item
-          join klokkylen.products product on product.id = item.product_id
-          where item.count_id = event.id and strpos(lower(product.name), lower(${q})) > 0
+          select 1 from klokkylen.record_lines line
+          join klokkylen.products product on product.id = line.product_id
+          where line.record_id = event.id and strpos(lower(product.name), lower(${q})) > 0
         ))
         or (event.kind = 'stock-purchase' and exists (
           select 1 from klokkylen.products product

@@ -1,6 +1,7 @@
 import { isRecordId, parseText } from "./http-values";
-import { maxReasonLength, type RecordKind, type VoidedRecord, type VoidRecordBody } from "./ledger";
-import { hasFields, isString, isTimestamp, nullable, oneOf } from "./wire-checks";
+import { maxReasonLength, type RecordKind, type StockMovement, type VoidedRecord, type VoidRecordBody } from "./ledger";
+import { maxStockQuantity } from "./stock-counts";
+import { hasFields, isFiniteNumber, isInteger, isString, isTimestamp, nullable, oneOf, type Check } from "./wire-checks";
 
 /**
  * Reads an optional reason for a record: blank means none, otherwise it must be text within the limit.
@@ -35,3 +36,15 @@ export function isVoidedRecord(value: unknown): value is VoidedRecord {
     voidReason: isString,
   });
 }
+
+const isSignedQuantity: Check<number> = (value): value is number => isInteger(value) && Math.abs(value) <= maxStockQuantity;
+const isCost: Check<number> = (value): value is number => isFiniteNumber(value) && value >= 0;
+
+export const isStockMovement: Check<StockMovement> = (value): value is StockMovement => hasFields<StockMovement>(value, {
+  productId: isRecordId,
+  quantity: isSignedQuantity,
+  unitCostMinor: isCost,
+  balanceBefore: isSignedQuantity,
+  balanceAfter: isSignedQuantity,
+  averageCostAfterMinor: isCost,
+});

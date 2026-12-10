@@ -18,7 +18,7 @@ export const Route = createFileRoute("/admin/stock-records")({
     } else if (record?.kind === "stock-purchase") {
       await Promise.all([preparePageQuery(queryClient, productsQuery), preparePageQuery(queryClient, stockPurchaseQuery(record.id))]);
     } else {
-      const catalogue = liquorBarcode || draft === "stock-purchase" ? preparePageQuery(queryClient, productsQuery) : undefined;
+      const catalogue = liquorBarcode || draft ? preparePageQuery(queryClient, productsQuery) : undefined;
       await Promise.all([counts, purchases, catalogue]);
     }
   },

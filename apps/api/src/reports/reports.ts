@@ -1,7 +1,7 @@
 import { and, eq, inArray, isNull, lt, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { visibleFridgeDrink } from "../fridge/visibility";
-import { emptyReports, products, stockCounts } from "../db/schema";
+import { emptyReports, products, records } from "../db/schema";
 import { RequestError } from "../http-input";
 import { currentBalance } from "../ledger";
 import { withInventoryTransaction } from "../inventory/transaction";
@@ -32,7 +32,7 @@ export async function supersedePendingReports(
 ) {
   if (!productIds.length) return;
   const countTime = "countId" in source
-    ? db.select({ countedAt: stockCounts.countedAt }).from(stockCounts).where(eq(stockCounts.id, source.countId))
+    ? db.select({ effectiveAt: records.effectiveAt }).from(records).where(eq(records.id, source.countId))
     : undefined;
   await db.update(emptyReports).set({
     supersededAt: sql`clock_timestamp()`,

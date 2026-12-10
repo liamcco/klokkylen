@@ -3,9 +3,9 @@ import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { Hono } from "hono";
 import { auditActorName } from "../auth/audit-actor-name";
 import type { ViewerEnv } from "../auth/viewer";
-import { catalogueChanges, liquorBottles, liquorOpeningStock, products, productBarcodes, productTags, tags, sellingPrices, priceCorrections, recordLines, stockCountItems } from "../db/schema";
+import { catalogueChanges, liquorBottles, liquorOpeningStock, products, productBarcodes, productTags, tags, sellingPrices, priceCorrections, recordLines } from "../db/schema";
 import { RequestError, readBody, readObject, readText, recordId } from "../http-input";
-import { currentStock } from "../inventory/stock";
+import { currentBalance } from "../ledger";
 import { withInventoryTransaction } from "../inventory/transaction";
 import { readPrice, readProduct } from "./input";
 import { lookupBarcode } from "./open-food-facts";
@@ -80,7 +80,7 @@ export function catalogueRoutes(db: PostgresJsDatabase | undefined) {
       )`,
       tags: catalogueTags,
       currentPriceMinor: cataloguePriceAt(now),
-      expectedStock: sql<number | null>`case when ${products.kind} = 'unit' then ${currentStock} end`,
+      expectedStock: sql<number | null>`case when ${products.kind} = 'unit' then ${currentBalance(products.id)} end`,
     }).from(products)
       .where(query ? sql`strpos(lower(${products.name}), lower(${query})) > 0 or ${products.id} in (${matchingBarcode})` : undefined)
       .orderBy(asc(sql`lower(${products.name})`), asc(products.id));
@@ -120,8 +120,6 @@ export function catalogueRoutes(db: PostgresJsDatabase | undefined) {
           select exists (select 1 from ${liquorOpeningStock} where ${liquorOpeningStock.productId} = ${id})
             or exists (select 1 from ${recordLines} where ${recordLines.productId} = ${id})
             or exists (select 1 from ${liquorBottles} where ${liquorBottles.productId} = ${id})
-            or (${product.kind === "unit"} and
-              exists (select 1 from ${stockCountItems} where ${stockCountItems.productId} = ${id}))
             as recorded
         `);
         if (history?.recorded) throw new RequestError("A product with recorded stock or a stock purchase cannot change kind.", 409);

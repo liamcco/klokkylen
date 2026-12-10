@@ -6,7 +6,6 @@ import { signInRequired, type ViewerEnv } from "../auth/viewer";
 import { emptyReports, products } from "../db/schema";
 import { RequestError, readBody, recordId } from "../http-input";
 import { readObservation } from "../stock-counts/input";
-import { StockCountError } from "../stock-counts/errors";
 import { pendingReport } from "./reports";
 import { resolveEmptyReport, EmptyReportResolutionError } from "./resolve";
 
@@ -21,7 +20,6 @@ export function reportRoutes(db: PostgresJsDatabase | undefined) {
   routes.onError((error, c) => {
     if (error instanceof RequestError) return c.json({ error: error.message }, error.status);
     if (error instanceof EmptyReportResolutionError) return c.json({ error: error.message }, error.status);
-    if (error instanceof StockCountError) return c.json({ error: error.message }, 400);
     return c.json({ error: "Det gick inte att hantera rapporten." }, 500);
   });
 

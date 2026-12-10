@@ -6,6 +6,6 @@ export {
   post, voidRecord, type LineToPost, type PostedRecord, type RecordToPost, type VoidedRecordRow,
 } from "./posting";
 export {
-  balanceAt, currentBalance, currentBalances, productMovements, recordMovements, type LedgerMovement,
+  balanceAt, currentBalance, currentBalances, lastMovementAsOf, productMovements, recordMovements, type LedgerMovement,
 } from "./reads";
 export type { Running } from "./running";

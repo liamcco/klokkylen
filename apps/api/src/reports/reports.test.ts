@@ -1,7 +1,7 @@
 import { afterAll, expect, test } from "bun:test";
 import postgres from "postgres";
 import type { FridgeDrink } from "@klokkylen/contracts/catalogue";
-import type { PendingEmptyReport, StockCountListItem } from "@klokkylen/contracts/stock-counts";
+import type { PendingEmptyReport, StockCountSummary } from "@klokkylen/contracts/stock-counts";
 import { memberTestApp, testDrink } from "../auth/member-test-app";
 
 const url = process.env.CATALOGUE_TEST_DATABASE_URL;
@@ -17,7 +17,7 @@ async function setup() {
   const countedAt = new Date(Date.now() - 10_000).toISOString();
 
   async function count(productId: string, quantity: number, countedAt?: string) {
-    const response = await admin.request("/stock-counts", "POST", { items: [{ productId, quantity }], countedAt });
+    const response = await admin.request("/stock-counts", "POST", { items: [{ productId, quantity }], effectiveAt: countedAt, partial: true });
     expect(response.status).toBe(201);
     return response.json();
   }
@@ -25,7 +25,6 @@ async function setup() {
     const response = await admin.request("/products", "POST", testDrink());
     expect(response.status).toBe(201);
     const { id } = await response.json();
-    // The fridge reads the stock ledger, which stock counts don't post to yet.
     const purchase = await admin.request("/stock-purchases", "POST", {
       effectiveAt: new Date(Date.parse(countedAt) - 10_000).toISOString(),
       lines: [{ productId: id, quantity: 8, netAmountMinor: 8000 }],
@@ -47,7 +46,7 @@ async function setup() {
   async function listedCount(id: string) {
     const response = await admin.request("/stock-counts");
     expect(response.status).toBe(200);
-    return (await response.json() as StockCountListItem[]).find((count) => count.id === id);
+    return (await response.json() as StockCountSummary[]).find((count) => count.id === id);
   }
 
   return { app, admin, member, other, register, count, path, resolution, fridge, pending, listedCount };
@@ -74,8 +73,9 @@ integrationTest("reports a drink once and confirms it through a single attribute
   expect(await listedCount(countId)).toMatchObject({ fromReport: true });
   expect(await (await admin.request(`/stock-counts/${countId}`)).json()).toMatchObject({
     savedBy: "Admin",
+    partial: true,
     report: { reportedBy: reporter, decision: "confirmed", resolvedQuantity: 0, productId: id },
-    items: [{ productId: id, quantity: 0, inferredSales: 8 }],
+    items: [{ productId: id, quantity: 0, expectedQuantity: 8, difference: -8 }],
   });
   expect(await pending(id)).toBeUndefined();
   expect(await fridge(id)).toMatchObject({ reportedEmpty: false });
@@ -90,10 +90,7 @@ integrationTest("preserves report decisions and supersedes pending reports with 
   for (const quantity of [undefined, 0, -1, 1.5]) {
     expect((await admin.request(resolution(report!.id), "POST", { decision: "denied", quantity })).status).toBe(400);
   }
-  const { id: unrelatedCount } = await count(unrelated, 0);
-  await expect(client!`update klokkylen.empty_reports
-    set count_id = ${unrelatedCount}, decision = 'confirmed', resolved_quantity = 0
-    where id = ${report!.id}`).rejects.toMatchObject({ constraint_name: "empty_reports_resolving_observation" });
+  await count(unrelated, 0);
   await count(id, 6, new Date(Date.now() - 1000).toISOString());
   expect(await pending(id)).toMatchObject({ id: report!.id });
 
@@ -103,16 +100,9 @@ integrationTest("preserves report decisions and supersedes pending reports with 
   expect(await listedCount(countId)).toMatchObject({ fromReport: true });
   expect(await (await admin.request(`/stock-counts/${countId}`)).json()).toMatchObject({
     report: { decision: "denied" },
-    items: [{ productId: id, quantity: 3, inferredSales: 3 }],
+    items: [{ productId: id, quantity: 3, expectedQuantity: 6, difference: -3 }],
   });
   expect(await fridge(id)).toMatchObject({ reportedEmpty: false });
-  expect((await admin.request(`/stock-counts/${countId}/items/${id}/corrections`, "POST", {
-    revision: 1, quantity: 2,
-  })).status).toBe(201);
-  expect(await (await admin.request(`/stock-counts/${countId}`)).json()).toMatchObject({
-    report: { decision: "denied", resolvedQuantity: 3, productId: id },
-    items: [{ productId: id, quantity: 2, revision: 2 }],
-  });
 
   expect((await member.request(path(id), "POST")).status).toBe(201);
   const pendingRestock = await pending(id);

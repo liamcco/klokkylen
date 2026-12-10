@@ -2,7 +2,7 @@ import { sql, type SQLWrapper } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type { InventoryValuation } from "@klokkylen/contracts/valuation";
 import { liquorSellingPriceAt, sellingPriceAt } from "../catalogue/pricing";
-import { purchaseCostAt, stockAt } from "../inventory/stock";
+import { lastMovementAsOf } from "../ledger";
 
 // The ABV column stores percentage points. A 40 mL shot at 40% ABV has 1,600 mL × percentage points.
 export const liquorShots = sql`product.volume_ml::numeric * product.alcohol_by_volume / 1600`;
@@ -23,10 +23,11 @@ export function stockAndValueAt(time: SQLWrapper) {
   const product = sql`product.id`;
   return sql`
     with drinks as (
-      select ${stockAt(product, time)}::numeric as quantity,
-        ${purchaseCostAt(product, time)} as purchase_cost,
+      select coalesce(movement.balance_after, 0)::numeric as quantity,
+        movement.average_cost_after_minor as purchase_cost,
         ${sellingPriceAt(product, "per-container", time)} as selling_price
       from klokkylen.products product
+      left join lateral (${lastMovementAsOf(product, time)}) movement on true
       where product.kind = 'unit'
     ), drink_totals as (
       select coalesce(sum(quantity * purchase_cost), 0) as known_purchase,

@@ -47,7 +47,8 @@ export function CountDetails({ id, inline }: { id: string; inline?: boolean }) {
       {count.data && <>
         {report && <Badge variant="secondary" className="mb-2">Från rapport</Badge>}
         <p className="text-muted-foreground">Inventerad <CountTime value={count.data.countedAt} /></p>
-        {count.data.savedBy && <p className="mb-2 text-muted-foreground">Sparad av {count.data.savedBy}</p>}
+        <p className="mb-2 text-muted-foreground">Sparad <CountTime value={count.data.savedAt} />
+          {count.data.savedBy && ` av ${count.data.savedBy}`}</p>
         {report && <p className="mb-2 text-muted-foreground">
           <strong>{report.decision === "confirmed" ? "Slut bekräftat." : "Dryck fanns kvar."}</strong>{" "}
           Rapporterad <CountTime value={report.reportedAt} />{report.reportedBy && ` av ${report.reportedBy}`}.

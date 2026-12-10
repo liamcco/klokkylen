@@ -21,10 +21,13 @@ function historyTime(value: string) {
 
 function readCursor(value: string | undefined): EventCursor | undefined {
   if (value === undefined) return undefined;
-  const [at, kind, id, extra] = value.split(",");
+  const [at, kind, id, auditKey, extra] = value.split(",");
   const eventKind = readHistoryEventKind(kind);
-  if (!at || !eventKind || !id || extra !== undefined) throw new RequestError("Invalid event page.");
-  return { at: historyTime(at), kind: eventKind, id: recordId(id) };
+  if (!at || !eventKind || !id || extra !== undefined || (auditKey !== undefined &&
+    !/^\d{1,10}(?::[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})?$/i.test(auditKey))) {
+    throw new RequestError("Invalid event page.");
+  }
+  return { at: historyTime(at), kind: eventKind, id: recordId(id), auditKey };
 }
 
 function dateFrom(value: string | undefined) {

@@ -16,7 +16,7 @@ const osloTime = new Intl.DateTimeFormat("sv-SE", { timeStyle: "medium", timeZon
 const numbers = new Intl.NumberFormat("sv-SE");
 
 function eventKey(event: DatedHistoryEvent) {
-  return `${event.at}-${event.kind}-${event.id}`;
+  return `${event.at}-${event.kind}-${event.id}-${event.auditKey ?? ""}`;
 }
 
 export function EventLogPage() {

@@ -3,7 +3,6 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, ScanBarcode, Trash2 } from "lucide-react";
 import type { Product } from "@klokkylen/contracts/catalogue";
 import type { StockCountDraft, StockCountDraftItem, StockCountDraftReview } from "@klokkylen/contracts/stock-counts";
-import { DraftRenewal } from "~/auth/draft-renewal";
 import { productsQuery } from "~/catalogue/api";
 import { drinkMeasurements } from "~/catalogue/format";
 import { ProductScanner } from "~/catalogue/product-scanner";
@@ -179,7 +178,6 @@ export function CountForm({ id, editorId, onSave, onCancel, onDiscard }: {
   }
 
   return <>
-    <DraftRenewal />
     {guard.discardDialog}
     {!review && <div className="mb-4 grid gap-3">
       <div className="flex flex-wrap gap-2 rounded-xl bg-muted/65 p-2">

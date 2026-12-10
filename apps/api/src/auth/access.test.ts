@@ -32,7 +32,9 @@ test("requires sign-in for availability and every admin area", async () => {
 test("lets a signed-in member see availability but nothing else", async () => {
   const app = appFor("denied");
   // Past the access check, the fridge reaches the missing test database.
-  expect((await app.request("/api/products/fridge")).status).toBe(503);
+  const fridge = await app.request("/api/products/fridge");
+  expect(fridge.status).toBe(503);
+  expect(fridge.headers.get("Cache-Control")).toBe("no-store");
   expect((await app.request("/api/products/fridge?barcode=0012")).status).toBe(503);
   for (const [method, path] of adminPaths) {
     const response = await app.request(path, { method });
@@ -52,7 +54,9 @@ test("asks an admin with an expired Hub token to renew before admin work", async
 test("lets an admin through to every admin area", async () => {
   const app = appFor("granted");
   for (const [method, path] of adminPaths) {
-    expect({ path, status: (await app.request(path, { method })).status }).toEqual({ path, status: 503 });
+    const response = await app.request(path, { method });
+    expect({ path, status: response.status }).toEqual({ path, status: 503 });
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
   }
 });
 

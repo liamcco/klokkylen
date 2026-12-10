@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { and, eq, gt, lte } from "drizzle-orm";
+import { and, eq, gt, lt, lte } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { parse } from "hono/utils/cookie";
 import { accounts, sessions } from "../db/schema";
@@ -35,6 +35,7 @@ export function createSessions(
   { fetchUserInfo, now = () => new Date(), secure = false }: { fetchUserInfo: FetchUserInfo; now?: () => Date; secure?: boolean },
 ) {
   const cookieName = sessionCookie(secure);
+  const roleChecks = new Map<string, Promise<AdminAccess>>();
   const presentedToken = (headers: Headers) => {
     const token = parse(headers.get("cookie") ?? "", cookieName)[cookieName];
     return token && /^[A-Za-z0-9_-]{43}$/.test(token) ? token : null;
@@ -69,11 +70,8 @@ export function createSessions(
     return { token, expiresAt, accountId };
   }
 
-  async function resolveViewer(headers: Headers): Promise<Viewer | null> {
-    const token = presentedToken(headers);
-    if (!token) return null;
-    const tokenDigest = digest(token);
-    const [session] = await db.select({
+  async function findSession(tokenDigest: string, reader = db) {
+    const [session] = await reader.select({
       accountId: accounts.id,
       name: accounts.displayName,
       issuer: accounts.issuer,
@@ -82,36 +80,72 @@ export function createSessions(
       hubTokenExpiresAt: sessions.hubTokenExpiresAt,
       admin: sessions.admin,
       adminCheckedAt: sessions.adminCheckedAt,
+      expiresAt: sessions.expiresAt,
     }).from(sessions)
       .innerJoin(accounts, eq(accounts.id, sessions.accountId))
       .where(and(eq(sessions.tokenDigest, tokenDigest), gt(sessions.expiresAt, now())));
+    return session;
+  }
+
+  function cachedRole(session: Awaited<ReturnType<typeof findSession>> | undefined, at: Date): AdminAccess | undefined {
+    if (!session || session.expiresAt <= at) return "denied";
+    if (session.issuer === localIssuer) return session.admin ? "granted" : "denied";
+    if (session.hubTokenExpiresAt <= at) return session.admin ? "renewal-required" : "denied";
+    if (at.getTime() - session.adminCheckedAt.getTime() <= adminCheckIntervalMs) {
+      return session.admin ? "granted" : "denied";
+    }
+  }
+
+  async function recheckRole(tokenDigest: string): Promise<AdminAccess> {
+    const session = await findSession(tokenDigest);
+    if (!session) return "denied";
+    const startedAt = now();
+    const cached = cachedRole(session, startedAt);
+    if (cached) return cached;
+
+    let admin: boolean;
+    try {
+      admin = hasKlokkylAdminRole(await fetchUserInfo(session.hubAccessToken, session.subject));
+    } catch (error) {
+      // A failed check denies admin work now and is retried on the next admin request.
+      console.error("Could not recheck the Klokkylen admin claim", error);
+      return "denied";
+    }
+
+    return db.transaction(async (tx) => {
+      // Sign-in also writes the account before its sessions.
+      if (admin) {
+        await tx.update(accounts).set({ hasAdminHistory: true })
+          .where(and(eq(accounts.id, session.accountId), eq(accounts.hasAdminHistory, false)));
+      }
+      const checkedAt = now();
+      // Another process may have completed a newer check or ended this session during UserInfo.
+      const [saved] = await tx.update(sessions).set({ admin, adminCheckedAt: startedAt }).where(and(
+        eq(sessions.tokenDigest, tokenDigest),
+        gt(sessions.expiresAt, checkedAt),
+        lt(sessions.adminCheckedAt, startedAt),
+      )).returning({ expiresAt: sessions.expiresAt });
+      if (!saved) return cachedRole(await findSession(tokenDigest, tx), now()) ?? "denied";
+      return cachedRole({ ...session, admin, adminCheckedAt: startedAt }, now()) ?? "denied";
+    });
+  }
+
+  async function resolveViewer(headers: Headers): Promise<Viewer | null> {
+    const token = presentedToken(headers);
+    if (!token) return null;
+    const tokenDigest = digest(token);
+    const session = await findSession(tokenDigest);
     if (!session) return null;
 
     async function adminAccess(): Promise<AdminAccess> {
-      const checkedAt = now();
-      if (session!.issuer === localIssuer) return session!.admin ? "granted" : "denied";
-      // Admin work stops when the Hub token expires, even inside the five-minute window.
-      if (session!.hubTokenExpiresAt <= checkedAt) return session!.admin ? "renewal-required" : "denied";
-      if (checkedAt.getTime() - session!.adminCheckedAt.getTime() <= adminCheckIntervalMs) {
-        return session!.admin ? "granted" : "denied";
+      const cached = cachedRole(session, now());
+      if (cached) return cached;
+      let check = roleChecks.get(tokenDigest);
+      if (!check) {
+        check = recheckRole(tokenDigest).finally(() => roleChecks.delete(tokenDigest));
+        roleChecks.set(tokenDigest, check);
       }
-
-      let admin: boolean;
-      try {
-        admin = hasKlokkylAdminRole(await fetchUserInfo(session!.hubAccessToken, session!.subject));
-      } catch (error) {
-        // A failed check denies admin work now and is retried on the next admin request.
-        console.error("Could not recheck the Klokkylen admin claim", error);
-        return "denied";
-      }
-      await db.transaction(async (tx) => {
-        if (admin) {
-          await tx.update(accounts).set({ hasAdminHistory: true })
-            .where(and(eq(accounts.id, session!.accountId), eq(accounts.hasAdminHistory, false)));
-        }
-        await tx.update(sessions).set({ admin, adminCheckedAt: checkedAt }).where(eq(sessions.tokenDigest, tokenDigest));
-      });
-      return admin ? "granted" : "denied";
+      return check;
     }
 
     return { accountId: session.accountId, name: session.name, adminAccess };

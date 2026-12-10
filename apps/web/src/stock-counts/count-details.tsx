@@ -13,7 +13,6 @@ import { FormInput } from "~/shared/ui/form-field";
 import { decimal, wholeNumber } from "~/shared/form-validation";
 import { formatPrice, readOptionalDecimal } from "~/catalogue/format";
 import { ApiError } from "~/shared/api";
-import { DraftRenewal } from "~/auth/draft-renewal";
 import { useDraftGuard } from "~/stock-records/use-draft-guard";
 import { stockCountDraftQuery, stockCountQuery } from "./api";
 import { correctStockCountOptions } from "./mutations";
@@ -159,7 +158,6 @@ function CorrectionForm({ id, original, close }: { id: string; original: StockCo
 
   return (
     <Form submit={() => form.handleSubmit()}>
-      <DraftRenewal />
       {discardDialog}
       <fieldset disabled={save.isPending} className="grid min-w-0 gap-3">
         <form.Field name="quantity" validators={{ onSubmit: ({ value }) => wholeNumber(value, 0, maxStockQuantity) }}>

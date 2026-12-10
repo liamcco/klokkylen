@@ -5,5 +5,10 @@ export const Route = createFileRoute("/admin")({
     if (!session) throw redirect({ to: "/", search: { returnTo: location.href }, replace: true });
     if (!session.admin && !session.renewalRequired) throw redirect({ to: "/", replace: true });
   },
-  component: Outlet,
+  component: AdminLayout,
 });
+
+function AdminLayout() {
+  const { session } = Route.useRouteContext();
+  return session?.admin ? <Outlet /> : null;
+}

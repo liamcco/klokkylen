@@ -17,5 +17,6 @@ export function stockPurchaseQuery(id: string) {
   return queryOptions({
     queryKey: [...stockPurchasesQuery.queryKey, id],
     queryFn: ({ signal }) => stockPurchaseRequest<StockPurchase>(`/${id}`, { signal }),
+    staleTime: pageQueryRefresh.staleTime,
   });
 }

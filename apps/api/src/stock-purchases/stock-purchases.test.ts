@@ -2,8 +2,9 @@ import { afterAll, expect, test } from "bun:test";
 import postgres from "postgres";
 import { recordedReceiptAmount, type StockPurchase } from "@klokkylen/contracts/stock-purchases";
 import type { StockCount } from "@klokkylen/contracts/stock-counts";
-import type { ProductList } from "@klokkylen/contracts/catalogue";
+import type { FridgeDrink, ProductList } from "@klokkylen/contracts/catalogue";
 import { createApp } from "../app";
+import { memberTestApp } from "../auth/member-test-app";
 import { signedInAsAdmin } from "../auth/test-access";
 
 const url = process.env.CATALOGUE_TEST_DATABASE_URL;
@@ -176,7 +177,7 @@ integrationTest("a delivery establishes expected stock and is attributed to just
   }
 });
 
-integrationTest("stock purchases accept cans and liquor packs, with pant for cans and a share of the cost for each liquor bottle", async () => {
+integrationTest("stock purchases add cans, glass bottles and liquor to their respective inventories", async () => {
   const product = await request("/products", "POST", {
     name: "Stock purchase gin " + crypto.randomUUID(), kind: "liquor", barcodes: [],
   });
@@ -186,16 +187,30 @@ integrationTest("stock purchases accept cans and liquor packs, with pant for can
   const line = { productId, quantity: 1, unitsPerPack: 2, netAmountMinor: 801, note: null };
   expect((await request("/stock-purchases", "POST", { arrivedAt, lines: [{ ...line, pantPerCanMinor: 100 }] })).status).toBe(400);
   const { id: bottleId } = await register("bottle");
-  const bottleLine = { ...line, productId: bottleId };
-  expect((await request("/stock-purchases", "POST", { arrivedAt, lines: [line, bottleLine] })).status).toBe(400);
+  const bottleLine = { ...line, productId: bottleId, quantity: 2 };
+  expect((await request("/stock-purchases", "POST", { arrivedAt, lines: [{ ...bottleLine, pantPerCanMinor: 100 }] })).status).toBe(400);
   const { id: canId } = await register("can");
   const response = await request("/stock-purchases", "POST", {
-    arrivedAt, lines: [line, { ...line, productId: canId, pantPerCanMinor: 100 }],
+    arrivedAt, lines: [line, { ...line, productId: canId, pantPerCanMinor: 100 }, bottleLine],
   });
   expect(response.status).toBe(201);
   const { id } = await response.json() as { id: string };
   const saved = await details(id);
-  expect(saved.lines).toMatchObject([{ id: expect.any(String), pantMinor: null }, { pantMinor: 200 }]);
+  expect(saved.lines).toMatchObject([
+    { id: expect.any(String), pantMinor: null },
+    { pantMinor: 200 },
+    { productId: bottleId, quantity: 2, unitsPerPack: 2, netAmountMinor: 801, pantMinor: null },
+  ]);
+  const member = await memberTestApp(client!).signIn();
+  const fridge = await member.request("/products/fridge");
+  expect(fridge.status).toBe(200);
+  const drinks: FridgeDrink[] = await fridge.json();
+  expect(drinks.find(({ id }) => id === bottleId)).toMatchObject({ container: "bottle", availability: "In stock" });
+  expect(drinks.find(({ id }) => id === productId)).toBeUndefined();
+
+  const countId = await count(bottleId, 2, new Date(Date.now() - 1000).toISOString());
+  const observation: StockCount = await (await request(`/stock-counts/${countId}`)).json();
+  expect(observation.items).toMatchObject([{ productId: bottleId, expectedQuantity: 4, inferredSales: 2 }]);
   const inventory = await request(`/liquor/${productId}`);
   expect(inventory.status).toBe(200);
   expect(await inventory.json()).toMatchObject({ bottles: [

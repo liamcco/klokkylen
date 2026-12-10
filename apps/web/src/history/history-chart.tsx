@@ -64,7 +64,7 @@ export function HistoryChart({ kind, view, history, selected, onSelect }: {
   const displayedUnit = view === "liquor" && kind === "stock"
     ? "4 cl à 40%"
     : unit;
-  const items = view === "cans" ? "drycker" : "flaskor";
+  const items = view === "drinks" ? "drycker" : "flaskor";
   const definition = useMemo(() => {
     const points = history.points;
     const x = (point: HistoryPoint) => new Date(point.at);
@@ -111,7 +111,7 @@ export function HistoryChart({ kind, view, history, selected, onSelect }: {
           nice: true,
           grid: true,
           axis: { ticks: { count: 4, format: (value) => {
-            if (kind === "stock" && view === "cans" && !Number.isInteger(value)) return "";
+            if (kind === "stock" && view === "drinks" && !Number.isInteger(value)) return "";
             return compact.format(kind === "stock" ? value : value / 100);
           } } },
         },

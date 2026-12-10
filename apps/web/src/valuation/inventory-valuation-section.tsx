@@ -25,7 +25,7 @@ export function InventoryValuationSection({ view }: { view: InventoryView }) {
 
 function ValuationTotals({ value, view }: { value: InventoryValuation; view: InventoryView }) {
   const figures = value.inventory[view];
-  const items = view === "cans" ? "drycker" : "flaskor";
+  const items = view === "drinks" ? "drycker" : "flaskor";
   return (
     <div className="rounded-xl border bg-card p-4 sm:p-5">
       <div className="grid gap-4 sm:grid-cols-2">

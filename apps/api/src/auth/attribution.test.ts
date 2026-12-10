@@ -33,7 +33,7 @@ test.skipIf(!client)("attributes original records and voids to the signed-in acc
     { action: "deactivate", recordedBy: "Correcting Admin" },
     { action: "register", recordedBy: "Original Admin" },
   ]);
-  expect(await read(`/products/${productId}/prices`)).toMatchObject([{ createdBy: "Original Admin" }]);
+  expect(await read(`/products/${productId}/prices`)).toMatchObject([{ savedBy: "Original Admin" }]);
   expect(await read(`/history/events?at=${encodeURIComponent(count.effectiveAt)}`)).toMatchObject({
     events: [{ id: count.id, actorName: "Original Admin" }],
   });

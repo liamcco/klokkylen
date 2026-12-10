@@ -93,10 +93,14 @@ function naiveReplay(accepted: Accepted[], productId: string): Expected[] {
   let average = 0;
   return movements.map(({ kind, recordId, quantity: stated, unitCostMinor: statedCost, at }) => {
     const counted = kind === "stock-count" ? stated : null;
-    const quantity = counted === null ? stated : counted - balance;
+    // Waste and Representation take the stated quantity out at the average cost on hand.
+    const outgoing = kind === "waste" || kind === "representation";
+    const quantity = counted !== null ? counted - balance : outgoing ? -stated : stated;
     // Without stock, an average above 0 is the one kept from earlier arrivals; an average of 0 counts as none yet.
     const averageKnown = balance > 0 || average > 0;
-    const unitCostMinor = counted === null ? statedCost ?? 0 : quantity <= 0 || averageKnown ? average : statedCost ?? 0;
+    const unitCostMinor = outgoing ? average
+      : counted === null ? statedCost ?? 0
+      : quantity <= 0 || averageKnown ? average : statedCost ?? 0;
     if (quantity > 0) average = balance <= 0 ? unitCostMinor : (balance * average + quantity * unitCostMinor) / (balance + quantity);
     balance += quantity;
     return { recordId, quantity, unitCostMinor, balanceAfter: balance, averageCostAfterMinor: average, at, counted };
@@ -124,7 +128,7 @@ propertyTest("records posted in quick succession at the same effective time keep
   });
 });
 
-propertyTest("posted, backdated and voided Inköp and stock counts leave the ledger as a naive replay of the saved records", async () => {
+propertyTest("posted, backdated and voided records, full and partial stock counts among them, leave the ledger as a naive replay of the saved records", async () => {
   for (let run = 0; run < sequences; run++) {
     const seed = 88_000 + run;
     const next = random(seed);
@@ -173,6 +177,7 @@ propertyTest("posted, backdated and voided Inköp and stock counts leave the led
           ? sameTimeAs[next(0, sameTimeAs.length - 1)]!.record.effectiveAt.valueOf()
           : start + (choice < 2 ? next(0, clock) : clock) * minuteMs);
         const counted = next(0, 1) === 0 ? productIds : productIds.filter(() => next(0, 1) === 0);
+        const kind = counting ? "stock-count" : (["stock-purchase", "stock-purchase", "waste", "representation"] as const)[next(0, 3)]!;
         const lines = counting
           ? (counted.length ? counted : [productIds[0]!]).map((productId) => ({
             productId, quantity: next(0, 3) === 0 ? 0 : next(1, 40), unitCostMinor: next(0, 2) === 0 ? null : next(300, 1500), note: null,
@@ -182,7 +187,7 @@ propertyTest("posted, backdated and voided Inköp and stock counts leave the led
             return {
               productId: productIds[next(0, productsPerSequence - 1)]!,
               quantity,
-              unitCostMinor: next(0, 3) === 0 ? next(0, 5000) / quantity : next(500, 1500),
+              unitCostMinor: kind !== "stock-purchase" ? null : next(0, 3) === 0 ? next(0, 5000) / quantity : next(500, 1500),
               note: null,
             };
           });
@@ -190,7 +195,7 @@ propertyTest("posted, backdated and voided Inköp and stock counts leave the led
         const nearLimit = Math.abs(age - backdatingReasonAfterMs) < 2 * minuteMs;
         const backdatingReason = nearLimit || next(0, 1) === 0 ? "Property test backdating" : null;
         const record: Accepted["record"] = {
-          kind: counting ? "stock-count" : "stock-purchase", effectiveAt, backdatingReason, note: null, accountId: null, lines,
+          kind, effectiveAt, backdatingReason, note: null, accountId: null, lines, wasteReason: kind === "waste" ? "broken" : null,
         };
 
         const result = await attempt((savepoint) => post(savepoint, record));

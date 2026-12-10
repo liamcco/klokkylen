@@ -1,7 +1,7 @@
 import type { Running } from "./running";
 
 /** Record kinds that post stock movements. Later kinds add a rule here and nothing else in the re-posting loop. */
-export type PostingKind = "stock-purchase" | "stock-count";
+export type PostingKind = "stock-purchase" | "stock-count" | "waste" | "representation";
 
 /**
  * What a record line states, as saved on the line. A Stock count line states the counted quantity and the cost a
@@ -44,12 +44,20 @@ const countMovement: MovementRule = ({ quantity: counted, unitCostMinor: fallbac
   return { quantity, unitCostMinor: quantity > 0 ? surplusCost : before.averageCostMinor };
 };
 
+/** Drinks leaving stock without a sale go out at the average cost on hand just before. */
+const writeOff: PostingRule = {
+  movement: ({ quantity }, before) => ({ quantity: -quantity, unitCostMinor: before.averageCostMinor }),
+  precedence: 0,
+};
+
 export const postingRules: Record<PostingKind, PostingRule> = {
   "stock-purchase": {
     movement: ({ quantity, unitCostMinor }) => ({ quantity, unitCostMinor: unitCostMinor ?? 0 }),
     precedence: 0,
   },
   "stock-count": { movement: countMovement, precedence: 1 },
+  waste: writeOff,
+  representation: writeOff,
 };
 
 export function isPostingKind(kind: string): kind is PostingKind {

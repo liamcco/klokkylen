@@ -2,6 +2,7 @@ import { stockCountPaths } from "@klokkylen/contracts/stock-counts";
 import { recordPaths } from "@klokkylen/contracts/ledger";
 import { suppliersPath } from "@klokkylen/contracts/suppliers";
 import { stockPurchasePaths } from "@klokkylen/contracts/stock-purchases";
+import { writeOffPaths } from "@klokkylen/contracts/write-offs";
 
 import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
@@ -20,6 +21,7 @@ import { stockCountRoutes } from "./stock-counts/routes";
 import { valuationRoutes } from "./valuation/routes";
 import { shoppingListRoutes } from "./shopping-list/routes";
 import { wishRoutes } from "./wishes/routes";
+import { writeOffRoutes } from "./write-offs/routes";
 import { createAccess } from "./auth";
 import { requireAccess, type ResolveViewer, type ViewerEnv } from "./auth/viewer";
 import { openDatabase } from "./db/connection";
@@ -53,6 +55,8 @@ export function createApp(client: ReturnType<typeof postgres> | undefined, { res
   app.route("/shopping-list", shoppingListRoutes(db));
   app.route(stockPurchasePaths.base, stockPurchaseRoutes(db));
   app.route(recordPaths.base, recordRoutes(db));
+  app.route(writeOffPaths.waste, writeOffRoutes(db, "waste"));
+  app.route(writeOffPaths.representation, writeOffRoutes(db, "representation"));
   app.route(suppliersPath, supplierRoutes(db));
   app.route("/liquor", liquorRoutes(db));
   app.route("/valuation", valuationRoutes(db));

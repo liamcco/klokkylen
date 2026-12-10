@@ -8,4 +8,5 @@ export {
 export {
   balanceAt, currentBalance, currentBalances, lastMovementAsOf, productMovements, recordMovements, type LedgerMovement,
 } from "./reads";
+export { savePrice, type PriceToSave } from "./prices";
 export type { Running } from "./running";

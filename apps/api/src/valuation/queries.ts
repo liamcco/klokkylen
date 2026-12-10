@@ -25,7 +25,7 @@ export function stockAndValueAt(time: SQLWrapper) {
     with drinks as (
       select coalesce(movement.balance_after, 0)::numeric as quantity,
         movement.average_cost_after_minor as purchase_cost,
-        ${sellingPriceAt(product, "per-container", time)} as selling_price
+        ${sellingPriceAt(product, time)} as selling_price
       from klokkylen.products product
       left join lateral (${lastMovementAsOf(product, time)}) movement on true
       where product.kind = 'unit'

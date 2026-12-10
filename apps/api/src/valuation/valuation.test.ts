@@ -84,7 +84,6 @@ integrationTest("values past stock using net costs, and effective selling prices
   expect(kindChange.status).toBe(409);
   const pricesPath = `/products/${drink}/prices`;
   await post(pricesPath, { effectiveDate, amountMinor: 400 });
-  const [price] = await (await app.request("/api" + pricesPath)).json() as { id: string }[];
   await post("/stock-counts", { effectiveAt: emptyAt, partial: true, items: [{ productId: drink, quantity: 5 }] });
 
   // A backdated Inköp averages its net cost, excluding pant, into the opening stock: (4 × 125 + 601 + 203) / 12.
@@ -111,9 +110,8 @@ integrationTest("values past stock using net costs, and effective selling prices
     sellingValueMinor: emptyBaseline.sellingValueMinor + 2400,
   });
 
-  await post(`${pricesPath}/${price!.id}/corrections`, {
-    effectiveDate, amountMinor: 350, revision: 1, reason: "Corrected the menu price",
-  });
+  // A price saved later for the same date replaces the earlier one.
+  await post(pricesPath, { effectiveDate, amountMinor: 350 });
   expect((await valuation(priceChangeAt)).sellingValueMinor).toBe(priceBaseline.sellingValueMinor + 4600);
   expect((await valuation(arrivedAt)).sellingValueMinor).toBe(arrivalBaseline.sellingValueMinor + 4000);
 

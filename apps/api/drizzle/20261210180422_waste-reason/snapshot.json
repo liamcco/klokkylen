@@ -1,0 +1,110 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "2a2c404a-74a8-4a70-82ed-1610fe482f9c",
+  "prevIds": [
+    "216f201e-e809-42be-aaca-9be0814665c8",
+    "72a047c7-9cac-4784-94e2-0539267b4d12",
+    "59e6c634-44ec-4a4b-b49c-429da2a43437"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_enum",
+      "statementTarget": [
+        "enum",
+        "klokkylen",
+        "waste_reason"
+      ],
+      "writes": [
+        "s|enum|klokkylen.waste_reason",
+        "n|enum|klokkylen.waste_reason",
+        "e|enum|klokkylen.waste_reason",
+        "n|type|klokkylen.waste_reason"
+      ],
+      "reads": [
+        "n|sch|klokkylen"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "klokkylen",
+        "records",
+        "waste_reason"
+      ],
+      "writes": [
+        "s|col|klokkylen.records.waste_reason",
+        "n|col|klokkylen.records.waste_reason",
+        "e|col|klokkylen.records.waste_reason"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.records",
+        "n|sch|klokkylen",
+        "n|enum|klokkylen.waste_reason"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "klokkylen",
+        "records"
+      ],
+      "writes": [
+        "s|ck|klokkylen.records.records_waste_reason",
+        "n|ck|klokkylen.records.records_waste_reason",
+        "e|ck|klokkylen.records.records_waste_reason",
+        "n|con|klokkylen.records.records_waste_reason"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.records",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.records.kind",
+        "n|col|klokkylen.records.waste_reason"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "name": "waste_reason",
+        "values": [
+          "broken",
+          "expired",
+          "spilt"
+        ],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "records",
+        "name": "waste_reason",
+        "type": "waste_reason",
+        "typeSchema": "klokkylen",
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "klokkylen",
+        "table": "records",
+        "name": "records_waste_reason",
+        "value": "(\"kind\" = 'waste') = (\"waste_reason\" is not null)",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

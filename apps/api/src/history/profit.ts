@@ -14,7 +14,7 @@ export function estimatedProfitBetween(from: SQLWrapper, through: SQLWrapper) {
       where shortfall.quantity < 0 and shortfall.effective_at between ${from} and ${through}
     ), margins as (
       select 'drinks' as view, sale.unrecorded_sales::numeric as count, sale.unrecorded_sales::numeric * (
-        ${sellingPriceAt(sql`sale.product_id`, "per-container", sql`sale.counted_at`)} - sale.purchase_cost
+        ${sellingPriceAt(sql`sale.product_id`, sql`sale.counted_at`)} - sale.purchase_cost
       ) as margin
       from drink_sales sale
       union all

@@ -76,7 +76,7 @@ export function CataloguePage() {
                 onEdit={() => setEditing(true)}
                 onSave={() => refresh(product.id)}
               />
-              <PriceHistory id={product.id} today={catalogue.data.today} kind={product.kind} onSave={() => refresh(product.id)} />
+              <PriceHistory id={product.id} today={catalogue.data.today} kind={product.kind} pourMl={product.pourMl} onSave={() => refresh(product.id)} />
               <CatalogueChanges id={product.id} />
             </>
           )}

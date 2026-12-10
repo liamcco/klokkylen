@@ -68,8 +68,9 @@ function VoidStockCount({ count, redo, onClose, onVoided }: {
 }
 
 /**
- * A stock count with each drink's counted and expected quantity and count difference. A saved count can be voided,
- * optionally opening the count form prefilled with it; a voided one stays visible, struck through.
+ * A stock count with each drink's counted and expected quantity and count difference. A saved count, an Empty report
+ * resolution included, can be voided, optionally opening the count form prefilled with it; a voided one stays
+ * visible, struck through.
  */
 export function CountDetails({ id, inline, onRedo }: {
   id: string;
@@ -169,9 +170,9 @@ export function CountDetails({ id, inline, onRedo }: {
       </Disclosure>}
       {onRedo && <div className="flex flex-wrap gap-2">
         {voided
-          ? !report && <Button type="button" variant="outline" className="h-11" onClick={redo}>Gör om</Button>
+          ? <Button type="button" variant="outline" className="h-11" onClick={redo}>Gör om</Button>
           : <>
-            {!report && <Button type="button" variant="outline" className="h-11" onClick={() => setVoiding("redo")}>Makulera och gör om</Button>}
+            <Button type="button" variant="outline" className="h-11" onClick={() => setVoiding("redo")}>Makulera och gör om</Button>
             <Button type="button" variant="ghost" className="h-11" onClick={() => setVoiding("void")}>Makulera</Button>
           </>}
       </div>}

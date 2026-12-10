@@ -62,7 +62,7 @@ export function HistoryChart({ kind, view, history, selected, onSelect }: {
   const heading = useId();
   const { title, unit, series, format, formatChange } = charts[kind];
   const displayedUnit = view === "liquor" && kind === "stock"
-    ? "4 cl à 40%"
+    ? "Standardglas"
     : unit;
   const items = view === "drinks" ? "drycker" : "flaskor";
   const definition = useMemo(() => {

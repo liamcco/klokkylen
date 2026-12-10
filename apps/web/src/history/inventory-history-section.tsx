@@ -27,12 +27,12 @@ export function InventoryHistorySection({ range, view }: { range: HistoryRange; 
     <header className="mb-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 id="inventory-history" className="text-xl font-semibold">Historik</h2>
-        <Link to="/admin/events" search={{ range, scope }} className={buttonVariants({ variant: "outline" })}>
-          Öppna händelselogg
+        <Link to="/admin/records" className={buttonVariants({ variant: "outline" })}>
+          Öppna händelser
         </Link>
       </div>
     </header>
-    <p className="mb-4 text-sm text-muted-foreground">Historiken räknas om när inventeringar, inköp eller priser ändras. Ändringarna visas i händelseloggen.</p>
+    <p className="mb-4 text-sm text-muted-foreground">Historiken räknas om när inventeringar, inköp eller priser ändras. Ändringarna visas i händelser.</p>
     <nav aria-label="Historikperiod" className="mb-4 flex flex-wrap gap-2">
       {inventoryHistoryPresets.map((option) => <Link key={option} to="/admin/inventory" search={{ range: option, view }}
         resetScroll={false} onClick={() => setSelectedAt(null)} aria-current={range === option ? "true" : undefined}

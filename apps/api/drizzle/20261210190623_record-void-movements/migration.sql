@@ -1,0 +1,1 @@
+ALTER TABLE "klokkylen"."records" ADD COLUMN "voided_movements" jsonb;

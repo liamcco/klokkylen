@@ -72,3 +72,13 @@ export type RecordErrorCode =
   | "RECORD_REQUEST_FAILED";
 
 export type RecordErrorBody = { code: RecordErrorCode; error: string };
+
+export type RecordSummary = {
+  id: string; kind: RecordKind; status: RecordStatus; effectiveAt: string; recordedAt: string;
+  savedBy: string | null; voidedAt: string | null; voidedBy: string | null; voidReason: string | null;
+  fromReport: boolean;
+};
+export type RecordDetail = RecordSummary & {
+  note: string | null; backdatingReason: string | null;
+  movements: { productId: string; productName: string; bottleId: string | null; quantity: number; balanceBefore: number; balanceAfter: number }[];
+};

@@ -18,7 +18,7 @@ Stop the API and web dev servers with Ctrl+C. To stop PostgreSQL and keep its da
 
 ### Sign-in
 
-Every page requires sign-in. Any signed-in CSK Hub member sees the fridge. Admins also get the liquor drawer, **Produktkatalog**, **Inventeringar och inköp**, **Sprit**, and **Lager**. The API enforces the same split. Hub makes a member an admin by putting `klokkyl_admin` in the `https://chalmerssangkor.se/claims/klokkylen-roles` UserInfo claim. Admins are active Hub administrators and current Sexmästeri members.
+Every page requires sign-in. Any signed-in CSK Hub member sees the fridge. Admins also get the liquor drawer, **Produktkatalog**, **Händelser**, **Sprit**, and **Lager**. The API enforces the same split. Hub makes a member an admin by putting `klokkyl_admin` in the `https://chalmerssangkor.se/claims/klokkylen-roles` UserInfo claim. Admins are active Hub administrators and current Sexmästeri members.
 
 With `NODE_ENV=development` and `KLOKKYLEN_LOCAL_SIGN_IN=true`, as in `.env.example`, the sign-in page offers **Lokal admin** and **Lokal medlem**. They create ordinary sessions for two local accounts, without CSK Hub. The API refuses to start in this mode unless `DATABASE_URL` points to the local development database. `POST /api/auth/dev/sign-in` with `{"role": "admin"}` or `{"role": "member"}` does the same from scripts.
 
@@ -32,11 +32,11 @@ Update `apps/api/src/db/schema.ts` and run `bun run db:generate --name=<migratio
 
 Open **Produktkatalog** from the home page or go to `/admin/products`. Price corrections record the prior amount and date, the reason, who made the correction, and the save time.
 
-Open **Inventeringar och inköp** from the home page or go to `/admin/stock-records`. Choose **Ny inventering** to record a count or **Registrera inköp** to record drinks CSK bought for stock at Klok. Admins who choose **Ny inventering** or **Gå med i inventering** at the same time share one draft. After finishing it, any admin can choose **Ångra slutförande** within two minutes to reopen the draft. Open any record to see the details. Stock counts can be corrected within the 30-day window. An Inköp records unit drinks and changes fridge availability as soon as it is saved; its arrival time can be at most five minutes ahead.
+Open **Händelser** at `/admin/records` to see saved and voided records, filter them, inspect their movements and audit trail, or void a record. Choose **Ny inventering** or **Registrera inköp** to enter new records.
 
 Open **Lager** from the home page or go to `/admin/inventory` to see **Aktuellt lagervärde** and **Historik**.
 
-Open **Sprit** from the home page or go to `/admin/liquor`. Register **Ingångslager** and use **Öppna** and **Töm** from the grouped bottle counts. Open a bottle event in **Händelselogg** to see bottle history and make corrections such as **Ångra öppning** or **Ångra tömning**.
+Open **Sprit** from the home page or go to `/admin/liquor` to see and manage bottles. Bottle actions appear in **Händelser**.
 
 To run the inventory integration tests, apply the migrations to a disposable PostgreSQL database with `DATABASE_URL` pointing at it, then run `CATALOGUE_TEST_DATABASE_URL=<test-database-url> bun run test:db`. It refuses to run without the database URL. The tests write sample inventory records.
 

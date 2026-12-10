@@ -1,6 +1,7 @@
 import { afterAll, expect, test } from "bun:test";
 import postgres from "postgres";
 import type { FridgeDrink } from "@klokkylen/contracts/catalogue";
+import { isRecordDetail, isRecordList } from "@klokkylen/contracts/ledger-wire";
 import type { VoidedRecord } from "@klokkylen/contracts/ledger";
 import type { StockPurchase } from "@klokkylen/contracts/stock-purchases";
 import { createApp } from "../app";
@@ -88,11 +89,17 @@ integrationTest("the record log shows movements, filters by drink, and retains v
   await savePurchase(other, minutesAgo(4), 2, 2000);
   const list = await request(`/records?productId=${beer}&kind=stock-purchase&status=saved`);
   expect(list.status).toBe(200);
-  expect(await list.json()).toMatchObject([{ id: saved.id, kind: "stock-purchase", status: "saved", effectiveAt: saved.effectiveAt, recordedAt: saved.recordedAt }]);
+  const listed = await list.json();
+  expect(isRecordList(listed)).toBe(true);
+  expect(listed).toMatchObject([{ id: saved.id, kind: "stock-purchase", status: "saved", effectiveAt: saved.effectiveAt, recordedAt: saved.recordedAt }]);
   const detail = await request(`/records/${saved.id}`);
   expect(detail.status).toBe(200);
-  expect(await detail.json()).toMatchObject({ id: saved.id, movements: [{ productId: beer, quantity: 4, balanceBefore: 0, balanceAfter: 4 }] });
+  const data = await detail.json();
+  expect(isRecordDetail(data)).toBe(true);
+  expect(data).toMatchObject({ id: saved.id, movements: [{ productId: beer, quantity: 4, balanceBefore: 0, balanceAfter: 4 }] });
   expect((await voidRecord(saved.id, { reason: "Duplicate" })).status).toBe(200);
+  const voidDetail = await request(`/records/${saved.id}`);
+  expect(await voidDetail.json()).toMatchObject({ movements: [{ productId: beer, quantity: 4, balanceBefore: 0, balanceAfter: 4 }] });
   const voided = await request(`/records?productId=${beer}&status=void`);
   expect(await voided.json()).toMatchObject([{ id: saved.id, status: "void", voidReason: "Duplicate" }]);
 });
@@ -158,4 +165,23 @@ integrationTest("a retried void returns the original result and a second void is
   expect(await again.json()).toMatchObject({ code: "RECORD_ALREADY_VOID" });
   expect((await voidRecord(crypto.randomUUID(), { reason: "Missing" })).status).toBe(404);
   expect(await availability(beer)).toBe("Sold out");
+});
+
+integrationTest("the log includes all record kinds and the removed event endpoints return 404", async () => {
+  const kinds = ["stock-purchase", "stock-count", "waste", "representation", "bottle-opening", "bottle-emptying", "price", "sale"] as const;
+  const ids: string[] = [];
+  for (const kind of kinds) {
+    const rows = await client!`insert into klokkylen.records (kind, effective_at, recorded_at, waste_reason)
+      values (${kind}, now() - interval '1 hour', now(), ${kind === "waste" ? "broken" : null}) returning id`;
+    ids.push(rows[0]!.id);
+  }
+  const response = await request("/records");
+  expect(response.status).toBe(200);
+  const list = await response.json();
+  expect(isRecordList(list)).toBe(true);
+  for (const [index, id] of ids.entries()) {
+    expect(list.find((item: { id: string }) => item.id === id)).toMatchObject({ kind: kinds[index], effectiveAt: expect.any(String), recordedAt: expect.any(String) });
+  }
+  expect((await request("/history/events")).status).toBe(404);
+  expect((await request("/history/events/actors")).status).toBe(404);
 });

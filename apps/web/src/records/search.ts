@@ -1,12 +1,14 @@
 export type RecordKind = "count" | "stock-purchase";
 
 export type StockRecordsSearch = {
+  productId?: string;
   record?: { kind: RecordKind; id: string };
   liquorBarcode?: string;
   draft?: RecordKind;
 };
 
 export function readStockRecordsSearch(search: Record<string, unknown>): StockRecordsSearch {
+  if (typeof search.productId === "string" && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(search.productId)) return { productId: search.productId };
   const record = search.record;
   if (record && typeof record === "object" && "kind" in record && "id" in record
       && (record.kind === "count" || record.kind === "stock-purchase")

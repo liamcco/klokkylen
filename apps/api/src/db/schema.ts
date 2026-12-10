@@ -183,6 +183,7 @@ export const records = klokkylen.table("records", {
   voidedBy: uuid("voided_by").references(() => accounts.id),
   voidedByName: text("voided_by_name"),
   voidReason: text("void_reason"),
+  voidedMovements: jsonb("voided_movements"),
 }, (table) => [
   index("records_effective_idx").on(table.effectiveAt, table.recordedAt, table.id),
   index("records_kind_idx").on(table.kind, table.effectiveAt),

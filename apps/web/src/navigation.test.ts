@@ -40,36 +40,16 @@ test("cold navigation loads each page's data once and warm navigation reuses it"
   try {
     await router.load();
     expect(requests.splice(0)).toEqual(["/api/auth/session", "/api/liquor", "/api/products/fridge"]);
-    await navigate("/admin/stock-records");
-    expect(requests.splice(0)).toEqual(["/api/stock-counts", "/api/stock-purchases"]);
+    await navigate("/admin/records");
+    expect(requests.splice(0)).toEqual(["/api/records"]);
     await navigate("/admin/inventory?range=30");
     expect(requests.splice(0).sort()).toEqual(["/api/history?range=30", "/api/valuation"]);
-    await navigate("/admin/events?range=all");
-    expect(requests.splice(0)).toEqual(["/api/history/events?range=all"]);
     await navigate("/admin/shopping-list");
     expect(requests.splice(0)).toEqual(["/api/shopping-list"]);
     await navigate("/");
-    await navigate("/admin/stock-records");
+    await navigate("/admin/records");
     await navigate("/admin/inventory?range=30");
-    await navigate("/admin/events?range=all");
     expect(requests).toEqual([]);
-  } finally {
-    close();
-  }
-});
-
-test("a deep-linked Stock purchase loads the exact record and its catalogue in the loader", async () => {
-  const params = new URLSearchParams({ record: JSON.stringify({ kind: "stock-purchase", id: testRecordId }) });
-  const { requests, router, client, close } = navigation(`/admin/stock-records?${params}`);
-  try {
-    await router.load();
-    expect(requests.sort()).toEqual([
-      "/api/auth/session", "/api/products", "/api/stock-counts", "/api/stock-purchases", `/api/stock-purchases/${testRecordId}`,
-    ]);
-    const detail = new QueryObserver(client, stockPurchaseQuery(testRecordId));
-    const unsubscribe = detail.subscribe(() => {});
-    expect(requests).toHaveLength(5);
-    unsubscribe();
   } finally {
     close();
   }

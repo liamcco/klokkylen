@@ -49,3 +49,21 @@ export const isStockMovement: Check<StockMovement> = (value): value is StockMove
   balanceAfter: isSignedQuantity,
   averageCostAfterMinor: isCost,
 });
+
+import type { RecordDetail, RecordSummary } from "./ledger";
+import { arrayOf } from "./wire-checks";
+const isBoolean: Check<boolean> = (value): value is boolean => typeof value === "boolean";
+const summaryFields = {
+  id: isRecordId, kind: isRecordKind, status: oneOf("saved", "void"), effectiveAt: isTimestamp,
+  recordedAt: isTimestamp, savedBy: nullable(isString), voidedAt: nullable(isTimestamp),
+  voidedBy: nullable(isString), voidReason: nullable(isString), fromReport: isBoolean,
+};
+export const isRecordSummary: Check<RecordSummary> = (value): value is RecordSummary => hasFields<RecordSummary>(value, summaryFields);
+export const isRecordList = arrayOf(isRecordSummary);
+export const isRecordDetail: Check<RecordDetail> = (value): value is RecordDetail => hasFields<RecordDetail>(value, {
+  ...summaryFields, note: nullable(isString), backdatingReason: nullable(isString),
+  movements: arrayOf((item): item is RecordDetail["movements"][number] => hasFields(item, {
+    productId: isRecordId, productName: isString, bottleId: nullable(isRecordId), quantity: isInteger,
+    balanceBefore: isInteger, balanceAfter: isInteger,
+  })),
+});

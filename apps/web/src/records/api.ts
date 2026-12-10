@@ -35,3 +35,24 @@ export async function voidRecord(id: string, body: VoidRecordBody) {
 function invalidResponse() {
   return new ApiError("Det gick inte att läsa makuleringen. Läs in sidan igen.", 502, "INVALID_RESPONSE");
 }
+
+import { queryOptions } from "@tanstack/react-query";
+import { pageQueryRefresh } from "~/shared/page-query";
+import { isRecordDetail, isRecordList } from "@klokkylen/contracts/ledger-wire";
+import type { RecordKind, RecordStatus } from "@klokkylen/contracts/ledger";
+
+export type RecordFilters = { kind?: RecordKind; status?: RecordStatus; productId?: string };
+async function readRecord<T>(path: string, check: (value: unknown) => value is T, signal: AbortSignal): Promise<T> {
+  let data: unknown;
+  try { data = await apiRequest(path, "Det gick inte att läsa händelserna.", { signal }); }
+  catch (error) { if (error instanceof SyntaxError) throw invalidResponse(); throw error; }
+  if (!check(data)) throw invalidResponse();
+  return data;
+}
+export function recordsQuery(filters: RecordFilters) {
+  const params = new URLSearchParams(Object.entries(filters).filter((entry): entry is [string, string] => entry[1] !== undefined));
+  return queryOptions({ ...pageQueryRefresh, queryKey: ["records", filters], queryFn: ({ signal }) => readRecord(recordPaths.base + (params.size ? `?${params}` : ""), isRecordList, signal) });
+}
+export function recordQuery(id: string) {
+  return queryOptions({ queryKey: ["record", id], queryFn: ({ signal }) => readRecord(`${recordPaths.base}/${encodeURIComponent(id)}`, isRecordDetail, signal) });
+}

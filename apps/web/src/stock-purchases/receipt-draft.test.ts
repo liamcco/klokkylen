@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { defaultParseSearch, defaultStringifySearch } from "@tanstack/react-router";
-import { readStockRecordsSearch } from "~/stock-records/search";
+import { readStockRecordsSearch } from "~/records/search";
 import { applyStockPurchaseScan, draftLine, findStockPurchaseScan, minorAmount, receiptAmounts } from "./receipt-draft";
 
 test("cans get the default pant unless the line or a separate receipt pant says otherwise", () => {

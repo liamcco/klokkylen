@@ -34,9 +34,7 @@ test.skipIf(!client)("attributes original records and voids to the signed-in acc
     { action: "register", recordedBy: "Original Admin" },
   ]);
   expect(await read(`/products/${productId}/prices`)).toMatchObject([{ savedBy: "Original Admin" }]);
-  expect(await read(`/history/events?at=${encodeURIComponent(count.effectiveAt)}`)).toMatchObject({
-    events: [{ id: count.id, actorName: "Original Admin" }],
-  });
+  expect(await read(`/records/${count.id}`)).toMatchObject({ savedBy: "Original Admin" });
   expect((await editor.request(`/records/${count.id}/void`, "POST", { reason: "Wrong drink" })).status).toBe(200);
   expect(await read(`/stock-counts/${count.id}`)).toMatchObject({
     savedBy: "Original Admin",

@@ -167,6 +167,12 @@ export async function voidRecord(tx: InventoryTransaction, { recordId, reason, a
 
   const voidedAt = await databaseTime(tx);
   if (isPostingKind(record.kind)) {
+    await tx.execute(sql`update klokkylen.records set voided_movements = coalesce((
+      select jsonb_agg(jsonb_build_object('productId', m.product_id, 'productName', p.name,
+        'bottleId', m.bottle_id, 'quantity', m.quantity, 'balanceBefore', m.balance_after - m.quantity,
+        'balanceAfter', m.balance_after) order by m.sequence)
+      from klokkylen.stock_movements m join klokkylen.products p on p.id = m.product_id
+      where m.record_id = ${record.id}), '[]'::jsonb) where id = ${record.id}`);
     const removed = await tx.delete(stockMovements).where(eq(stockMovements.recordId, record.id))
       .returning({ productId: stockMovements.productId, bottleId: stockMovements.bottleId });
     const position = { ...record, recordId: record.id, precedence: postingRules[record.kind].precedence };

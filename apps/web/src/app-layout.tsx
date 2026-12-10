@@ -17,13 +17,12 @@ const rootRoute = getRouteApi("__root__");
 const adminNavLinks = [
   { to: "/", label: "Kyl" },
   { to: "/admin/products", label: "Produktkatalog" },
-  { to: "/admin/stock-records", label: "Inventeringar och inköp" },
+  { to: "/admin/records", label: "Händelser" },
   { to: "/admin/write-offs", label: "Svinn och representation", search: { kind: "waste" } },
   { to: "/admin/reports", label: "Rapporter" },
   { to: "/admin/shopping-list", label: "Att köpa" },
   { to: "/admin/liquor", label: "Sprit" },
   { to: "/admin/inventory", label: "Lager", search: (search: Record<string, unknown>) => readInventorySearch({ view: search.view }) },
-  { to: "/admin/events", label: "Händelselogg", search: { range: "all" } },
 ] as const;
 const navActiveOptions = { exact: true, includeSearch: false };
 

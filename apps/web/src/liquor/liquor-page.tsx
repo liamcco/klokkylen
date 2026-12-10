@@ -43,12 +43,12 @@ function LiquorRow({ product, onSelect }: { product: LiquorProduct; onSelect?: (
   return <li>
     {onSelect
       ? <button type="button" aria-haspopup="dialog" onClick={onSelect} className={className}>{contents}</button>
-      : <Link to="/admin/events" search={{ range: "all", productId: product.id }} className={className}>{contents}</Link>}
+      : <Link to="/admin/records" search={{ productId: product.id }} className={className}>{contents}</Link>}
   </li>;
 }
 
 function LiquorHistoryLink({ productId }: { productId: string }) {
-  return <Link to="/admin/events" search={{ range: "all", productId }}
+  return <Link to="/admin/records" search={{ productId }}
     className={buttonVariants({ variant: "outline", className: "h-11" })}>
     <History aria-hidden="true" /> Historik
   </Link>;
@@ -155,8 +155,8 @@ export function LiquorPage() {
     <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
       <h1>Sprit</h1>
       <div className="flex flex-wrap items-center gap-3">
-        <Link to="/admin/events" search={{ range: "all", scope: "liquor" }} className="text-sm font-medium text-primary underline underline-offset-4">
-          Händelselogg
+        <Link to="/admin/records" className="text-sm font-medium text-primary underline underline-offset-4">
+          Händelser
         </Link>
         <Button variant="outline" aria-haspopup="dialog" disabled={!liquor.data} onClick={() => setDialog({ kind: "scan" })}>
           <ScanBarcode aria-hidden="true" /> Skanna
@@ -187,7 +187,7 @@ export function LiquorPage() {
       <div className="dialog-actions flex-wrap">
         <LiquorHistoryLink productId={dialog.product.id} />
         <Button type="button" variant="outline" onClick={closeDialog}>Avbryt</Button>
-        <Link to="/admin/stock-records" className={buttonVariants()} search={dialog.product.barcodes[0]
+        <Link to="/admin/records" className={buttonVariants()} search={dialog.product.barcodes[0]
           ? { liquorBarcode: dialog.product.barcodes[0] } : { draft: "stock-purchase" }}>
           Registrera inköp
         </Link>
@@ -197,7 +197,7 @@ export function LiquorPage() {
       description="Du kan lägga till spritprodukten när du registrerar inköpet.">
       <div className="dialog-actions">
         <Button type="button" variant="outline" onClick={closeDialog}>Avbryt</Button>
-        <Link to="/admin/stock-records" search={{ liquorBarcode: dialog.barcode }} className={buttonVariants()}>
+        <Link to="/admin/records" search={{ liquorBarcode: dialog.barcode }} className={buttonVariants()}>
           Registrera inköp
         </Link>
       </div>

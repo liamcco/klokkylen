@@ -64,7 +64,7 @@ export function ProductScanner({ accepts, rejection, registerKind, onDone, onSca
         } else if (onUnknown) {
           onUnknown(barcode);
         } else {
-          showError("Okänd streckkod. Du kan lägga till drycken när du registrerar ett inköp under Inventeringar och inköp.");
+          showError("Okänd streckkod. Du kan lägga till drycken när du registrerar ett inköp under Händelser.");
         }
       }} />}
       {notice && <Alert variant="destructive" className="mt-3"><AlertTitle>{notice}</AlertTitle></Alert>}

@@ -32,8 +32,13 @@ export const products = klokkylen.table("products", {
   imageUrl: text("image_url"),
   productUrl: text("product_url"),
   defaultPurchasePriceMinor: integer("purchase_price_minor"),
+  minLevel: integer("min_level"),
+  parLevel: integer("par_level"),
   active: boolean().notNull().default(true),
 }, (table) => [
+  check("products_nonnegative_min_level", sql`${table.minLevel} >= 0`),
+  check("products_par_level_above_min", sql`${table.parLevel} > coalesce(${table.minLevel}, 0)`),
+  check("products_levels_on_units", sql`(${table.minLevel} is null and ${table.parLevel} is null) or ${table.kind} = 'unit'`),
   check("products_shelf_matches_kind", sql`(${table.kind} = 'unit') = (${table.shelf} is not null)`),
   check("products_container_matches_kind", sql`(${table.kind} = 'unit') = (${table.container} is not null)`),
   check("products_nonnegative_purchase_price", sql`${table.defaultPurchasePriceMinor} >= 0`),
@@ -296,6 +301,16 @@ export const recordKind = klokkylen.enum("record_kind", [
 ]);
 export const recordStatus = klokkylen.enum("record_status", ["saved", "void"]);
 
+/** A place Inköp are bought from, such as Systembolaget or Coop. Names are unique ignoring case. */
+export const suppliers = klokkylen.table("suppliers", {
+  id: uuid().defaultRandom().primaryKey(),
+  name: text().notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  uniqueIndex("suppliers_name_lower_idx").on(sql`lower(${table.name})`),
+  check("suppliers_name_not_blank", sql`btrim(${table.name}) <> ''`),
+]);
+
 export const records = klokkylen.table("records", {
   id: uuid().defaultRandom().primaryKey(),
   kind: recordKind().notNull(),
@@ -307,6 +322,8 @@ export const records = klokkylen.table("records", {
   backdatingReason: text("backdating_reason"),
   accountId: uuid("account_id").references(() => accounts.id),
   actorName: text("actor_name"),
+  /** Set on stock purchases. */
+  supplierId: uuid("supplier_id").references(() => suppliers.id),
   voidedAt: timestamp("voided_at", { withTimezone: true }),
   voidedBy: uuid("voided_by").references(() => accounts.id),
   voidedByName: text("voided_by_name"),

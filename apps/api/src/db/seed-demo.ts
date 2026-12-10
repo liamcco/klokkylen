@@ -118,7 +118,7 @@ function generateHistory(firstDay: number) {
     if (!newLines.length) return;
     const pant = newLines.map((line) => ({ ...line, pantMinor: line.pantPerCanMinor === null ? null : canPant(line, line.pantPerCanMinor) }));
     deliveries.push({
-      effectiveAt: arrivedAt, lines: newLines,
+      effectiveAt: arrivedAt, supplier: null, lines: newLines,
       pantMinor: null,
       returnedPantMinor: refundablePant,
       receiptTotalMinor: recordedReceiptAmount({ lines: pant }),

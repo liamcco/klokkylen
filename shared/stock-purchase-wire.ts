@@ -2,6 +2,7 @@ import { isJsonObject, isRecordId, parseEventTime, parseText } from "./http-valu
 import { maxReasonLength, type StockMovement } from "./ledger";
 import { parseReason } from "./ledger-wire";
 import { maxStockQuantity } from "./stock-counts";
+import { isSupplier, maxSupplierNameLength, type SupplierChoice } from "./suppliers";
 import { stockPurchaseUnits, type StockPurchase, type StockPurchaseSummary } from "./stock-purchases";
 import {
   arrayOf, hasFields, isFiniteNumber, isInteger, isString, isTimestamp, nullable, oneOf, type Check, type FieldChecks,
@@ -21,6 +22,7 @@ export type StockPurchaseLineInput = {
 
 export type StockPurchaseInput = {
   effectiveAt: Date;
+  supplier: SupplierChoice | null;
   lines: StockPurchaseLineInput[];
   receiptTotalMinor: number | null;
   pantMinor: number | null;
@@ -70,6 +72,17 @@ function parseLine(line: unknown): Parsed<StockPurchaseLineInput> {
   };
 }
 
+function parseSupplier(value: unknown): Parsed<SupplierChoice | null> {
+  if (value == null) return { value: null };
+  if (!isJsonObject(value)) return { error: "Choose a supplier." };
+  if ("id" in value) {
+    if (typeof value.id !== "string" || "name" in value) return { error: "Choose a supplier." };
+    return isRecordId(value.id) ? { value: { id: value.id.toLowerCase() } } : { error: "Supplier not found.", status: 404 };
+  }
+  const name = parseText(value.name, maxSupplierNameLength);
+  return name ? { value: { name } } : { error: `Supplier name must contain 1 to ${maxSupplierNameLength} characters.` };
+}
+
 /** Reads a stock purchase request body. */
 export function parseStockPurchaseBody(body: Record<string, unknown>): Parsed<StockPurchaseInput> {
   const effectiveAt = parseEventTime(body.effectiveAt);
@@ -77,6 +90,8 @@ export function parseStockPurchaseBody(body: Record<string, unknown>): Parsed<St
   if (!Array.isArray(body.lines) || !body.lines.length || body.lines.length > 100) {
     return { error: "Enter between 1 and 100 receipt lines." };
   }
+  const supplier = parseSupplier(body.supplier);
+  if ("error" in supplier) return supplier;
   const lines: StockPurchaseLineInput[] = [];
   for (const entry of body.lines as unknown[]) {
     const line = parseLine(entry);
@@ -94,7 +109,10 @@ export function parseStockPurchaseBody(body: Record<string, unknown>): Parsed<St
   const backdatingReason = parseReason(body.backdatingReason);
   if (backdatingReason === undefined) return { error: `The reason must contain at most ${maxReasonLength} characters.` };
   return {
-    value: { effectiveAt, lines, receiptTotalMinor, pantMinor, returnedPantMinor: returnedPantMinor ?? 0, note, backdatingReason },
+    value: {
+      effectiveAt, supplier: supplier.value, lines, receiptTotalMinor, pantMinor, returnedPantMinor: returnedPantMinor ?? 0, note,
+      backdatingReason,
+    },
   };
 }
 
@@ -107,6 +125,7 @@ const summaryFields = {
   status: oneOf("saved", "void"),
   effectiveAt: isTimestamp,
   recordedAt: isTimestamp,
+  supplier: nullable(isSupplier),
 } satisfies FieldChecks<StockPurchaseSummary>;
 
 export function isStockPurchaseSummary(value: unknown): value is StockPurchaseSummary {

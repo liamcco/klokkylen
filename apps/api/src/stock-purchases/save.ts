@@ -8,6 +8,7 @@ import { RequestError } from "../http-input";
 import type { InventoryTransaction } from "../inventory/transaction";
 import { post } from "../ledger";
 import { supersedePendingReports } from "../reports/reports";
+import { resolveSupplier } from "../suppliers/suppliers";
 
 /** Saves an Inköp: posts its arrivals to the stock ledger and keeps the receipt details. Returns the record ID. */
 export async function saveStockPurchase(tx: InventoryTransaction, input: StockPurchaseInput, accountId: string | null) {
@@ -33,6 +34,7 @@ export async function saveStockPurchase(tx: InventoryTransaction, input: StockPu
     backdatingReason: input.backdatingReason,
     note: input.note,
     accountId,
+    supplierId: await resolveSupplier(tx, input.supplier),
     lines: lines.map(({ productId, units, netAmountMinor, note }) => ({
       productId, quantity: units, unitCostMinor: netAmountMinor / units, note,
     })),

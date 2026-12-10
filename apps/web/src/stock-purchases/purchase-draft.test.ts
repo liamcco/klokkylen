@@ -18,7 +18,7 @@ function deviceStorage() {
 
 const unfinished = {
   lines: [{ ...draftLine(), productId: "cider", quantity: "2", unitPrice: "11,84", note: "Half price" }],
-  arrival: "2026-12-01T18:30:00", receiptTotal: "23,68", receiptPant: "", returnedPant: "4,00", receiptNote: "Coop",
+  arrival: "2026-12-01T18:30:00", supplier: "Coop", receiptTotal: "23,68", receiptPant: "", returnedPant: "4,00", receiptNote: "Coop",
   backdatingReason: "",
 };
 
@@ -52,6 +52,7 @@ test("Makulera och gör om prefills a form that saves the same receipt again", (
   const time = "2026-11-20T17:45:00.000Z";
   const voided: StockPurchase = {
     id: crypto.randomUUID(), status: "void", effectiveAt: time, recordedAt: time, accountId: null, savedBy: "Admin",
+    supplier: { id: crypto.randomUUID(), name: "Systembolaget" },
     backdatingReason: null, voidedAt: time, voidedBy: "Admin", voidReason: "Wrong price",
     receiptTotalMinor: -150, pantMinor: null, returnedPantMinor: 500, note: "Includes snacks",
     lines: [
@@ -65,7 +66,7 @@ test("Makulera och gör om prefills a form that saves the same receipt again", (
   const draft = stockPurchaseDraftFrom(voided);
 
   expect(draft).toMatchObject({
-    arrival: localDateTime(new Date(time)), receiptTotal: "-1,50", receiptPant: "", returnedPant: "5,00",
+    arrival: localDateTime(new Date(time)), supplier: "Systembolaget", receiptTotal: "-1,50", receiptPant: "", returnedPant: "5,00",
     receiptNote: "Includes snacks", backdatingReason: "",
     lines: [
       { productId: "pack", quantity: "2", unitsPerPack: "6", unitPrice: "10,00", exactNet: "", pantPerCan: "", note: "Discount" },

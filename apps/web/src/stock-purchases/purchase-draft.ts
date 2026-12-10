@@ -6,6 +6,8 @@ import { amountText, draftLine, type LineDraft } from "./receipt-draft";
 export type StockPurchaseDraft = {
   lines: LineDraft[];
   arrival: string;
+  /** The supplier's name as typed; an existing supplier is picked by name when the Inköp is saved. */
+  supplier: string;
   receiptTotal: string;
   receiptPant: string;
   returnedPant: string;
@@ -27,7 +29,7 @@ export function localDeviceStorage(): DeviceStorage | undefined {
 }
 
 const lineFields = ["key", "productId", "quantity", "unitsPerPack", "unitPrice", "exactNet", "pantPerCan", "note"] as const;
-const draftFields = ["arrival", "receiptTotal", "receiptPant", "returnedPant", "receiptNote", "backdatingReason"] as const;
+const draftFields = ["arrival", "supplier", "receiptTotal", "receiptPant", "returnedPant", "receiptNote", "backdatingReason"] as const;
 
 function hasStrings<K extends string>(value: unknown, fields: readonly K[]): value is Record<K, string> {
   return typeof value === "object" && value !== null &&
@@ -85,6 +87,7 @@ export function stockPurchaseDraftFrom(purchase: StockPurchase): StockPurchaseDr
       };
     }),
     arrival: localDateTime(new Date(purchase.effectiveAt)),
+    supplier: purchase.supplier?.name ?? "",
     receiptTotal: amountText(purchase.receiptTotalMinor),
     receiptPant: amountText(purchase.pantMinor),
     returnedPant: purchase.returnedPantMinor ? amountText(purchase.returnedPantMinor) : "",

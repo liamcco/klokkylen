@@ -7,7 +7,7 @@ import { stockPurchaseQuery } from "./stock-purchases/api";
 const admin = { accountId: "test-admin", name: "Test admin", admin: true, renewalRequired: false };
 const testRecordId = "b5706cbc-475d-441b-8a8c-a8fc296078d6";
 const testStockPurchase = {
-  id: testRecordId, status: "saved", effectiveAt: "2026-12-09T09:00:00.000Z", recordedAt: "2026-12-09T09:00:00.000Z",
+  id: testRecordId, status: "saved", effectiveAt: "2026-12-09T09:00:00.000Z", recordedAt: "2026-12-09T09:00:00.000Z", supplier: null,
   accountId: null, savedBy: null, backdatingReason: null, voidedAt: null, voidedBy: null, voidReason: null,
   receiptTotalMinor: null, pantMinor: null, returnedPantMinor: 0, note: null, lines: [], movements: [],
 };
@@ -46,6 +46,8 @@ test("cold navigation loads each page's data once and warm navigation reuses it"
     expect(requests.splice(0).sort()).toEqual(["/api/history?range=30", "/api/valuation"]);
     await navigate("/admin/events?range=all");
     expect(requests.splice(0)).toEqual(["/api/history/events?range=all"]);
+    await navigate("/admin/shopping-list");
+    expect(requests.splice(0)).toEqual(["/api/shopping-list"]);
     await navigate("/");
     await navigate("/admin/stock-records");
     await navigate("/admin/inventory?range=30");

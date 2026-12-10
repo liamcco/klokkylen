@@ -3,6 +3,7 @@ import type { SaveStockPurchaseBody } from "@klokkylen/contracts/stock-purchases
 import { catalogueChangesQuery } from "~/catalogue/api";
 import { refreshInventory } from "~/inventory/cache";
 import { voidRecord } from "~/records/api";
+import { suppliersQuery } from "~/suppliers/api";
 import { saveStockPurchase, stockPurchaseQuery, stockPurchasesQuery } from "./api";
 
 /** A backdated save or a void re-posts later movements, so every Inköp list and detail may have changed. */
@@ -22,6 +23,7 @@ export function saveStockPurchaseOptions(queryClient: QueryClient) {
         .map(({ productId }) => productId));
       await Promise.all([
         refreshInventory(queryClient),
+        queryClient.invalidateQueries({ queryKey: suppliersQuery.queryKey, exact: true }),
         refreshStockPurchases(queryClient, saved.id),
         ...[...updatedPrices].map((productId) =>
           queryClient.invalidateQueries({ queryKey: catalogueChangesQuery(productId).queryKey, exact: true })),

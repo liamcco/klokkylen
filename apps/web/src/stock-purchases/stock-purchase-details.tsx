@@ -177,6 +177,7 @@ export function StockPurchaseDetails({ id, catalogue, inline, onRedo }: {
       {stockPurchase.backdatingReason && <p className="whitespace-pre-wrap wrap-anywhere text-muted-foreground">
         Anledning till sen registrering: {stockPurchase.backdatingReason}
       </p>}
+      {stockPurchase.supplier && <p>Leverantör: <strong className="wrap-anywhere">{stockPurchase.supplier.name}</strong></p>}
       <div className={voided ? "line-through decoration-muted-foreground opacity-70" : undefined}>
         <Receipt receipt={stockPurchase} catalogue={catalogue} />
       </div>

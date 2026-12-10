@@ -23,6 +23,7 @@ export type RecordToPost = {
   backdatingReason: string | null;
   note: string | null;
   accountId: string | null;
+  supplierId?: string | null;
   lines: LineToPost[];
 };
 
@@ -83,7 +84,7 @@ export async function post(tx: InventoryTransaction, record: RecordToPost): Prom
   }
 
   const [saved] = await tx.insert(records).values({
-    kind: record.kind, effectiveAt, recordedAt, note: record.note, accountId: record.accountId,
+    kind: record.kind, effectiveAt, recordedAt, note: record.note, accountId: record.accountId, supplierId: record.supplierId,
     backdatingReason: needsBackdatingReason(effectiveAt, recordedAt) ? record.backdatingReason : null,
   }).returning({ id: records.id });
   if (!saved) throw new Error("The record insert returned no row.");

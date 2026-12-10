@@ -25,7 +25,10 @@ const recordTypes = {
 } as const;
 
 type RecordFilter = RecordKind | "all";
-type StockRecord = { id: string; at: Date } & ({ kind: "count"; fromReport: boolean } | { kind: "stock-purchase"; voided: boolean });
+type StockRecord = { id: string; at: Date } & (
+  | { kind: "count"; fromReport: boolean }
+  | { kind: "stock-purchase"; supplier: string | null; voided: boolean }
+);
 
 const filters = [
   { value: "all", label: "Alla" },
@@ -42,8 +45,8 @@ const dateTime = new Intl.DateTimeFormat("sv-SE", { dateStyle: "medium", timeSty
 function recordsByMonth(counts: StockCountListItem[], stockPurchases: StockPurchaseSummary[], filter: RecordFilter) {
   const records: StockRecord[] = [
     ...counts.map(({ id, countedAt, fromReport }) => ({ id, kind: "count" as const, at: new Date(countedAt), fromReport })),
-    ...stockPurchases.map(({ id, effectiveAt, status }) => ({
-      id, kind: "stock-purchase" as const, at: new Date(effectiveAt), voided: status === "void",
+    ...stockPurchases.map(({ id, effectiveAt, supplier, status }) => ({
+      id, kind: "stock-purchase" as const, at: new Date(effectiveAt), supplier: supplier?.name ?? null, voided: status === "void",
     })),
   ];
   records.sort((a, b) => b.at.valueOf() - a.at.valueOf());
@@ -215,6 +218,7 @@ export function StockRecordsPage() {
                       <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 font-semibold">
                         <span className={entry.kind === "stock-purchase" && entry.voided ? "line-through opacity-70" : undefined}>{name}</span>
                         {entry.kind === "count" && entry.fromReport && <Badge variant="secondary">Från rapport</Badge>}
+                        {entry.kind === "stock-purchase" && entry.supplier && <span className="font-normal text-muted-foreground wrap-anywhere">{entry.supplier}</span>}
                         {entry.kind === "stock-purchase" && entry.voided && <Badge variant="secondary">Makulerad</Badge>}
                       </span>
                       <span aria-hidden="true" className="ml-auto text-sm text-muted-foreground tabular-nums">{clock.format(at)}</span>

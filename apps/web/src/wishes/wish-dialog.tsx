@@ -7,7 +7,8 @@ import { AppDialog } from "~/shared/ui/dialog";
 import { Button } from "~/shared/ui/button";
 import { Form } from "~/shared/ui/form";
 import { FormInput } from "~/shared/ui/form-field";
-import { wishRequest, wishesQuery } from "./api";
+import { shoppingListQuery } from "~/shopping-list/api";
+import { wishRequest } from "./api";
 
 export function WishDialog() {
   const [open, setOpen] = useState(false);
@@ -25,7 +26,7 @@ function WishForm() {
   const submit = useMutation({
     mutationFn: (productUrl: string) => wishRequest<{ saved: true }>("/submit", jsonRequest("POST", { productUrl })),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: wishesQuery.queryKey });
+      await queryClient.invalidateQueries({ queryKey: shoppingListQuery.queryKey });
     },
   });
 

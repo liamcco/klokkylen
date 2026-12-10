@@ -26,8 +26,13 @@ export function InventoryValuationSection({ view }: { view: InventoryView }) {
 function ValuationTotals({ value, view }: { value: InventoryValuation; view: InventoryView }) {
   const figures = value.inventory[view];
   const items = view === "drinks" ? "drycker" : "flaskor";
+  const negativeBalances = value.negativeBalances.filter((item) => item.kind === (view === "drinks" ? "unit" : "liquor"));
   return (
     <div className="rounded-xl border bg-card p-4 sm:p-5">
+      {negativeBalances.length > 0 && <div role="alert" className="mb-4 rounded-md bg-muted px-3 py-2 text-sm">
+        <p>Negativt lagersaldo:</p>
+        <ul>{negativeBalances.map((item) => <li key={item.productId}>{item.name}: {count.format(item.quantity)}{item.kind === "liquor" ? " ml" : ""}</li>)}</ul>
+      </div>}
       <div className="grid gap-4 sm:grid-cols-2">
         <section>
           <h3 className="font-semibold">Inköpsvärde</h3>

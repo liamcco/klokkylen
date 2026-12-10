@@ -1,5 +1,8 @@
 import { afterAll, expect, setSystemTime, test } from "bun:test";
 import postgres from "postgres";
+import { drizzle } from "drizzle-orm/postgres-js";
+import { withInventoryTransaction } from "../inventory/transaction";
+import { post as postLedger } from "../ledger";
 import type { InventoryValuation } from "@klokkylen/contracts/valuation";
 import type { LiquorProductDetail } from "@klokkylen/contracts/liquor";
 import type { InventoryHistory } from "@klokkylen/contracts/history";
@@ -58,6 +61,35 @@ async function valuation(at?: string): Promise<InventoryValuation> {
 test("valuation reports an unavailable stock database", async () => {
   const response = await createApp(undefined, signedInAsAdmin).request("/api/valuation");
   expect(response.status).toBe(503);
+});
+
+integrationTest("values remaining liquor at bottle cost and its configured price per shot", async () => {
+  const before = await valuation();
+  const liquor = await post("/products", {
+    name: "Half bottle " + crypto.randomUUID(), kind: "liquor", barcodes: [], volumeMl: 700,
+    alcoholByVolume: 40, pourMl: 50, initialPrice: { amountMinor: 3000, effectiveDate: "2001-01-01" },
+  });
+  await buyBottles(liquor, new Date(Date.now() - 120_000).toISOString(), 1, 14000);
+  const [bottle] = await bottlesOf(liquor);
+  await withInventoryTransaction(drizzle({ client: client! }), (tx) => postLedger(tx, {
+    kind: "waste", wasteReason: "spilt", effectiveAt: new Date(Date.now() - 60_000), backdatingReason: null,
+    note: null, accountId: null, lines: [{ productId: liquor, bottleId: bottle!.id, quantity: 350, unitCostMinor: null, note: null }],
+  }));
+  const after = await valuation();
+  expect(after.inventory.liquor.purchaseValueMinor).toBeCloseTo(before.inventory.liquor.purchaseValueMinor + 7000, 6);
+  expect(after.inventory.liquor.sellingValueMinor).toBe(before.inventory.liquor.sellingValueMinor + 21000);
+  expect(after.inventory.liquor.stockSize).toBeCloseTo(before.inventory.liquor.stockSize + 9.205, 6);
+});
+
+integrationTest("flags a negative drink balance at the selected time and clears it after a void", async () => {
+  const drink = await register(300);
+  const at = new Date(Date.now() - 60_000).toISOString();
+  const waste = await post("/waste", { effectiveAt: at, reason: "broken", lines: [{ productId: drink, quantity: 2 }] });
+  expect((await valuation(at)).negativeBalances).toContainEqual(expect.objectContaining({ productId: drink, quantity: -2 }));
+  expect((await app.request(`/api/records/${waste}/void`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reason: "Mistake" }),
+  })).status).toBe(200);
+  expect((await valuation(at)).negativeBalances.some((item) => item.productId === drink)).toBe(false);
 });
 
 integrationTest("values past stock using net costs, and effective selling prices while excluding pant", async () => {
@@ -212,10 +244,10 @@ integrationTest("values cans and glass bottles together and estimates their prof
     stockSize: before.inventory.drinks.stockSize + 6,
     sellingValueMinor: before.inventory.drinks.sellingValueMinor + 4500,
   });
+  expect(after.inventory.liquor.stockSize).toBeCloseTo(before.inventory.liquor.stockSize + 10.52, 6);
   expect(after.inventory.liquor).toMatchObject({
-    stockSize: before.inventory.liquor.stockSize + 10,
     purchaseValueMinor: before.inventory.liquor.purchaseValueMinor + 10000,
-    sellingValueMinor: before.inventory.liquor.sellingValueMinor + 20000,
+    sellingValueMinor: before.inventory.liquor.sellingValueMinor + 25000,
   });
   setSystemTime(Date.now() - 60_000);
   const history = await recent().finally(() => setSystemTime());
@@ -229,14 +261,14 @@ integrationTest("values cans and glass bottles together and estimates their prof
 
   const atEmptying = await valuation(closedAt);
   await post(`/products/${liquor}/prices`, { effectiveDate: daysAgo(1).slice(0, 10), amountMinor: 2500 });
-  expect((await valuation()).inventory.liquor.sellingValueMinor).toBe(after.inventory.liquor.sellingValueMinor + 5000);
+  expect((await valuation()).inventory.liquor.sellingValueMinor).toBe(after.inventory.liquor.sellingValueMinor + 6250);
   expect((await valuation(closedAt)).inventory.liquor.sellingValueMinor).toBe(atEmptying.inventory.liquor.sellingValueMinor);
   expect((await recent()).estimatedProfit.liquor).toEqual(expectedLiquorProfit);
 
   await post(`/products/${liquor}/prices`, { effectiveDate: priceDate, amountMinor: 3000 });
   const repriced = await recent();
-  expect(repriced.points.at(-1)?.inventory.liquor.sellingValueMinor).toBe(after.inventory.liquor.sellingValueMinor + 5000);
-  expect((await valuation(closedAt)).inventory.liquor.sellingValueMinor).toBe(atEmptying.inventory.liquor.sellingValueMinor + 10000);
+  expect(repriced.points.at(-1)?.inventory.liquor.sellingValueMinor).toBe(after.inventory.liquor.sellingValueMinor + 6250);
+  expect((await valuation(closedAt)).inventory.liquor.sellingValueMinor).toBe(atEmptying.inventory.liquor.sellingValueMinor + 12500);
   expect(repriced.estimatedProfit.liquor).toEqual({
     amountMinor: expectedLiquorProfit.amountMinor + 10000,
     unvalued: expectedLiquorProfit.unvalued,

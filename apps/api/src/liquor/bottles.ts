@@ -16,7 +16,7 @@ export async function updateBottle(
   const revision = bottle.revision + 1;
   await db.update(liquorBottles).set({ ...changes, revision }).where(eq(liquorBottles.id, bottle.id));
   await db.insert(liquorBottleHistory).values({
-    bottleId: bottle.id, revision, action, reason, accountId, recordedAt: new Date(),
+    bottleId: bottle.id, revision, action, reason, accountId,
     previous: serializeBottleState(bottle),
   });
 }

@@ -76,6 +76,30 @@ function Receipt({ receipt, catalogue }: { receipt: StockPurchaseReceipt; catalo
   );
 }
 
+function PreviousInventory({ snapshot, catalogue }: {
+  snapshot: StockPurchase["audit"][number]["previousInventory"];
+  catalogue: ProductList;
+}) {
+  const names = new Map(catalogue.products.map(({ id, name }) => [id, name]));
+  const label = (id: string) => names.get(id) ?? id;
+
+  return <Disclosure label="Tidigare lagerunderlag" summaryClassName="cursor-pointer font-medium">
+    {snapshot.values.length > 0 && <ul className="mt-2 grid gap-2">
+      {snapshot.values.map(({ productId, at, quantity, purchaseValueMinor, sellingValueMinor }) => <li key={`${productId}-${at}`}>
+        <strong>{label(productId)}</strong>{" · "}<StockPurchaseTime value={at} />
+        <p>{quantity} i lager · Inköpsvärde {purchaseValueMinor === null ? "—" : formatPrice(purchaseValueMinor)}
+          {" · "}Försäljningsvärde {sellingValueMinor === null ? "—" : formatPrice(sellingValueMinor)}</p>
+      </li>)}
+    </ul>}
+    {snapshot.counts.length > 0 && <ul className="mt-2 grid gap-2">
+      {snapshot.counts.map(({ productId, countId, countedAt, expectedQuantity, inferredSales, stockAdjustment }) => <li key={`${countId}-${productId}`}>
+        <strong>{label(productId)}</strong>{" · "}Inventerad <StockPurchaseTime value={countedAt} />
+        <p>Förväntat lager {expectedQuantity ?? "—"} · Uppskattad försäljning {inferredSales} · Lagerjustering {stockAdjustment}</p>
+      </li>)}
+    </ul>}
+  </Disclosure>;
+}
+
 export function StockPurchaseDetails({ id, catalogue, onSave, inline }: {
   inline?: boolean;
   id: string;
@@ -93,6 +117,7 @@ export function StockPurchaseDetails({ id, catalogue, onSave, inline }: {
 
   const stockPurchase = detail.data;
   const locked = isOutsideCorrectionWindow(stockPurchase.arrivedAt);
+  const audit = stockPurchase.audit.filter(({ revision, previousInventory }) => revision > 1 || previousInventory.counts.length > 0);
   return (
     <div className="grid gap-4 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -103,11 +128,19 @@ export function StockPurchaseDetails({ id, catalogue, onSave, inline }: {
           : <Button variant="outline" size="sm" className="min-h-10" aria-haspopup="dialog" onClick={() => setOriginal(stockPurchase)}>Korrigera inköp</Button>)}
       </div>
       <Receipt receipt={stockPurchase} catalogue={catalogue} />
-      {stockPurchase.audit.some(({ revision }) => revision > 1) && <Disclosure inline={inline} label="Korrigeringar" summaryClassName="cursor-pointer font-medium">
-        <ul className="mt-2 grid gap-2 border-l pl-3">
-          {stockPurchase.audit.filter(({ revision }) => revision > 1).map(({ revision, recordedAt, recordedBy, reason }) => <li key={revision}>
-            <p>{reason}</p>
-            <p className="text-muted-foreground"><StockPurchaseTime value={recordedAt} />{recordedBy && ` av ${recordedBy}`}</p>
+      {audit.length > 0 && <Disclosure inline={inline} label="Ändringshistorik" summaryClassName="cursor-pointer font-medium">
+        <ul className="mt-2 grid gap-4 border-l pl-3">
+          {audit.map(({ revision, recordedAt, recordedBy, reason, previousReceipt, previousInventory }) => <li key={revision} className="grid gap-2">
+            <div>
+              <p>{revision === 1 ? "Inköpet registrerades" : reason}</p>
+              <p className="text-muted-foreground"><StockPurchaseTime value={recordedAt} />{recordedBy && ` av ${recordedBy}`}</p>
+            </div>
+            {previousReceipt && <Disclosure label="Tidigare kvitto" summaryClassName="cursor-pointer font-medium">
+              <p className="my-2">Ankom <StockPurchaseTime value={previousReceipt.arrivedAt} /></p>
+              <Receipt receipt={previousReceipt} catalogue={catalogue} />
+            </Disclosure>}
+            {(previousInventory.values.length > 0 || previousInventory.counts.length > 0) &&
+              <PreviousInventory snapshot={previousInventory} catalogue={catalogue} />}
           </li>)}
         </ul>
       </Disclosure>}

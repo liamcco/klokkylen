@@ -14,7 +14,8 @@ export const historyRangeLabels: Record<HistoryRange, string> = {
 
 export const historyEventKinds = [
   "stock-purchase", "stock-count", "price", "bottle-arrival", "bottle-open", "bottle-empty",
-  "bottle-open-reversed", "bottle-empty-restored",
+  "stock-purchase-correction", "stock-count-correction", "price-correction", "report-superseded",
+  "bottle-open-reversed", "bottle-empty-restored", "bottle-empty-corrected", "bottle-cost-corrected", "bottle-removed",
 ] as const;
 
 export type HistoryEventKind = typeof historyEventKinds[number];
@@ -28,9 +29,17 @@ export const historyEventLabels: Record<HistoryEventKind, string> = {
   "bottle-empty": "Flaska tömd",
   "bottle-open-reversed": "Öppning ångrad",
   "bottle-empty-restored": "Tömning ångrad",
+  "stock-purchase-correction": "Inköp korrigerat",
+  "stock-count-correction": "Inventering korrigerad",
+  "price-correction": "Prisändring korrigerad",
+  "report-superseded": "Slutrapport ersatt",
+  "bottle-empty-corrected": "Tömning korrigerad",
+  "bottle-cost-corrected": "Flaskans inköpspris korrigerat",
+  "bottle-removed": "Flaska borttagen",
 };
 
-export const liquorHistoryEventKinds = historyEventKinds.filter((kind) => kind !== "stock-count");
+export const liquorHistoryEventKinds = historyEventKinds.filter((kind) =>
+  kind !== "stock-count" && kind !== "stock-count-correction" && kind !== "report-superseded");
 export const historyEventSearchLimit = 100;
 
 export function readHistoryEventKind(value: unknown) {
@@ -76,9 +85,20 @@ export type HistoryEventFilters = {
 };
 
 export type HistoryEvent =
-  | { kind: "stock-purchase" | "stock-count"; id: string }
+  | { kind: "stock-purchase" | "stock-count" | "stock-purchase-correction"; id: string }
   | {
-    kind: "price" | "bottle-arrival" | "bottle-open" | "bottle-empty" | "bottle-open-reversed" | "bottle-empty-restored";
+    kind: "report-superseded";
+    id: string;
+    productId: string;
+    productName: string;
+    report: {
+      reportedAt: string;
+      reportedBy: string | null;
+      source: { kind: "count" | "stock-purchase"; id: string; withdrawn: boolean };
+    };
+  }
+  | {
+    kind: Exclude<HistoryEventKind, "stock-purchase" | "stock-count" | "stock-purchase-correction" | "report-superseded">;
     id: string;
     productId: string;
     productName: string;
@@ -111,7 +131,13 @@ export type EstimatedProfit = {
   unvalued: number;
 };
 
-export type DatedHistoryEvent = HistoryEvent & { at: string; actorName: string | null };
+export type DatedHistoryEvent = HistoryEvent & {
+  at: string;
+  actorName: string | null;
+  auditKey?: string;
+  recordedAt?: string;
+  effectiveAt?: string;
+};
 
 export type HistoryEventPage = {
   events: DatedHistoryEvent[];

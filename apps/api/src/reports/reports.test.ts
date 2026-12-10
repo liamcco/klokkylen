@@ -134,6 +134,18 @@ integrationTest("preserves report decisions and supersedes pending reports with 
   expect(supersededByCount).toMatchObject({
     superseded_at: expect.any(Date), superseded_by_count_id: supersedingCountId, decision: null,
   });
+  const eventsPath = `/history/events?kind=report-superseded&productId=${id}`;
+  expect((await member.request(eventsPath)).status).toBe(403);
+  const events = await admin.request(eventsPath);
+  expect(events.status).toBe(200);
+  expect(await events.json()).toMatchObject({ events: [
+    { id: pendingCount!.id, actorName: "Admin", report: {
+      reportedBy: "Reporter", source: { kind: "count", id: supersedingCountId, withdrawn: false },
+    } },
+    { id: pendingRestock!.id, actorName: "Admin", report: {
+      reportedBy: "Reporter", source: { kind: "stock-purchase", id: stockPurchaseId, withdrawn: false },
+    } },
+  ] });
   expect(await pending(id)).toBeUndefined();
   expect(await fridge(id)).toMatchObject({ availability: "Sold out", reportedEmpty: false });
 });

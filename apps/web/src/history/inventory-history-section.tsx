@@ -32,6 +32,7 @@ export function InventoryHistorySection({ range, view }: { range: HistoryRange; 
         </Link>
       </div>
     </header>
+    <p className="mb-4 text-sm text-muted-foreground">Historiken räknas om när inventeringar, inköp eller priser ändras. Ändringarna visas i händelseloggen.</p>
     <nav aria-label="Historikperiod" className="mb-4 flex flex-wrap gap-2">
       {inventoryHistoryPresets.map((option) => <Link key={option} to="/admin/inventory" search={{ range: option, view }}
         resetScroll={false} onClick={() => setSelectedAt(null)} aria-current={range === option ? "true" : undefined}

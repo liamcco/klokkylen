@@ -45,7 +45,6 @@ export function catalogueRoutes(db: PostgresJsDatabase | undefined) {
       }
     }
 
-    console.error("Catalogue request failed", error);
     return c.json({ error: "Could not complete the catalogue request." }, 500);
   });
 
@@ -54,8 +53,7 @@ export function catalogueRoutes(db: PostgresJsDatabase | undefined) {
     if (!/^\d{8,14}$/.test(barcode)) throw new RequestError("Enter a barcode of 8 to 14 digits.");
     try {
       return c.json({ product: await lookupBarcode(barcode) });
-    } catch (error) {
-      console.error("Open Food Facts lookup failed", error);
+    } catch {
       return c.json({ error: "Open Food Facts svarar inte just nu." }, 502);
     }
   });

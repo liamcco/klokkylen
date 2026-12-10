@@ -72,7 +72,6 @@ export function stockCountRoutes(db: PostgresJsDatabase | undefined) {
       return c.json(failure(error.status === 404 ? "NOT_FOUND" : "INVALID_INPUT", error.message), error.status);
     }
     if (error instanceof StockCountError) return c.json(failure(error.code, error.message), commandStatus[error.code]);
-    console.error("Stock count request failed", error);
     return c.json(failure("STOCK_COUNT_REQUEST_FAILED", "Could not complete the stock count request."), 500);
   });
 

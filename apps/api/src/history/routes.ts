@@ -86,7 +86,6 @@ export function historyRoutes(db: PostgresJsDatabase | undefined) {
   });
   routes.onError((error, c) => {
     if (error instanceof RequestError) return c.json({ error: error.message }, error.status);
-    console.error("History request failed", error);
     return c.json({ error: "Could not load inventory history." }, 500);
   });
   return routes;

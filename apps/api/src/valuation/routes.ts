@@ -14,7 +14,6 @@ export function valuationRoutes(db: PostgresJsDatabase | undefined) {
   });
   routes.onError((error, c) => {
     if (error instanceof RequestError) return c.json({ error: error.message }, error.status);
-    console.error("Valuation request failed", error);
     return c.json({ error: "Could not calculate inventory valuation." }, 500);
   });
   return routes;

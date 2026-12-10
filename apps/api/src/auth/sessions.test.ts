@@ -2,7 +2,7 @@ import { afterAll, expect, test } from "bun:test";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { klokkylenRolesClaim } from "./hub-roles";
-import { createSessions, sessionCookie } from "./sessions";
+import { createSessions, pruneExpiredSessions, sessionCookie } from "./sessions";
 
 const url = process.env.CATALOGUE_TEST_DATABASE_URL;
 const client = url ? postgres(url) : undefined;
@@ -175,4 +175,32 @@ integrationTest("keys accounts by issuer and subject and keeps the latest name",
   expect((await t.sessions.resolveViewer(headers(first.token)))?.name).toBe("New");
   const other = await t.sessions.issue({ ...identity, issuer: "https://other.test", displayName: null, hubTokenExpiresAt });
   expect(other.accountId).not.toBe(first.accountId);
+});
+
+integrationTest("pruning removes expired credentials and preserves unexpired sessions", async () => {
+  const db = drizzle({ client: client! });
+  const now = new Date("2001-01-01T00:00:00.000Z");
+  const sessions = createSessions(db, { now: () => now, fetchUserInfo: async () => ({}) });
+  const expired = await sessions.issueLocal("member");
+  now.setUTCHours(1);
+  const active = await sessions.issueLocal("admin");
+  now.setUTCHours(4);
+  const result = await pruneExpiredSessions(db, now);
+  expect(result.count).toBeGreaterThanOrEqual(1);
+  expect(await sessions.resolveViewer(headers(expired.token))).toBeNull();
+  expect(await sessions.resolveViewer(headers(active.token))).not.toBeNull();
+  expect((await pruneExpiredSessions(db, now)).count).toBe(0);
+  await sessions.end(headers(active.token));
+});
+
+integrationTest("rejects existing cookies after the configured Hub issuer changes", async () => {
+  const original = setup(async () => adminClaims);
+  const { token } = await original.signIn(true);
+  const sessions = createSessions(drizzle({ client: client! }), {
+    now: () => new Date("2026-12-07T12:00:00Z"),
+    acceptsIssuer: (issuer) => issuer === "https://new-issuer.test",
+    fetchUserInfo: async () => adminClaims,
+  });
+  expect(await original.sessions.resolveViewer(headers(token))).not.toBeNull();
+  expect(await sessions.resolveViewer(headers(token))).toBeNull();
 });

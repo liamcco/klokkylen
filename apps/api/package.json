@@ -9,7 +9,8 @@
     "typecheck": "tsc --noEmit",
     "db:generate": "drizzle-kit generate",
     "db:check": "drizzle-kit check",
-    "db:migrate": "drizzle-kit migrate"
+    "db:migrate": "drizzle-kit migrate",
+    "sessions:prune": "bun src/auth/prune-sessions.ts"
   },
   "dependencies": {
     "@klokkylen/contracts": "workspace:*",

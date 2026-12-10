@@ -101,7 +101,10 @@ export function createHubSignIn(settings: HubConfig) {
   const fetchUserInfo: FetchUserInfo = async (accessToken, subject) =>
     oidc.fetchUserInfo(await discover(), accessToken, subject);
 
-  return { begin, finish, fetchUserInfo, secure: settings.origin.protocol === "https:", cookieSecret: settings.clientSecret };
+  return {
+    begin, finish, fetchUserInfo, issuer: settings.expectedIssuer,
+    secure: settings.origin.protocol === "https:", cookieSecret: settings.clientSecret,
+  };
 }
 
 export type HubSignIn = ReturnType<typeof createHubSignIn>;

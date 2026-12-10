@@ -69,3 +69,17 @@ The stock purchase rename requires a coordinated deployment. Pause traffic, appl
 ## CSK-managed hosting
 
 `bun run build` produces `apps/api/dist/main.js` and `apps/web/dist/`. Run the API with Bun and serve the web build from the same origin, forwarding `/api/*` to the API. Supply `DATABASE_URL` for the dedicated Klokkylen PostgreSQL database and apply migrations before starting the API. See [ADR 0001](docs/adr/0001-follow-bookie-stack-on-csk-hosting.md).
+
+### Request logs and database settings
+
+Collect the API's JSON logs from stdout. Each response returns an `X-Request-ID` that matches the log entry with the HTTP status, registered route pattern and duration. Use the same ID to correlate database readiness and Hub sign-in or recheck outcomes. Monitor 5xx responses, latency, `/api/health` returning 503, and repeating Hub failures. Logs exclude request URLs, headers, bodies, exception messages and database parameters.
+
+The default PostgreSQL pool allows two connections per API process, with a 5-second connection timeout and 20-second idle timeout. Set `KLOKKYLEN_DB_POOL_MAX`, `KLOKKYLEN_DB_CONNECT_TIMEOUT_SECONDS` and `KLOKKYLEN_DB_IDLE_TIMEOUT_SECONDS` for the deployed process count and the database connection budget. Reserve capacity for migration and backup jobs. On hosts that accept PostgreSQL startup settings, `KLOKKYLEN_DB_STATEMENT_TIMEOUT_MS` also caps each statement. Verify pool limits and long-running queries on the chosen host before release.
+
+### Sessions in production and restores
+
+Expired sessions are rejected immediately and pruned at sign-in. Schedule `bun run --cwd apps/api sessions:prune` hourly against the deployment database to remove them during quiet periods. The job uses PostgreSQL time. Run it from the release checkout with `DATABASE_URL` supplied by the deployment's secret store.
+
+Session rows contain a local token digest and the current Hub access token. Use encrypted, access-controlled backups and restrict backup and restore access to the designated CSK operators. Exclude session contents from logical backups with `pg_dump --exclude-table-data=klokkylen.sessions`. After restoring a backup that may include sessions, run `TRUNCATE TABLE klokkylen.sessions` on the restored database before admitting traffic. Keep `klokkylen.accounts` so audit actor references survive. Verify an old cookie receives `401` from `/api/auth/session`, then sign in again and verify the appropriate role.
+
+Sessions from a different issuer are rejected as soon as the API uses the new issuer configuration. During an issuer cutover, clear `klokkylen.sessions` before admitting traffic and verify sign-in with the new Hub configuration.

@@ -11,11 +11,14 @@ import { HistoryChart } from "./history-chart";
 
 const inventoryHistoryPresets = ["24h", "7", "30", "all"] as const satisfies readonly HistoryRange[];
 
+function formatUnrecordedSales(quantity: number, view: InventoryView) {
+  return view === "liquor" ? `${(quantity / 10).toLocaleString("sv-SE")} cl` : `${quantity.toLocaleString("sv-SE")} drycker`;
+}
+
 export function InventoryHistorySection({ range, view }: { range: HistoryRange; view: InventoryView }) {
   const [selectedAt, setSelectedAt] = useState<string | null>(null);
   const history = useQuery({ ...inventoryHistoryQuery(range), placeholderData: keepPreviousData });
   const changingRange = history.isPlaceholderData;
-  const scope = view === "liquor" ? "liquor" : undefined;
   const selected = history.data?.points.find(({ at, hasEvent }) => hasEvent && at === selectedAt);
   const profit = history.data?.estimatedProfit[view];
 
@@ -32,7 +35,6 @@ export function InventoryHistorySection({ range, view }: { range: HistoryRange; 
         </Link>
       </div>
     </header>
-    <p className="mb-4 text-sm text-muted-foreground">Historiken räknas om när inventeringar, inköp eller priser ändras. Ändringarna visas i händelser.</p>
     <nav aria-label="Historikperiod" className="mb-4 flex flex-wrap gap-2">
       {inventoryHistoryPresets.map((option) => <Link key={option} to="/admin/inventory" search={{ range: option, view }}
         resetScroll={false} onClick={() => setSelectedAt(null)} aria-current={range === option ? "true" : undefined}
@@ -50,10 +52,11 @@ export function InventoryHistorySection({ range, view }: { range: HistoryRange; 
       {profit && <section aria-labelledby="estimated-profit" className="rounded-xl border bg-card p-4 sm:p-5">
         <h3 id="estimated-profit" className="font-semibold">Beräknad vinst</h3>
         <p className="text-2xl font-semibold tabular-nums">{profit.amountMinor === null ? "Ej tillgängligt" : formatPrice(profit.amountMinor)}</p>
-        {profit.unvalued > 0 && <p className="mt-2 text-sm text-muted-foreground">
-          {view === "drinks"
-            ? `${profit.unvalued.toLocaleString("sv-SE")} drycker saknar uppgift om inköpspris eller försäljningspris.`
-            : `${profit.unvalued.toLocaleString("sv-SE")} flaskor saknar uppgift om inköpspris, volym eller alkoholhalt.`}
+        <p className="mt-2 text-sm text-muted-foreground">
+          Oregistrerad försäljning: {formatUnrecordedSales(profit.unrecordedSales, view)}
+        </p>
+        {profit.unvalued !== 0 && <p className="mt-1 text-sm text-muted-foreground">
+          {formatUnrecordedSales(profit.unvalued, view)} saknar försäljningspris.
         </p>}
       </section>}
       <HistoryChart kind="value" view={view} history={history.data} selected={selected} onSelect={selectPoint} />

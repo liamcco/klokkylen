@@ -9,6 +9,8 @@ import { valuationQuery } from "~/valuation/api";
 
 export async function refreshInventory(queryClient: QueryClient) {
   await Promise.all([
+    ["records"],
+    ["record"],
     stockCountsQuery.queryKey,
     pendingReportsQuery.queryKey,
     productsQuery.queryKey,

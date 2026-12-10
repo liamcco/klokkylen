@@ -1,5 +1,6 @@
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { Hono } from "hono";
+import { sql } from "drizzle-orm";
 import {
   recordPaths, type LedgerErrorCode, type RecordErrorBody, type RecordErrorCode, type VoidedRecord,
 } from "@klokkylen/contracts/ledger";
@@ -35,6 +36,43 @@ export function recordRoutes(db: PostgresJsDatabase | undefined) {
     }
     if (error instanceof LedgerError) return c.json(failure(error.code, error.message), ledgerErrorStatus[error.code]);
     return c.json(failure("RECORD_REQUEST_FAILED", "Could not complete the record request."), 500);
+  });
+
+  routes.get("/", async (c) => {
+    const kind = c.req.query("kind");
+    const status = c.req.query("status");
+    const productId = c.req.query("productId");
+    if (kind && !["stock-purchase", "stock-count", "waste", "representation", "bottle-opening", "bottle-emptying", "price", "sale"].includes(kind)) throw new RequestError("Invalid record kind.");
+    if (status && status !== "saved" && status !== "void") throw new RequestError("Invalid record status.");
+    if (productId) recordId(productId);
+    const rows = await db.execute(sql`
+      select r.id, r.kind, r.status, r.effective_at as "effectiveAt", r.recorded_at as "recordedAt",
+        r.actor_name as "savedBy", r.voided_at as "voidedAt", r.voided_by_name as "voidedBy", r.void_reason as "voidReason"
+      from klokkylen.records r
+      where (${kind ?? null}::text is null or r.kind::text = ${kind ?? null})
+        and (${status ?? null}::text is null or r.status::text = ${status ?? null})
+        and (${productId ?? null}::uuid is null or (r.kind::text not in ('price', 'bottle-opening') and exists (
+          select 1 from klokkylen.record_lines l where l.record_id = r.id and l.product_id = ${productId ?? null}::uuid
+        )))
+      order by r.effective_at desc, r.recorded_at desc, r.id desc
+    `);
+    return c.json(rows);
+  });
+
+  routes.get("/:id", async (c) => {
+    const id = recordId(c.req.param("id"));
+    const rows = await db.execute(sql`
+      select r.id, r.kind, r.status, r.effective_at as "effectiveAt", r.recorded_at as "recordedAt",
+        r.actor_name as "savedBy", r.note, r.backdating_reason as "backdatingReason",
+        r.voided_at as "voidedAt", r.voided_by_name as "voidedBy", r.void_reason as "voidReason",
+        coalesce((select json_agg(json_build_object('productId', m.product_id, 'productName', p.name,
+          'bottleId', m.bottle_id, 'quantity', m.quantity, 'balanceBefore', m.balance_after - m.quantity,
+          'balanceAfter', m.balance_after) order by m.sequence)
+          from klokkylen.stock_movements m join klokkylen.products p on p.id = m.product_id where m.record_id = r.id), '[]') as movements
+      from klokkylen.records r where r.id = ${id}::uuid
+    `);
+    if (!rows[0]) throw new RequestError("Record not found.", 404);
+    return c.json(rows[0]);
   });
 
   routes.post(recordPaths.void, async (c) => {

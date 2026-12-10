@@ -81,6 +81,22 @@ integrationTest("voiding an Inköp reverses its effect on balances and average c
   expect(await availability(beer)).toBe("Low stock");
 });
 
+integrationTest("the record log shows movements, filters by drink, and retains voided records", async () => {
+  const beer = await register();
+  const other = await register();
+  const saved = await savePurchase(beer, minutesAgo(5), 4, 4000);
+  await savePurchase(other, minutesAgo(4), 2, 2000);
+  const list = await request(`/records?productId=${beer}&kind=stock-purchase&status=saved`);
+  expect(list.status).toBe(200);
+  expect(await list.json()).toMatchObject([{ id: saved.id, kind: "stock-purchase", status: "saved", effectiveAt: saved.effectiveAt, recordedAt: saved.recordedAt }]);
+  const detail = await request(`/records/${saved.id}`);
+  expect(detail.status).toBe(200);
+  expect(await detail.json()).toMatchObject({ id: saved.id, movements: [{ productId: beer, quantity: 4, balanceBefore: 0, balanceAfter: 4 }] });
+  expect((await voidRecord(saved.id, { reason: "Duplicate" })).status).toBe(200);
+  const voided = await request(`/records?productId=${beer}&status=void`);
+  expect(await voided.json()).toMatchObject([{ id: saved.id, status: "void", voidReason: "Duplicate" }]);
+});
+
 integrationTest("a backdated Inköp recalculates the later running balances and costs of the drinks it touches", async () => {
   const beer = await register();
   const other = await register();

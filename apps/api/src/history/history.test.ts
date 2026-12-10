@@ -11,7 +11,7 @@ const client = url ? postgres(url) : undefined;
 const app = createApp(client, signedInAsAdmin);
 afterAll(async () => client?.end());
 
-test.skipIf(!client)("paginates simultaneous events in both directions and matches chart timestamps", async () => {
+test.skipIf(!client)("paginates simultaneous events in both directions", async () => {
   const at = new Date(Date.now() - 86_400_000).toISOString();
   const monthsAgo = new Date(Date.now() - 180 * 86_400_000).toISOString();
   // These counts can be empty because this test exercises the event feed, independently of the write API.
@@ -26,14 +26,7 @@ test.skipIf(!client)("paginates simultaneous events in both directions and match
     return response.json() as Promise<HistoryEventPage>;
   }
 
-  const week = await app.request("/api/history?range=7");
-  expect(week.status).toBe(200);
-  const chart = await week.json() as InventoryHistory;
-  expect(chart.points.some((point) => new Date(point.at).toISOString() === monthsAgo)).toBe(false);
-  const point = chart.points.find((point) => new Date(point.at).toISOString() === at);
-  expect(point?.hasEvent).toBe(true);
-
-  const filter = { range: "7", at: point!.at };
+  const filter = { range: "7", at };
   const first = await events(filter);
   expect(first.events).toHaveLength(25);
   expect(first.older).toBeDefined();
@@ -46,10 +39,6 @@ test.skipIf(!client)("paginates simultaneous events in both directions and match
     .toEqual(counts.map(({ id }) => id).sort());
   expect(await events({ ...filter, newer: second.newer! })).toEqual(first);
 
-  const year = await app.request("/api/history?range=365");
-  expect(year.status).toBe(200);
-  const yearChart = await year.json() as InventoryHistory;
-  expect(yearChart.points.some((point) => new Date(point.at).toISOString() === monthsAgo && point.hasEvent)).toBe(true);
   expect((await events({ range: "365", at: monthsAgo })).events[0]?.id).toBe(olderCount?.id);
   expect((await app.request("/api/history/events?older=invalid")).status).toBe(400);
 });

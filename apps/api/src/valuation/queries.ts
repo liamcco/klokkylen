@@ -3,30 +3,9 @@ import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type { InventoryValuation } from "@klokkylen/contracts/valuation";
 import { liquorSellingPriceAt, sellingPriceAt } from "../catalogue/pricing";
 import { lastMovementAsOf } from "../ledger";
+import { inventoryFigures, liquorValue, standardDrinks } from "./figures";
 
-// The ABV column stores percentage points. A 40 mL shot at 40% ABV has 1,600 mL × percentage points.
-export function liquorShots(ml: SQLWrapper) {
-  return sql`${ml}::numeric * product.alcohol_by_volume / 1600`;
-}
-
-// One Standardglas contains 12 g of alcohol; ethanol has a density of 0.789 g/ml.
-function standardDrinks(ml: SQLWrapper) {
-  return sql`${ml}::numeric * product.alcohol_by_volume * 0.789 / 1200`;
-}
-
-function inventoryFigures(totals: SQLWrapper) {
-  return sql`jsonb_build_object(
-    'purchaseValueMinor', ${totals}.known_purchase,
-    'sellingValueMinor', round(${totals}.selling),
-    'averagePurchasePriceMinor', ${totals}.average_purchase,
-    'stockSize', ${totals}.quantity,
-    'unknownCost', ${totals}.unknown_cost,
-    'missingSellingPrice', ${totals}.missing_price,
-    'unknownMeasurements', ${totals}.unknown_measurements
-  )`;
-}
-
-export function stockAndValueAt(time: SQLWrapper) {
+function stockAndValueAt(time: SQLWrapper) {
   const product = sql`product.id`;
   return sql`
     with drinks as (
@@ -46,8 +25,7 @@ export function stockAndValueAt(time: SQLWrapper) {
       from drinks
     ), liquor as (
       select remaining.ml * bottle.cost_minor / bottle.volume_ml as cost_minor, ${standardDrinks(sql`remaining.ml`)} as shots,
-        remaining.ml::numeric / coalesce(product.pour_ml, 40) as pours,
-        ${liquorSellingPriceAt(product, time)} as selling_price
+        product.id as product_id, remaining.ml
       from klokkylen.liquor_bottles bottle
       join klokkylen.products product on product.id = bottle.product_id
       cross join lateral (
@@ -58,11 +36,15 @@ export function stockAndValueAt(time: SQLWrapper) {
         limit 1
       ) remaining
       where remaining.ml > 0
+    ), liquor_selling as (
+      select ${liquorValue(sql`sum(liquor.ml)`, liquorSellingPriceAt(product, time))} as amount
+      from liquor join klokkylen.products product on product.id = liquor.product_id
+      group by product.id
     ), liquor_totals as (
       select coalesce(sum(cost_minor), 0) as known_purchase,
         sum(cost_minor) filter (where shots > 0) / nullif(sum(shots) filter (where cost_minor is not null), 0) as average_purchase,
         count(*) filter (where cost_minor is null) as unknown_cost,
-        coalesce(sum(pours * selling_price), 0) as selling,
+        coalesce((select sum(amount) from liquor_selling), 0) as selling,
         0 as missing_price,
         coalesce(sum(shots), 0) as quantity,
         count(*) filter (where shots is null) as unknown_measurements,

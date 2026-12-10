@@ -2,7 +2,8 @@ import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { Hono } from "hono";
 import { historyEventSearchLimit, readHistoryActor, readHistoryDate, readHistoryEventKind, readHistoryProductId, readHistoryRange, readHistoryTag } from "@klokkylen/contracts/history";
 import { RequestError, readEventTime, readText, recordId } from "../http-input";
-import { historyActors, historyEvents, inventoryHistory, type EventCursor } from "./queries";
+import { historyActors, historyEvents, type EventCursor } from "./queries";
+import { inventoryHistory } from "./inventory";
 
 function rangeFrom(value = "30") {
   const range = readHistoryRange(value);

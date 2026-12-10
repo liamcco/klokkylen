@@ -1,8 +1,9 @@
 import { createHash, randomBytes } from "node:crypto";
-import { and, eq, gt, lt, lte } from "drizzle-orm";
+import { and, eq, gt, lt, lte, sql, type SQL } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { parse } from "hono/utils/cookie";
 import { accounts, sessions } from "../db/schema";
+import { signal } from "../telemetry";
 import { hasKlokkylAdminRole } from "./hub-roles";
 import type { AdminAccess, Viewer } from "./viewer";
 
@@ -30,9 +31,15 @@ export type SignedInMember = {
 /** Stored form of a session token. Raw tokens are never persisted. */
 const digest = (token: string) => createHash("sha256").update(token).digest("hex");
 
+export function pruneExpiredSessions(db: PostgresJsDatabase, through: Date | SQL = sql`statement_timestamp()`) {
+  return db.delete(sessions).where(lte(sessions.expiresAt, through));
+}
+
 export function createSessions(
   db: PostgresJsDatabase,
-  { fetchUserInfo, now = () => new Date(), secure = false }: { fetchUserInfo: FetchUserInfo; now?: () => Date; secure?: boolean },
+  { fetchUserInfo, now = () => new Date(), secure = false, acceptsIssuer = () => true }: {
+    fetchUserInfo: FetchUserInfo; now?: () => Date; secure?: boolean; acceptsIssuer?: (issuer: string) => boolean;
+  },
 ) {
   const cookieName = sessionCookie(secure);
   const roleChecks = new Map<string, Promise<AdminAccess>>();
@@ -55,7 +62,7 @@ export function createSessions(
           set: { displayName: member.displayName, ...(member.admin && { hasAdminHistory: true }) },
         })
         .returning({ id: accounts.id });
-      await tx.delete(sessions).where(lte(sessions.expiresAt, signedInAt));
+      await pruneExpiredSessions(tx, signedInAt);
       await tx.insert(sessions).values({
         tokenDigest: digest(token),
         accountId: account!.id,
@@ -84,7 +91,7 @@ export function createSessions(
     }).from(sessions)
       .innerJoin(accounts, eq(accounts.id, sessions.accountId))
       .where(and(eq(sessions.tokenDigest, tokenDigest), gt(sessions.expiresAt, now())));
-    return session;
+    return session && acceptsIssuer(session.issuer) ? session : undefined;
   }
 
   function cachedRole(session: Awaited<ReturnType<typeof findSession>> | undefined, at: Date): AdminAccess | undefined {
@@ -106,9 +113,10 @@ export function createSessions(
     let admin: boolean;
     try {
       admin = hasKlokkylAdminRole(await fetchUserInfo(session.hubAccessToken, session.subject));
-    } catch (error) {
+      signal("hub-role-recheck-completed");
+    } catch {
       // A failed check denies admin work now and is retried on the next admin request.
-      console.error("Could not recheck the Klokkylen admin claim", error);
+      signal("hub-role-recheck-failed");
       return "denied";
     }
 

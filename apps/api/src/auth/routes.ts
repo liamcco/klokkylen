@@ -1,5 +1,6 @@
 import { Hono, type Context } from "hono";
 import { deleteCookie, getSignedCookie, setCookie, setSignedCookie } from "hono/cookie";
+import { signal } from "../telemetry";
 import type { HubSignIn } from "./hub";
 import type { Sessions } from "./sessions";
 import { signInRequired } from "./viewer";
@@ -53,6 +54,7 @@ export function authRoutes({ sessions, hub, localSignIn }: AuthRouteOptions) {
     const viewer = await sessions?.resolveViewer(c.req.raw.headers);
     if (!viewer) return c.json(signInRequired, 401);
     const access = await viewer.adminAccess();
+    if (access === "renewal-required") signal("hub-renewal-required");
     return c.json({ accountId: viewer.accountId, name: viewer.name, admin: access === "granted", renewalRequired: access === "renewal-required" });
   });
 
@@ -95,8 +97,8 @@ export function authRoutes({ sessions, hub, localSignIn }: AuthRouteOptions) {
         { ...cookie, maxAge: transactionAgeSeconds },
       );
       return c.redirect(authorization.href, 303);
-    } catch (error) {
-      console.error("Could not start CSK Hub sign-in", error);
+    } catch {
+      signal("hub-start-failed");
       return hubFailed(c, returnTo);
     }
   });
@@ -106,20 +108,27 @@ export function authRoutes({ sessions, hub, localSignIn }: AuthRouteOptions) {
     deleteCookie(c, transactionCookie, cookie);
     // The PKCE values are base64url, so only the trailing return path can contain dots.
     const [verifier, state, nonce, expires, ...returnPath] = signed ? signed.split(".") : [];
-    if (!verifier || !state || !nonce || !(Number(expires) > Date.now())) return hubFailed(c);
+    if (!verifier || !state || !nonce || !(Number(expires) > Date.now())) {
+      signal("hub-callback-failed");
+      return hubFailed(c);
+    }
 
     const returnTo = localPath(decodeURIComponent(returnPath.join(".")));
     const { search, searchParams } = new URL(c.req.url);
-    if (searchParams.get("state") !== state || searchParams.has("error")) return hubFailed(c, returnTo);
+    if (searchParams.get("state") !== state || searchParams.has("error")) {
+      signal("hub-callback-failed");
+      return hubFailed(c, returnTo);
+    }
 
     try {
       const member = await hub.finish(search, { verifier, state, nonce });
       // Renewal replaces the session it renews.
       await sessions.end(c.req.raw.headers);
       startSession(c, await sessions.issue(member));
+      signal("hub-sign-in-completed");
       return c.redirect(returnTo, 303);
-    } catch (error) {
-      console.error("Could not complete CSK Hub sign-in", error);
+    } catch {
+      signal("hub-callback-failed");
       return hubFailed(c, returnTo);
     }
   });

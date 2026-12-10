@@ -22,7 +22,6 @@ export function reportRoutes(db: PostgresJsDatabase | undefined) {
     if (error instanceof RequestError) return c.json({ error: error.message }, error.status);
     if (error instanceof EmptyReportResolutionError) return c.json({ error: error.message }, error.status);
     if (error instanceof StockCountError) return c.json({ error: error.message }, 400);
-    console.error("Empty report request failed", error);
     return c.json({ error: "Det gick inte att hantera rapporten." }, 500);
   });
 

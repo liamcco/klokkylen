@@ -21,7 +21,6 @@ export function stockPurchaseRoutes(db: PostgresJsDatabase | undefined) {
   routes.onError((error, c) => {
     if (error instanceof InventoryOperationConflict) return c.json({ code: error.code, error: error.message }, 409);
     if (error instanceof RequestError || error instanceof StockPurchaseError) return c.json({ error: error.message }, error.status);
-    console.error("Stock purchase request failed", error);
     return c.json({ error: "Could not complete the stock purchase request." }, 500);
   });
 

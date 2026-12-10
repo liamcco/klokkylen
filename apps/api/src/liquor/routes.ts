@@ -56,7 +56,6 @@ export function liquorRoutes(db: PostgresJsDatabase | undefined) {
   routes.onError((error, c) => {
     if (error instanceof InventoryOperationConflict) return c.json({ code: error.code, error: error.message }, 409);
     if (error instanceof RequestError) return c.json({ error: error.message }, error.status);
-    console.error("Liquor request failed", error);
     return c.json({ error: "Could not complete the liquor request." }, 500);
   });
 

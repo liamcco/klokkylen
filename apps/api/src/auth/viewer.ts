@@ -1,4 +1,5 @@
 import type { MiddlewareHandler } from "hono";
+import { signal } from "../telemetry";
 
 /** Whether the signed-in member may do admin work right now. */
 export type AdminAccess = "granted" | "denied" | "renewal-required";
@@ -37,6 +38,7 @@ export function requireAccess(
 
     const access = await viewer.adminAccess();
     if (access === "granted") return next();
+    if (access === "renewal-required") signal("hub-renewal-required");
     return access === "renewal-required"
       ? c.json({ code: "HUB_RENEWAL_REQUIRED", error: "Renew your CSK Hub sign-in to continue admin work." }, 403)
       : c.json({ code: "ADMIN_REQUIRED", error: "Only Klokkylen admins can do this." }, 403);

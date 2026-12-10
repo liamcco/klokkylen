@@ -17,7 +17,6 @@ export function wishRoutes(db: PostgresJsDatabase | undefined) {
   });
   routes.onError((error, c) => {
     if (error instanceof RequestError) return c.json({ error: error.message }, error.status);
-    console.error("Wishlist request failed", error);
     return c.json({ error: "Det gick inte att hantera önskemålet." }, 500);
   });
 

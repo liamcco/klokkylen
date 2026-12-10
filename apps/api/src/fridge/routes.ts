@@ -18,7 +18,6 @@ export function fridgeRoutes(db: PostgresJsDatabase | undefined) {
 
   routes.onError((error, c) => {
     if (error instanceof RequestError) return c.json({ error: error.message }, error.status);
-    console.error("Fridge request failed", error);
     return c.json({ error: "Could not complete the catalogue request." }, 500);
   });
 

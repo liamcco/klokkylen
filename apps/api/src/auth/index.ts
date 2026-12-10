@@ -3,7 +3,7 @@ import type postgres from "postgres";
 import type { AppOptions } from "../app";
 import { createHubSignIn, readHubConfig, type HubSignIn } from "./hub";
 import { authRoutes } from "./routes";
-import { createSessions } from "./sessions";
+import { createSessions, localIssuer } from "./sessions";
 
 /** Local sign-in writes sessions only to the local development database from `.env.example`. */
 export function requireLocalDatabase(databaseUrl: string | undefined) {
@@ -41,6 +41,7 @@ export function accessWith(
     ? createSessions(drizzle({ client }), {
       fetchUserInfo: hub?.fetchUserInfo ?? (async () => { throw new Error("CSK Hub sign-in is not configured"); }),
       secure: hub?.secure ?? false,
+      acceptsIssuer: (issuer) => issuer === hub?.issuer || (localSignIn && issuer === localIssuer),
     })
     : undefined;
   return {

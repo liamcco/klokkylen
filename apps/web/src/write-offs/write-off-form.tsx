@@ -49,19 +49,20 @@ export function WriteOffForm({ kind, catalogue, prefill, onCancel, onSave }: {
   const { products } = catalogue;
   const productsById = new Map(products.map((product) => [product.id, product]));
   const save = useMutation(saveWriteOffOptions(queryClient, kind));
+  const [defaultValues] = useState(() => ({
+    at: localDateTime(initialTime),
+    reason: prefill?.reason ?? ("" as WasteReason | ""),
+    note: prefill?.note ?? "",
+    backdatingReason: "",
+    lines: prefill?.lines.length
+      ? prefill.lines.map(({ productId, bottleId, quantity, note }): DraftLine => ({
+        key: crypto.randomUUID(), productId, bottleId: bottleId ?? "",
+        quantity: String(bottleId ? quantity / 10 : quantity), note: note ?? "",
+      }))
+      : [newLine()],
+  }));
   const form = useForm({
-    defaultValues: {
-      at: localDateTime(initialTime),
-      reason: prefill?.reason ?? ("" as WasteReason | ""),
-      note: prefill?.note ?? "",
-      backdatingReason: "",
-      lines: prefill?.lines.length
-        ? prefill.lines.map(({ productId, bottleId, quantity, note }): DraftLine => ({
-          key: crypto.randomUUID(), productId, bottleId: bottleId ?? "",
-          quantity: String(bottleId ? quantity / 10 : quantity), note: note ?? "",
-        }))
-        : [newLine()],
-    },
+    defaultValues,
     onSubmit: ({ value }) => {
       const effectiveAt = readLocalDateTime(value.at, "tid", initialTime);
       save.mutate({

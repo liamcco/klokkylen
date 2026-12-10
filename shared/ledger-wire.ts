@@ -62,6 +62,12 @@ export const isRecordSummary: Check<RecordSummary> = (value): value is RecordSum
 export const isRecordList = arrayOf(isRecordSummary);
 export const isRecordDetail: Check<RecordDetail> = (value): value is RecordDetail => hasFields<RecordDetail>(value, {
   ...summaryFields, note: nullable(isString), backdatingReason: nullable(isString),
+  price: nullable((item): item is NonNullable<RecordDetail["price"]> => hasFields(item, {
+    productId: isRecordId, amountMinor: isInteger, effectiveDate: isString,
+  })),
+  bottleAction: nullable((item): item is NonNullable<RecordDetail["bottleAction"]> => hasFields(item, {
+    productId: isRecordId, bottleId: isRecordId,
+  })),
   movements: arrayOf((item): item is RecordDetail["movements"][number] => hasFields(item, {
     productId: isRecordId, productName: isString, bottleId: nullable(isRecordId), quantity: isInteger,
     balanceBefore: isInteger, balanceAfter: isInteger,

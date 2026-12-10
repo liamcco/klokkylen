@@ -193,6 +193,16 @@ integrationTest("price records display the Oslo effective day independently of w
   const { id } = await response.json();
   const detail = await (await request(`/records/${id}`)).json();
   expect(isRecordDetail(detail)).toBe(true);
+  expect(detail.price).toEqual({ productId: product, amountMinor: 3500, effectiveDate: "2099-07-01" });
+  expect((await voidRecord(id, { reason: "Wrong price" })).status).toBe(200);
+  expect(await (await request(`/records/${id}`)).json()).toMatchObject({ status: "void", voidReason: "Wrong price", price: detail.price });
+  const replacement = await request(`/products/${product}/prices`, "POST", detail.price);
+  expect(replacement.status).toBe(201);
+  const replacementId = (await replacement.json()).id;
+  expect(replacementId).not.toBe(id);
+  expect(await (await request(`/records/${replacementId}`)).json()).toMatchObject({ status: "saved", price: detail.price });
+  const filtered = await (await request(`/records?productId=${product}&kind=price`)).json();
+  expect(filtered.some((record: { id: string }) => record.id === id)).toBe(true);
   expect(new Date(detail.effectiveAt).toISOString()).toBe("2099-06-30T22:00:00.000Z");
   expect(Date.parse(detail.recordedAt)).toBeLessThan(Date.parse(detail.effectiveAt));
   const listed = await (await request("/records?kind=price")).json();

@@ -65,6 +65,29 @@ function voidRecord(id: string) {
   return request(`/records/${id}/void`, "POST", { reason: "Pressed the wrong bottle" });
 }
 
+integrationTest("a voided bottle action retains its bottle and can be entered again at the original time", async () => {
+  const product = await register();
+  await buy(product, 2, 40000);
+  const stock = await bottles(product);
+  for (const [index, action] of (["opening", "emptying"] as const).entries()) {
+    const bottle = stock[index]!;
+    const effectiveAt = minutesAgo(2);
+    const original = await act(bottle, action, { effectiveAt });
+    expect(original.status).toBe(201);
+    expect((await voidRecord(original.result.id)).status).toBe(200);
+    const detail = await (await request(`/records/${original.result.id}`)).json();
+    expect(detail).toMatchObject({ status: "void", voidReason: "Pressed the wrong bottle", effectiveAt,
+      bottleAction: { productId: product, bottleId: bottle.id } });
+    const listed = await (await request(`/records?productId=${product}&status=void`)).json();
+    expect(listed.some((row: { id: string }) => row.id === original.result.id)).toBe(true);
+    const replacement = await act(bottle, action, { effectiveAt: detail.effectiveAt });
+    expect(replacement.status).toBe(201);
+    expect(replacement.result.id).not.toBe(original.result.id);
+    expect(replacement.result.bottle).toMatchObject({ id: bottle.id, status: action === "opening" ? "opened" : "empty" });
+    expect(await (await request(`/records/${original.result.id}`)).json()).toMatchObject({ status: "void", voidReason: "Pressed the wrong bottle" });
+  }
+});
+
 integrationTest("an Inköp of 2 bottles of a 70 cl product creates 2 bottles of 700 ml, each at its own cost", async () => {
   const gin = await register();
   const purchase = await buy(gin, 2, 59800);

@@ -81,5 +81,7 @@ export type RecordSummary = {
 };
 export type RecordDetail = RecordSummary & {
   note: string | null; backdatingReason: string | null;
+  price: { productId: string; amountMinor: number; effectiveDate: string } | null;
+  bottleAction: { productId: string; bottleId: string } | null;
   movements: { productId: string; productName: string; bottleId: string | null; quantity: number; balanceBefore: number; balanceAfter: number }[];
 };

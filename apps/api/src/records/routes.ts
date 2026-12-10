@@ -54,6 +54,8 @@ export function recordRoutes(db: PostgresJsDatabase | undefined) {
         and (${status ?? null}::text is null or r.status::text = ${status ?? null})
         and (${productId ?? null}::uuid is null or exists (
           select 1 from klokkylen.stock_movements m where m.record_id = r.id and m.product_id = ${productId ?? null}::uuid
+        ) or exists (select 1 from klokkylen.record_lines l where l.record_id = r.id and l.product_id = ${productId ?? null}::uuid
+        ) or exists (select 1 from klokkylen.price_records pr where pr.record_id = r.id and pr.product_id = ${productId ?? null}::uuid
         ) or (r.status::text = 'void' and exists (
           select 1 from jsonb_array_elements(coalesce(r.voided_movements, '[]'::jsonb)) m where m->>'productId' = ${productId ?? null}
         )))
@@ -68,6 +70,10 @@ export function recordRoutes(db: PostgresJsDatabase | undefined) {
       select r.id, r.kind, r.status, r.effective_at as "effectiveAt", r.recorded_at as "recordedAt",
         r.actor_name as "savedBy", supplier.name as "supplierName", r.note, r.backdating_reason as "backdatingReason",
         r.voided_at as "voidedAt", r.voided_by_name as "voidedBy", r.void_reason as "voidReason",
+        (select jsonb_build_object('productId', pr.product_id, 'amountMinor', pr.amount_minor, 'effectiveDate', pr.effective_date)
+          from klokkylen.price_records pr where pr.record_id = r.id) as price,
+        (select jsonb_build_object('productId', l.product_id, 'bottleId', l.bottle_id)
+          from klokkylen.record_lines l where l.record_id = r.id and r.kind in ('bottle-opening', 'bottle-emptying') limit 1) as "bottleAction",
         exists (select 1 from klokkylen.empty_reports er where er.count_id = r.id) as "fromReport",
         coalesce(r.voided_movements, (select jsonb_agg(jsonb_build_object('productId', m.product_id, 'productName', p.name,
           'bottleId', m.bottle_id, 'quantity', m.quantity, 'balanceBefore', m.balance_after - m.quantity,

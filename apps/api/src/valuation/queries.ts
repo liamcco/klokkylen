@@ -9,6 +9,11 @@ export function liquorShots(ml: SQLWrapper) {
   return sql`${ml}::numeric * product.alcohol_by_volume / 1600`;
 }
 
+// One Standardglas contains 12 g of alcohol; ethanol has a density of 0.789 g/ml.
+function standardDrinks(ml: SQLWrapper) {
+  return sql`${ml}::numeric * product.alcohol_by_volume * 0.789 / 1200`;
+}
+
 function inventoryFigures(totals: SQLWrapper) {
   return sql`jsonb_build_object(
     'purchaseValueMinor', ${totals}.known_purchase,
@@ -40,7 +45,8 @@ export function stockAndValueAt(time: SQLWrapper) {
         coalesce(sum(quantity), 0) as quantity, 0 as unknown_measurements
       from drinks
     ), liquor as (
-      select remaining.ml * bottle.cost_minor / bottle.volume_ml as cost_minor, ${liquorShots(sql`remaining.ml`)} as shots,
+      select remaining.ml * bottle.cost_minor / bottle.volume_ml as cost_minor, ${standardDrinks(sql`remaining.ml`)} as shots,
+        remaining.ml::numeric / coalesce(product.pour_ml, 40) as pours,
         ${liquorSellingPriceAt(product, time)} as selling_price
       from klokkylen.liquor_bottles bottle
       join klokkylen.products product on product.id = bottle.product_id
@@ -56,7 +62,7 @@ export function stockAndValueAt(time: SQLWrapper) {
       select coalesce(sum(cost_minor), 0) as known_purchase,
         sum(cost_minor) filter (where shots > 0) / nullif(sum(shots) filter (where cost_minor is not null), 0) as average_purchase,
         count(*) filter (where cost_minor is null) as unknown_cost,
-        coalesce(sum(shots * selling_price), 0) as selling,
+        coalesce(sum(pours * selling_price), 0) as selling,
         0 as missing_price,
         coalesce(sum(shots), 0) as quantity,
         count(*) filter (where shots is null) as unknown_measurements,
@@ -83,6 +89,11 @@ export async function valuationAt(db: PostgresJsDatabase, at?: Date): Promise<In
   const [totals] = await db.execute<Omit<InventoryValuation, "at"> & { at: Date }>(sql`
     select valuation.at, inventory."knownPurchaseValueMinor", inventory."drinkPurchaseValueMinor", inventory."liquorPurchaseValueMinor",
       inventory."unknownCostUnits", inventory."unknownCostBottles", inventory."sellingValueMinor", inventory.inventory
+      , coalesce((select jsonb_agg(jsonb_build_object('productId', product.id, 'name', product.name, 'kind', product.kind, 'quantity', movement.balance_after)
+          order by product.name, product.id)
+        from klokkylen.products product
+        cross join lateral (${lastMovementAsOf(sql`product.id`, time)}) movement
+        where movement.balance_after < 0), '[]'::jsonb) as "negativeBalances"
     from (select ${at ? sql`${at.toISOString()}::timestamptz` : sql`statement_timestamp()`} as at) valuation
     cross join lateral (${stockAndValueAt(time)}) inventory
   `);

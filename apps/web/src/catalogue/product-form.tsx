@@ -142,7 +142,7 @@ export function ProductForm({ product, draft, today, refresh, onSave, onCancel }
           </div>
           <div className="grid grid-cols-2 gap-4">
             <form.Field name="volume" validators={{ onSubmit: ({ value }) =>
-              decimal(value, { label: "en volym i cl", places: 1, min: 0.1, max: 214748364.7 }),
+              decimal(value, { label: "en volym i cl", places: 1, min: 0.1, max: 214748364.7, required: !isUnit }),
             }}>
               {(field) => <FormInput field={field} label="Volym (cl)" control={{ inputMode: "decimal", placeholder: "33" }} />}
             </form.Field>

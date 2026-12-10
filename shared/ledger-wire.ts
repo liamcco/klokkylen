@@ -21,7 +21,7 @@ export function parseVoidRecordBody(body: Record<string, unknown>):
 }
 
 const isRecordKind = oneOf<RecordKind>(
-  "stock-purchase", "stock-count", "waste", "representation", "bottle-opening", "price", "sale",
+  "stock-purchase", "stock-count", "waste", "representation", "bottle-opening", "bottle-emptying", "price", "sale",
 );
 
 export function isVoidedRecord(value: unknown): value is VoidedRecord {
@@ -42,6 +42,7 @@ const isCost: Check<number> = (value): value is number => isFiniteNumber(value) 
 
 export const isStockMovement: Check<StockMovement> = (value): value is StockMovement => hasFields<StockMovement>(value, {
   productId: isRecordId,
+  bottleId: nullable(isRecordId),
   quantity: isSignedQuantity,
   unitCostMinor: isCost,
   balanceBefore: isSignedQuantity,

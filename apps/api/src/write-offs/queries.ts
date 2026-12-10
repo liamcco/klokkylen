@@ -38,8 +38,8 @@ export async function writeOffDetails(db: PostgresJsDatabase, kind: WriteOffKind
   const lines = await db.select({
     id: recordLines.id, productId: recordLines.productId, quantity: recordLines.quantity, note: recordLines.note,
   }).from(recordLines).where(eq(recordLines.recordId, id)).orderBy(asc(recordLines.position));
-  const movements = (await recordMovements(db, id)).map(({ productId, quantity, unitCostMinor, balanceAfter, averageCostAfterMinor }) => ({
-    productId, quantity, unitCostMinor, balanceBefore: balanceAfter - quantity, balanceAfter, averageCostAfterMinor,
+  const movements = (await recordMovements(db, id)).map(({ productId, bottleId, quantity, unitCostMinor, balanceAfter, averageCostAfterMinor }) => ({
+    productId, bottleId, quantity, unitCostMinor, balanceBefore: balanceAfter - quantity, balanceAfter, averageCostAfterMinor,
   }));
 
   const { note, accountId, savedBy, backdatingReason, voidedAt, voidedBy, voidReason } = record;

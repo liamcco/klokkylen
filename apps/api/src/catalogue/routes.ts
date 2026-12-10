@@ -3,7 +3,7 @@ import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { Hono } from "hono";
 import { auditActorName } from "../auth/audit-actor-name";
 import type { ViewerEnv } from "../auth/viewer";
-import { catalogueChanges, liquorBottles, liquorOpeningStock, products, productBarcodes, productTags, tags, priceRecords, records, recordLines } from "../db/schema";
+import { catalogueChanges, products, productBarcodes, productTags, tags, priceRecords, records, recordLines } from "../db/schema";
 import { RequestError, readBody, readText, recordId } from "../http-input";
 import { currentBalance, savePrice } from "../ledger";
 import { withInventoryTransaction } from "../inventory/transaction";
@@ -120,9 +120,7 @@ export function catalogueRoutes(db: PostgresJsDatabase | undefined) {
       const { barcodes, tagEntries, ...details } = readProduct(body, product);
       if (product.kind !== details.kind) {
         const [history] = await tx.execute<{ recorded: boolean }>(sql`
-          select exists (select 1 from ${liquorOpeningStock} where ${liquorOpeningStock.productId} = ${id})
-            or exists (select 1 from ${recordLines} where ${recordLines.productId} = ${id})
-            or exists (select 1 from ${liquorBottles} where ${liquorBottles.productId} = ${id})
+          select exists (select 1 from ${recordLines} where ${recordLines.productId} = ${id})
             as recorded
         `);
         if (history?.recorded) throw new RequestError("A product with recorded stock or a stock purchase cannot change kind.", 409);

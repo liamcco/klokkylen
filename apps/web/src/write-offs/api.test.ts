@@ -14,7 +14,7 @@ const saved: WriteOff = {
   id: crypto.randomUUID(), kind: "waste", status: "saved", effectiveAt: time, recordedAt: time, reason: "broken",
   accountId: null, savedBy: null, backdatingReason: null, voidedAt: null, voidedBy: null, voidReason: null, note: null,
   lines: [{ id: crypto.randomUUID(), productId, quantity: 2, note: null }],
-  movements: [{ productId, quantity: -2, unitCostMinor: 1000, balanceBefore: 2, balanceAfter: 0, averageCostAfterMinor: 1000 }],
+  movements: [{ productId, bottleId: null, quantity: -2, unitCostMinor: 1000, balanceBefore: 2, balanceAfter: 0, averageCostAfterMinor: 1000 }],
 };
 
 test("a malformed successful save keeps the operation key for the retry", async () => {

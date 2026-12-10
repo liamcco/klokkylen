@@ -18,10 +18,13 @@ export function estimatedProfitBetween(from: SQLWrapper, through: SQLWrapper) {
       ) as margin
       from drink_sales sale
       union all
-      select 'liquor', 1, ${liquorShots} * ${liquorSellingPriceAt(sql`product.id`, sql`bottle.emptied_at`)} - bottle.cost_minor
-      from klokkylen.liquor_bottles bottle
-      join klokkylen.products product on product.id = bottle.product_id
-      where bottle.removed_at is null and bottle.emptied_at between ${from} and ${through}
+      -- Töm sells what was left in the bottle.
+      select 'liquor', 1, ${liquorShots(sql`-emptying.quantity`)} * ${liquorSellingPriceAt(sql`product.id`, sql`emptying.effective_at`)}
+        + emptying.quantity * emptying.unit_cost_minor
+      from klokkylen.stock_movements emptying
+      join klokkylen.records record on record.id = emptying.record_id and record.kind = 'bottle-emptying'
+      join klokkylen.products product on product.id = emptying.product_id
+      where emptying.quantity < 0 and emptying.effective_at between ${from} and ${through}
     ), totals as (
       select views.view,
         case when count(margins.view) = 0 then 0 else round(sum(margin)) end as amount,

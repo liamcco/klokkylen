@@ -7,9 +7,15 @@ export const stockPurchasePaths = {
   detail: "/:id",
 } as const;
 
-/** Drinks an Inköp can record. Liquor bottles are not on the stock ledger yet. */
-export function isStockPurchaseProduct({ kind }: Pick<ProductDetails, "kind">) {
-  return kind === "unit";
+/** Most liquor bottles an Inköp line can bring. */
+export const maxLiquorBottlesPerLine = 1000;
+
+/**
+ * Drinks an Inköp can record: unit drinks, and liquor with a known bottle volume, since each liquor unit arrives as
+ * a bottle holding its full volume.
+ */
+export function isStockPurchaseProduct({ kind, volumeMl }: Pick<ProductDetails, "kind" | "volumeMl">) {
+  return kind === "unit" || (volumeMl ?? 0) > 0;
 }
 
 export type StockPurchaseLine = {

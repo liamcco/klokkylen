@@ -6,8 +6,6 @@ import { Button } from "~/shared/ui/button";
 import { productsQuery, sellingPricesQuery } from "~/catalogue/api";
 import { formatPrice } from "~/catalogue/format";
 import { PriceEntryAudit } from "~/catalogue/price-history";
-import { liquorBottleHistoryQuery } from "~/liquor/api";
-import { BottleHistory } from "~/liquor/bottle-history";
 import { stockPurchaseQuery } from "~/stock-purchases/api";
 import { StockPurchaseDetails } from "~/stock-purchases/stock-purchase-details";
 import { stockCountQuery } from "~/stock-counts/api";
@@ -31,15 +29,6 @@ export function prefetchEventDetails(client: QueryClient, event: HistoryEvent) {
     case "price-correction":
       void client.prefetchQuery({ ...sellingPricesQuery(event.productId), staleTime });
       break;
-    case "bottle-arrival":
-    case "bottle-open":
-    case "bottle-empty":
-    case "bottle-open-reversed":
-    case "bottle-empty-restored":
-    case "bottle-empty-corrected":
-    case "bottle-cost-corrected":
-    case "bottle-removed":
-      void client.prefetchQuery(liquorBottleHistoryQuery(event.productId));
   }
 }
 
@@ -76,14 +65,8 @@ function EventRecord({ event }: { event: HistoryEvent }) {
     case "stock-count-correction": return <CountDetails id={event.id} inline />;
     case "price":
     case "price-correction": return <HistoryPrice id={event.id} productId={event.productId} />;
-    case "bottle-arrival":
     case "bottle-open":
-    case "bottle-empty":
-    case "bottle-open-reversed":
-    case "bottle-empty-restored":
-    case "bottle-empty-corrected":
-    case "bottle-cost-corrected":
-    case "bottle-removed": return <BottleHistory productId={event.productId} bottleId={event.id} inline />;
+    case "bottle-empty": return <Link to="/admin/liquor" className="w-fit text-primary underline">Visa flaskorna i Sprit</Link>;
     case "report-superseded": {
       const { reportedAt, reportedBy, source } = event.report;
       return <div className="grid gap-2">
@@ -106,7 +89,7 @@ export function EventDetails({ event }: { event: DatedHistoryEvent }) {
       </time>
     </p>}
     {event.recordedAt && event.recordedAt !== event.at &&
-      (event.kind === "bottle-arrival" || event.kind === "bottle-open" || event.kind === "bottle-empty") && <p className="text-muted-foreground">
+      (event.kind === "bottle-open" || event.kind === "bottle-empty") && <p className="text-muted-foreground">
       Registrerad <time dateTime={event.recordedAt}>{dateTime.format(new Date(event.recordedAt))}</time>
     </p>}
     <EventRecord event={event} />

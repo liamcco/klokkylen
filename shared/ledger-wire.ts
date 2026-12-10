@@ -20,7 +20,7 @@ export function parseVoidRecordBody(body: Record<string, unknown>):
 }
 
 const isRecordKind = oneOf<RecordKind>(
-  "stock-purchase", "stock-count", "waste", "representation", "bottle-opening", "price", "sale",
+  "stock-purchase", "stock-count", "waste", "representation", "bottle-opening", "bottle-emptying", "price", "sale",
 );
 
 export function isVoidedRecord(value: unknown): value is VoidedRecord {

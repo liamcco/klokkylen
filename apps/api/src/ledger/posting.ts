@@ -2,21 +2,31 @@ import { eq, sql } from "drizzle-orm";
 import { maxEffectiveLeadMs, needsBackdatingReason, type RecordKind } from "@klokkylen/contracts/ledger";
 import { accounts, recordLines, records, stockMovements } from "../db/schema";
 import type { InventoryTransaction } from "../inventory/transaction";
+import { createBottles, refreshOpenedBottles } from "./bottles";
 import { LedgerError } from "./errors";
-import { repost, type LedgerPosition } from "./repost";
+import { repost, type LedgerPosition, type NewMovement } from "./repost";
 import { isPostingKind, postingRules, type PostingKind } from "./rules";
 
-export type LineToPost = {
-  productId: string;
-  /** The quantity the line states in the product's stock unit, such as units received. */
-  quantity: number;
-  /** Cost per unit, excluding pant. */
-  unitCostMinor: number;
-  note: string | null;
-};
+/** Liquor bottles arriving on an Inköp line, each with the same volume and cost excluding pant. */
+export type ArrivingBottles = { count: number; volumeMl: number; costMinor: number };
+
+export type LineToPost = { productId: string; note: string | null } & (
+  | {
+    /** The quantity the line states in the product's stock unit: units, or ml for liquor. */
+    quantity: number;
+    /** Cost per unit, or per ml for liquor, excluding pant. */
+    unitCostMinor: number;
+    /** The liquor bottle the line acts on, such as the bottle Öppna or Töm is for. */
+    bottleId?: string;
+  }
+  | { bottles: ArrivingBottles }
+);
+
+/** Kinds that save through `post`. Öppna (bottle-opening) posts no movements; it marks its bottle opened. */
+export type KindToPost = PostingKind | "bottle-opening";
 
 export type RecordToPost = {
-  kind: PostingKind;
+  kind: KindToPost;
   /** When the record happened. A lead of up to five minutes over the database clock is clamped to the recorded time. */
   effectiveAt: Date;
   /** Required when the effective time is more than 7 days before the recorded time. */
@@ -63,14 +73,24 @@ async function databaseTime(tx: InventoryTransaction) {
 /** Re-posts each product of the position from there, inserting the given movements of the record first. */
 async function repostProducts(
   tx: InventoryTransaction, position: LedgerPosition, productIds: string[],
-  inserted: (productId: string) => Parameters<typeof repost>[3] = () => [],
+  inserted: (productId: string) => NewMovement[] = () => [], removedBottles: (productId: string) => string[] = () => [],
 ) {
-  for (const productId of [...new Set(productIds)].sort()) await repost(tx, productId, position, inserted(productId));
+  for (const productId of [...new Set(productIds)].sort()) {
+    await repost(tx, productId, position, inserted(productId), removedBottles(productId));
+  }
+}
+
+/** A record line as saved: arriving liquor bottles state their total ml at their cost per ml. */
+function statedLine(line: LineToPost) {
+  if (!("bottles" in line)) return line;
+  const { productId, note, bottles: { count, volumeMl, costMinor } } = line;
+  return { productId, note, quantity: count * volumeMl, unitCostMinor: costMinor / volumeMl };
 }
 
 /**
  * Saves a record and posts its stock movements, updating each drink's cached balance in the same transaction. When
- * the record is earlier than later movements of a drink it touches, those movements are re-posted in order.
+ * the record is earlier than later movements of a drink it touches, those movements are re-posted in order. A line
+ * with arriving liquor bottles creates them and posts one movement per bottle.
  * Call it inside the inventory transaction, which takes the inventory lock before anything is read.
  */
 export async function post(tx: InventoryTransaction, record: RecordToPost): Promise<PostedRecord> {
@@ -89,17 +109,33 @@ export async function post(tx: InventoryTransaction, record: RecordToPost): Prom
   }).returning({ id: records.id });
   if (!saved) throw new Error("The record insert returned no row.");
   const lines = await tx.insert(recordLines).values(record.lines.map((line, position) => ({
-    ...line, recordId: saved.id, position,
+    ...statedLine(line), recordId: saved.id, position,
   }))).returning({ id: recordLines.id, position: recordLines.position });
   const lineIds = lines.sort((a, b) => a.position - b.position).map(({ id }) => id);
 
-  const position = { effectiveAt, precedence: postingRules[record.kind].precedence, recordedAt, recordId: saved.id };
-  const movements = record.lines.map(({ productId, quantity, unitCostMinor }, sequence) => ({
-    productId, kind: record.kind, line: { quantity, unitCostMinor }, recordLineId: lineIds[sequence]!, sequence,
-  }));
-  await repostProducts(tx, position, movements.map(({ productId }) => productId),
-    (productId) => movements.filter((movement) => movement.productId === productId));
+  const { kind } = record;
+  if (isPostingKind(kind)) {
+    const movements: (NewMovement & { productId: string })[] = [];
+    for (const [index, line] of record.lines.entries()) {
+      const recordLineId = lineIds[index]!;
+      const { productId, quantity, unitCostMinor } = statedLine(line);
+      const bottleIds = "bottles" in line
+        ? await createBottles(tx, { productId, recordLineId, ...line.bottles })
+        : [line.bottleId ?? null];
+      for (const bottleId of bottleIds) {
+        movements.push({ productId, kind, line: { quantity, unitCostMinor }, recordLineId, bottleId, sequence: movements.length });
+      }
+    }
+    const position = { effectiveAt, precedence: postingRules[kind].precedence, recordedAt, recordId: saved.id };
+    await repostProducts(tx, position, movements.map(({ productId }) => productId),
+      (productId) => movements.filter((movement) => movement.productId === productId));
+  }
+  await refreshOpenedBottles(tx, bottlesOf(record.lines));
   return { id: saved.id, effectiveAt, recordedAt, lineIds };
+}
+
+function bottlesOf(lines: ({ bottleId?: string | null } | { bottles: ArrivingBottles })[]) {
+  return lines.flatMap((line) => "bottleId" in line && line.bottleId ? [line.bottleId] : []);
 }
 
 /**
@@ -119,9 +155,10 @@ export async function voidRecord(tx: InventoryTransaction, { recordId, reason, a
   const voidedAt = await databaseTime(tx);
   if (isPostingKind(record.kind)) {
     const removed = await tx.delete(stockMovements).where(eq(stockMovements.recordId, record.id))
-      .returning({ productId: stockMovements.productId });
+      .returning({ productId: stockMovements.productId, bottleId: stockMovements.bottleId });
     const position = { ...record, recordId: record.id, precedence: postingRules[record.kind].precedence };
-    await repostProducts(tx, position, removed.map(({ productId }) => productId));
+    await repostProducts(tx, position, removed.map(({ productId }) => productId), undefined, (productId) =>
+      removed.flatMap((movement) => movement.productId === productId && movement.bottleId ? [movement.bottleId] : []));
   }
 
   const [voided] = await tx.update(records).set({
@@ -134,5 +171,7 @@ export async function voidRecord(tx: InventoryTransaction, { recordId, reason, a
     voidedAt: records.voidedAt, voidedBy: records.voidedByName, voidReason: records.voidReason,
   });
   if (!voided?.voidedAt || voided.voidReason === null) throw new Error("The void update returned no row.");
+  await refreshOpenedBottles(tx, bottlesOf(await tx.select({ bottleId: recordLines.bottleId }).from(recordLines)
+    .where(eq(recordLines.recordId, record.id))));
   return { ...voided, voidedAt: voided.voidedAt, voidReason: voided.voidReason };
 }

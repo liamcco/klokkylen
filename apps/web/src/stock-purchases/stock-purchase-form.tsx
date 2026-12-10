@@ -120,7 +120,9 @@ export function StockPurchaseForm({ catalogue, initialLiquorBarcode, onCancel, o
   function purchaseLineFields(product: Product, close: () => void) {
     if (!isStockPurchaseProduct(product)) {
       return <Alert variant="destructive">
-        <AlertTitle>{product.name} kan inte läggas till i ett inköp.</AlertTitle>
+        <AlertTitle>{product.kind === "liquor"
+          ? `Ange flaskans volym för ${product.name} i produktkatalogen först.`
+          : `${product.name} kan inte läggas till i ett inköp.`}</AlertTitle>
       </Alert>;
     }
     const line = lines.find((draft) => draft.productId === product.id);
@@ -349,7 +351,9 @@ export function StockPurchaseForm({ catalogue, initialLiquorBarcode, onCancel, o
       </fieldset>
     </Form>
     {scanning && <ProductScanner registerKind="unit" accepts={isStockPurchaseProduct}
-      rejection={(product) => `${product.name} kan inte läggas till i ett inköp.`}
+      rejection={(product) => product.kind === "liquor"
+        ? `Ange flaskans volym för ${product.name} i produktkatalogen först.`
+        : `${product.name} kan inte läggas till i ett inköp.`}
       onDone={() => setScanning(false)}>
       {purchaseLineFields}
     </ProductScanner>}

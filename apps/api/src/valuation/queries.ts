@@ -5,7 +5,9 @@ import { liquorSellingPriceAt, sellingPriceAt } from "../catalogue/pricing";
 import { purchaseCostAt, stockAt } from "../inventory/stock";
 
 // The ABV column stores percentage points. A 40 mL shot at 40% ABV has 1,600 mL × percentage points.
-export const liquorShots = sql`product.volume_ml::numeric * product.alcohol_by_volume / 1600`;
+export function liquorShots(ml: SQLWrapper) {
+  return sql`${ml}::numeric * product.alcohol_by_volume / 1600`;
+}
 
 function inventoryFigures(totals: SQLWrapper) {
   return sql`jsonb_build_object(
@@ -37,12 +39,18 @@ export function stockAndValueAt(time: SQLWrapper) {
         coalesce(sum(quantity), 0) as quantity, 0 as unknown_measurements
       from drinks
     ), liquor as (
-      select bottle.cost_minor, ${liquorShots} as shots,
+      select remaining.ml * bottle.cost_minor / bottle.volume_ml as cost_minor, ${liquorShots(sql`remaining.ml`)} as shots,
         ${liquorSellingPriceAt(product, time)} as selling_price
       from klokkylen.liquor_bottles bottle
       join klokkylen.products product on product.id = bottle.product_id
-      where bottle.arrived_at <= ${time} and bottle.removed_at is null
-        and (bottle.emptied_at is null or bottle.emptied_at > ${time})
+      cross join lateral (
+        select movement.bottle_remaining_after_ml as ml from klokkylen.stock_movements movement
+        where movement.bottle_id = bottle.id and movement.effective_at <= ${time}
+        order by movement.effective_at desc, movement.precedence desc, movement.recorded_at desc, movement.record_id desc,
+          movement.sequence desc
+        limit 1
+      ) remaining
+      where remaining.ml > 0
     ), liquor_totals as (
       select coalesce(sum(cost_minor), 0) as known_purchase,
         sum(cost_minor) filter (where shots > 0) / nullif(sum(shots) filter (where cost_minor is not null), 0) as average_purchase,

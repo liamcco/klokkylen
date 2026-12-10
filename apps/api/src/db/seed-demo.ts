@@ -5,12 +5,11 @@ import { stockAvailability } from "@klokkylen/contracts/catalogue";
 import type { StockPurchaseInput } from "@klokkylen/contracts/stock-purchase-wire";
 import { canPant, recordedReceiptAmount } from "@klokkylen/contracts/stock-purchases";
 import { withInventoryTransaction } from "../inventory/transaction";
+import { post, voidRecord } from "../ledger";
+import { productLiquorBottles } from "../liquor/queries";
 import { saveStockPurchase } from "../stock-purchases/save";
 import { demoCatalogue } from "./demo-catalogue";
-import {
-  liquorBottleHistory, liquorBottles, liquorOpeningStock, products, records, sellingPrices,
-  stockCountCorrections, stockCountItems, stockCounts,
-} from "./schema";
+import { products, records, sellingPrices, stockCountCorrections, stockCountItems, stockCounts } from "./schema";
 
 const dayMs = 86_400_000;
 const hourMs = 3_600_000;
@@ -46,9 +45,9 @@ function generateHistory(firstDay: number) {
   const items: (typeof stockCountItems.$inferInsert)[] = [];
   const countCorrections: (typeof stockCountCorrections.$inferInsert)[] = [];
   const deliveries: StockPurchaseInput[] = [];
-  const bottles: (typeof liquorBottles.$inferSelect)[] = [];
-  const bottleHistory: (typeof liquorBottleHistory.$inferInsert)[] = [];
-  const poursRemaining = new Map<string, number>();
+  // Liquor bottles arrive on Inköp. Each product's bottles are emptied in arrival order.
+  const bottles: { productId: string; openedAt: Date | null; emptiedAt: Date | null; poursRemaining: number }[] = [];
+  const bottleActions: { bottle: (typeof bottles)[number]; kind: "bottle-opening" | "bottle-emptying"; at: Date; voidReason?: string }[] = [];
   let inferredCanSales = 0;
   let refundablePant = 0;
 
@@ -81,18 +80,15 @@ function generateHistory(firstDay: number) {
     }
   }
 
-  function addBottles(drink: (typeof liquors)[number], quantity: number, arrivedAt: Date,
-    stockPurchaseId: string | null = null, stockPurchaseLineId: string | null = null) {
+  function addBottles(drink: (typeof liquors)[number], quantity: number): StockPurchaseInput["lines"][number] {
     for (let index = 0; index < quantity; index++) {
-      const id = crypto.randomUUID();
-      bottles.push({
-        id, productId: drink.id, stockPurchaseId, stockPurchaseLineId, arrivedAt, accountId: null,
-        origin: stockPurchaseId ? "stock-purchase" : "opening-stock", actorName: null, removedStockPurchaseLineId: null,
-        openedAt: null, emptiedAt: null, costMinor: drink.costMinor, removedAt: null, revision: 0,
-      });
-      poursRemaining.set(id, Math.floor(drink.volumeMl / 40));
+      bottles.push({ productId: drink.id, openedAt: null, emptiedAt: null, poursRemaining: Math.floor(drink.volumeMl / 40) });
     }
     drink.onHand += quantity;
+    return {
+      productId: drink.id, quantity, unitsPerPack: null, netAmountMinor: quantity * drink.costMinor,
+      purchasePriceMinor: null, pantPerCanMinor: null, note: null,
+    };
   }
 
   function isLow(drink: (typeof catalogue)[number]) {
@@ -103,9 +99,8 @@ function generateHistory(firstDay: number) {
     const newLines: StockPurchaseInput["lines"] = [];
     for (const drink of lowStock) {
       const quantity = drink.targetStock - drink.onHand;
-      // Liquor bottles are not on the stock ledger yet, so they arrive outside the Inköp.
       if (drink.kind === "liquor") {
-        addBottles(drink, quantity, arrivedAt);
+        newLines.push(addBottles(drink, quantity));
         continue;
       }
       newLines.push({
@@ -136,39 +131,28 @@ function generateHistory(firstDay: number) {
     return available.length ? available[randomInt(0, available.length - 1)] : undefined;
   }
 
-  function recordBottleAction(bottle: (typeof bottles)[number], action: (typeof bottleHistory)[number]["action"],
-    at: Date, reason?: string) {
-    bottleHistory.push({
-      bottleId: bottle.id, revision: ++bottle.revision, action, recordedAt: at, reason,
-      previous: {
-        openedAt: bottle.openedAt?.toISOString() ?? null,
-        emptiedAt: bottle.emptiedAt?.toISOString() ?? null,
-        costMinor: bottle.costMinor,
-      },
-    });
-  }
-
   function pourLiquor(at: Date) {
     const drink = pickAvailable(liquorChoices);
     if (!drink) return;
     const bottle = bottles.find((bottle) => bottle.productId === drink.id && !bottle.emptiedAt);
     if (!bottle) throw new Error("Could not find a present liquor bottle.");
-    const remaining = poursRemaining.get(bottle.id)! - 1;
-    poursRemaining.set(bottle.id, remaining);
-
+    bottle.poursRemaining--;
     if (!bottle.openedAt) {
-      recordBottleAction(bottle, "open", at);
+      bottleActions.push({ bottle, kind: "bottle-opening", at });
       bottle.openedAt = at;
     }
-    if (remaining === 0) {
-      recordBottleAction(bottle, "empty", at);
+    if (bottle.poursRemaining === 0) {
+      bottleActions.push({ bottle, kind: "bottle-emptying", at });
       bottle.emptiedAt = at;
       drink.onHand--;
     }
   }
 
   countStock(openingAt, true);
-  for (const drink of liquors) addBottles(drink, drink.targetStock, openingAt);
+  deliveries.push({
+    effectiveAt: openingAt, supplier: null, lines: liquors.map((drink) => addBottles(drink, drink.targetStock)),
+    pantMinor: null, returnedPantMinor: 0, receiptTotalMinor: null, note: "Liquor already at Klok.", backdatingReason: "Demo history",
+  });
 
   let month = -1;
   let countDays: number[] = [];
@@ -209,12 +193,7 @@ function generateHistory(firstDay: number) {
       countStock(at(21));
       if (randomInt(1, 4) === 1) {
         const bottle = bottles.find(({ openedAt }) => !openedAt);
-        if (bottle) {
-          recordBottleAction(bottle, "open", at(21, 5));
-          bottle.openedAt = at(21, 5);
-          recordBottleAction(bottle, "reverse-opening", at(21, 15), "Marked the spare bottle open by mistake.");
-          bottle.openedAt = null;
-        }
+        if (bottle) bottleActions.push({ bottle, kind: "bottle-opening", at: at(21, 5), voidReason: "Marked the spare bottle open by mistake." });
       }
     }
 
@@ -224,9 +203,7 @@ function generateHistory(firstDay: number) {
   }
 
   return {
-    catalogue, canPrices, counts, items, countCorrections, deliveries, bottles, bottleHistory,
-    liquorOpening: liquors.map((drink) => ({ productId: drink.id, recordedAt: openingAt })),
-    inferredCanSales,
+    catalogue, canPrices, counts, items, countCorrections, deliveries, bottles, bottleActions, inferredCanSales,
   };
 }
 
@@ -247,13 +224,23 @@ async function seedDemo(db: PostgresJsDatabase, firstDay: number) {
     await tx.insert(stockCountItems).values(data.items);
     if (data.countCorrections.length) await tx.insert(stockCountCorrections).values(data.countCorrections);
     for (const delivery of data.deliveries) await saveStockPurchase(tx, delivery, null);
-    await tx.insert(liquorOpeningStock).values(data.liquorOpening);
-    await tx.insert(liquorBottles).values(data.bottles);
-    if (data.bottleHistory.length) await tx.insert(liquorBottleHistory).values(data.bottleHistory);
+    // Each product's bottles arrived in the same order as the generated ones.
+    const bottleIds = new Map<(typeof data.bottles)[number], string>();
+    for (const drink of data.catalogue.filter(({ kind }) => kind === "liquor")) {
+      const posted = await productLiquorBottles(tx, drink.id);
+      data.bottles.filter(({ productId }) => productId === drink.id).forEach((bottle, index) => bottleIds.set(bottle, posted[index]!.id));
+    }
+    for (const { bottle, kind, at, voidReason } of data.bottleActions) {
+      const { id } = await post(tx, {
+        kind, effectiveAt: at, backdatingReason: "Demo history", note: null, accountId: null,
+        lines: [{ productId: bottle.productId, quantity: 0, unitCostMinor: 0, bottleId: bottleIds.get(bottle)!, note: null }],
+      });
+      if (voidReason) await voidRecord(tx, { recordId: id, reason: voidReason, accountId: null });
+    }
   });
 
   console.log(`Seeded ${days} days with ${data.catalogue.length} products, ${data.deliveries.length} stockPurchases, ${data.counts.length} stock counts, and ${data.bottles.length} liquor bottles.`);
-  console.log(`${data.inferredCanSales} inferred can sales, ${data.countCorrections.length} stock count corrections, and ${data.bottleHistory.length} liquor bottle history entries.`);
+  console.log(`${data.inferredCanSales} inferred can sales, ${data.countCorrections.length} stock count corrections, and ${data.bottleActions.length} liquor bottle actions.`);
 }
 
 const databaseUrl = process.env.DEMO_DATABASE_URL;

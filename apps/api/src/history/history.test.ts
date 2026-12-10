@@ -42,27 +42,18 @@ test.skipIf(!client)("shows recorded corrections beside the restated effective t
     revision: 1, effectiveDate: countedAt.slice(0, 10), amountMinor: 2600, reason: "Wrong price and date",
   }, editor.request);
 
-  const { id: liquor } = await write("/products", { kind: "liquor", name: "History correction liquor", barcodes: [] });
-  await write(`/liquor/${liquor}/opening-stock`, { opened: 0, unopened: 1, costsMinor: [10000] });
-  const { bottles: [bottle] } = await read(`/liquor/${liquor}`);
-  await write(`/liquor/bottles/${bottle.id}/corrections`, {
-    action: "set-cost", costMinor: 11000, revision: bottle.revision, reason: "Found receipt",
-  }, editor.request);
-
   await signIn({ admin: true, name: "Renamed editor", subject: editor.subject });
   const { events }: HistoryEventPage = await read(`/history/events?range=24h&by=${editor.accountId}`);
   expect(events.map(({ kind, id, actorName }) => ({ kind, id, actorName }))).toEqual([
-    { kind: "bottle-cost-corrected", id: bottle.id, actorName: "History editor" },
     { kind: "price-correction", id: price.id, actorName: "History editor" },
     { kind: "stock-count-correction", id: countId, actorName: "History editor" },
   ]);
   expect(events.every(({ at, recordedAt }) => at === recordedAt)).toBe(true);
-  expect(new Date(events[2]!.effectiveAt!).toISOString()).toBe(countedAt);
+  expect(new Date(events[1]!.effectiveAt!).toISOString()).toBe(countedAt);
   expect(await read(`/stock-counts/${countId}`)).toMatchObject({ items: [{ quantity: 3, corrections: [{ previousQuantity: 4 }] }] });
   expect(await read(`/products/${productId}/prices`)).toMatchObject([
     { amountMinor: 2600, corrections: [{ previousEffectiveDate: enteredPriceDate, previousAmountMinor: 2500 }] },
   ]);
-  expect(await read(`/liquor/${liquor}`)).toMatchObject({ bottles: [{ costMinor: 11000, history: [{ previous: { costMinor: 10000 } }] }] });
   const history: InventoryHistory = await read("/history?range=7");
   const steps = new Set(history.points.filter(({ hasEvent }) => hasEvent).map(({ at }) => at));
   expect(events.every(({ at }) => !steps.has(at))).toBe(true);
@@ -150,11 +141,12 @@ test.skipIf(!client)("filters events by liquor and catalogue tags before paginat
   const [line] = await client!`insert into klokkylen.record_lines (record_id, position, product_id, quantity)
     values (${mixed!.id}, 0, ${liquor!.id}, 1), (${mixed!.id}, 1, ${beer!.id}, 1), (${beerOnly!.id}, 0, ${beer!.id}, 1)
     returning id`;
-  const [bottle] = await client!`insert into klokkylen.liquor_bottles
-    (product_id, stock_purchase_id, stock_purchase_line_id, arrived_at, opened_at, emptied_at)
-    values (${liquor!.id}, ${mixed!.id}, ${line!.id}, ${at}, ${openedAt}, ${emptiedAt}) returning id`;
-  const [arrival] = await client!`insert into klokkylen.liquor_bottles (product_id, arrived_at)
-    values (${liquor!.id}, ${at}) returning id`;
+  const [bottle] = await client!`insert into klokkylen.liquor_bottles (product_id, record_line_id, cost_minor, volume_ml)
+    values (${liquor!.id}, ${line!.id}, 20000, 700) returning id`;
+  const [opening, emptying] = await client!`insert into klokkylen.records (kind, effective_at, recorded_at)
+    values ('bottle-opening', ${openedAt}, ${openedAt}), ('bottle-emptying', ${emptiedAt}, ${emptiedAt}) returning id`;
+  await client!`insert into klokkylen.record_lines (record_id, position, product_id, quantity, bottle_id)
+    values (${opening!.id}, 0, ${liquor!.id}, 0, ${bottle!.id}), (${emptying!.id}, 0, ${liquor!.id}, 0, ${bottle!.id})`;
   const [count] = await client!`insert into klokkylen.stock_counts (counted_at)
     select ${at}::timestamptz from generate_series(1, 26) returning id`;
   await client!`insert into klokkylen.stock_count_items (count_id, product_id, quantity)
@@ -166,23 +158,18 @@ test.skipIf(!client)("filters events by liquor and catalogue tags before paginat
     return (await response.json() as HistoryEventPage).events.map(({ id }) => id).sort();
   }
 
-  expect(await eventIdsAt({ scope: "liquor" })).toEqual([mixed!.id, arrival!.id].sort());
+  expect(await eventIdsAt({ scope: "liquor" })).toEqual([mixed!.id]);
   expect(await eventIdsAt({ tags: "History Lager" })).toEqual([mixed!.id, beerOnly!.id, count!.id].sort());
   expect(await eventIdsAt({ scope: "liquor", tags: "history lager" })).toEqual([]);
-  expect(await eventIdsAt({ scope: "liquor", tags: "history sprit" })).toEqual([mixed!.id, arrival!.id].sort());
+  expect(await eventIdsAt({ scope: "liquor", tags: "history sprit" })).toEqual([mixed!.id]);
   const scoped = await app.request(`/api/history/events?scope=liquor&range=7&products=${liquor!.id}`);
   expect(scoped.status).toBe(200);
   const page = await scoped.json() as HistoryEventPage;
-  expect(page.events.filter((event) => event.id === bottle!.id)).toMatchObject([
-    { kind: "bottle-empty" }, { kind: "bottle-open" },
+  expect(page.events.filter((event) => event.id === opening!.id || event.id === emptying!.id)).toMatchObject([
+    { kind: "bottle-empty", id: emptying!.id }, { kind: "bottle-open", id: opening!.id },
   ]);
-  expect(page.events.some(({ kind, id }) => kind === "bottle-arrival" && id === arrival!.id)).toBe(true);
   expect(page.events.every(({ kind }) => liquorHistoryEventKinds.some((liquorKind) => liquorKind === kind))).toBe(true);
 
-  const [otherLiquor] = await client!`insert into klokkylen.products (name, kind)
-    values ('History liquor reserve', 'liquor') returning id`;
-  await client!`insert into klokkylen.liquor_bottles (product_id, arrived_at, opened_at)
-    values (${otherLiquor!.id}, ${at}, ${openedAt})`;
   const [price] = await client!`insert into klokkylen.selling_prices (product_id, basis, price_basis, effective_date, amount_minor)
     values (${liquor!.id}, 'liquor', 'per-equivalent-shot', '2025-01-01', 2000) returning id`;
   await client!`insert into klokkylen.selling_prices (product_id, price_basis, effective_date, amount_minor)
@@ -190,21 +177,16 @@ test.skipIf(!client)("filters events by liquor and catalogue tags before paginat
   const priceEvents = await app.request("/api/history/events?range=all&scope=liquor&kind=price&from=2025-01-01&through=2025-01-01");
   expect(priceEvents.status).toBe(200);
   expect((await priceEvents.json() as HistoryEventPage).events).toMatchObject([{ kind: "price", id: price!.id }]);
-  await client!`insert into klokkylen.liquor_bottle_history (bottle_id, revision, action, previous)
-    values (${bottle!.id}, 2, 'restore', ${client!.json({ emptiedAt })})`;
-
   const response = await app.request("/api/history/events?" + new URLSearchParams({
     range: "all", productId: liquor!.id,
   }));
   expect(response.status).toBe(200);
   const productPage = await response.json() as HistoryEventPage;
-  expect(productPage.total).toBe(6);
+  expect(productPage.total).toBe(4);
   expect(productPage.events.map(({ kind, id }) => ({ kind, id }))).toEqual(expect.arrayContaining([
     { kind: "stock-purchase", id: mixed!.id },
-    { kind: "bottle-arrival", id: arrival!.id },
-    { kind: "bottle-open", id: bottle!.id },
-    { kind: "bottle-empty", id: bottle!.id },
-    { kind: "bottle-empty-restored", id: bottle!.id },
+    { kind: "bottle-open", id: opening!.id },
+    { kind: "bottle-empty", id: emptying!.id },
     { kind: "price", id: price!.id },
   ]));
   const taggedLiquor = await app.request("/api/history/events?" + new URLSearchParams({
@@ -263,17 +245,15 @@ test.skipIf(!client)("combines selected actors, actions, products and free text"
   const at = "2026-01-23T12:05:21Z";
   const [gin, rum] = await client!`insert into klokkylen.products (name, kind)
     values ('History gin', 'liquor'), ('History rum', 'liquor') returning id`;
-  const [first, second, someoneElse, legacy] = await client!`insert into klokkylen.liquor_bottles
-    (product_id, arrived_at, opened_at) values
-    (${gin!.id}, '2026-01-23T12:00:00Z', ${at}), (${rum!.id}, '2026-01-23T12:00:00Z', ${at}),
-    (${gin!.id}, '2026-01-23T12:00:00Z', ${at}), (${gin!.id}, '2026-01-23T12:00:00Z', ${at}) returning id`;
-  await client!`insert into klokkylen.liquor_bottle_history (bottle_id, revision, action, previous, account_id, recorded_by)
-    values (${first!.id}, 1, 'open', '{}', ${liam.accountId}, null),
-      (${second!.id}, 1, 'open', '{}', ${liam.accountId}, null),
-      (${someoneElse!.id}, 1, 'open', '{}', ${other.accountId}, null),
-      (${legacy!.id}, 1, 'open', '{}', null, 'Liam History')`;
-  const [arrival] = await client!`insert into klokkylen.liquor_bottles (product_id, arrived_at, account_id)
-    values (${gin!.id}, ${at}, ${liam.accountId}) returning id`;
+  const [arrival, first, second, someoneElse, legacy] = await client!`insert into klokkylen.records
+    (kind, effective_at, recorded_at, account_id, actor_name) values
+    ('stock-purchase', ${at}, ${at}, ${liam.accountId}, null),
+    ('bottle-opening', ${at}, ${at}, ${liam.accountId}, null), ('bottle-opening', ${at}, ${at}, ${liam.accountId}, null),
+    ('bottle-opening', ${at}, ${at}, ${other.accountId}, null), ('bottle-opening', ${at}, ${at}, null, 'Liam History')
+    returning id`;
+  await client!`insert into klokkylen.record_lines (record_id, position, product_id, quantity) values
+    (${arrival!.id}, 0, ${gin!.id}, 700), (${first!.id}, 0, ${gin!.id}, 0), (${second!.id}, 0, ${rum!.id}, 0),
+    (${someoneElse!.id}, 0, ${gin!.id}, 0), (${legacy!.id}, 0, ${gin!.id}, 0)`;
   const renamed = await signIn({ admin: true, name: "Liam Renamed", subject: liam.subject });
   const unused = await signIn({ admin: true, name: "History admin with no events" });
   await client!`delete from klokkylen.sessions where account_id = ${unused.accountId}`;
@@ -302,6 +282,6 @@ test.skipIf(!client)("combines selected actors, actions, products and free text"
     .toEqual([first!.id, second!.id].sort());
   expect((await events([["by", liam.accountId], ["by", "name:Liam History"], ["products", gin!.id]]))
     .map(({ id }) => id).sort()).toEqual([first!.id, legacy!.id].sort());
-  expect((await events([["by", liam.accountId], ["products", gin!.id], ["products", rum!.id], ["actions", "bottle-arrival"]]))
+  expect((await events([["by", liam.accountId], ["products", gin!.id], ["products", rum!.id], ["actions", "stock-purchase"]]))
     .map(({ id }) => id).sort()).toEqual([first!.id, second!.id, arrival!.id].sort());
 });

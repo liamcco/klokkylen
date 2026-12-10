@@ -18,7 +18,7 @@ const saved: StockPurchase = {
   backdatingReason: null, voidedAt: null, voidedBy: null, voidReason: null,
   receiptTotalMinor: null, pantMinor: null, returnedPantMinor: 0, note: null,
   lines: [{ id: crypto.randomUUID(), productId, quantity: 2, unitsPerPack: null, netAmountMinor: 2000, pantMinor: 400, note: null }],
-  movements: [{ productId, quantity: 2, unitCostMinor: 1000, balanceBefore: 0, balanceAfter: 2, averageCostAfterMinor: 1000 }],
+  movements: [{ productId, bottleId: null, quantity: 2, unitCostMinor: 1000, balanceBefore: 0, balanceAfter: 2, averageCostAfterMinor: 1000 }],
 };
 
 test("a malformed successful save keeps the operation key for the retry", async () => {
@@ -93,6 +93,7 @@ test.skipIf(!available)("a receipt saved from the browser lists, reads back and 
     const later = new Date(Date.now() + 10 * 60_000).toISOString();
     await expect(saveStockPurchase({ effectiveAt: later, lines: [{ productId, quantity: 1, netAmountMinor: 100 }] }))
       .rejects.toMatchObject({ status: 400, code: "FUTURE_EFFECTIVE_TIME", message: expect.stringContaining("fem minuter") });
+    // Liquor arrives as bottles of the product's volume, so a liquor product without one is refused.
     const { id: liquor } = await catalogueRequest<{ id: string }>("", jsonRequest("POST", {
       name: "Snaps " + crypto.randomUUID(), kind: "liquor", barcodes: [], initialPrice: { amountMinor: 0, effectiveDate: "2025-01-01" },
     }));

@@ -13,9 +13,8 @@ export const historyRangeLabels: Record<HistoryRange, string> = {
 };
 
 export const historyEventKinds = [
-  "stock-purchase", "stock-count", "price", "bottle-arrival", "bottle-open", "bottle-empty",
+  "stock-purchase", "stock-count", "price", "bottle-open", "bottle-empty",
   "stock-count-correction", "price-correction", "report-superseded",
-  "bottle-open-reversed", "bottle-empty-restored", "bottle-empty-corrected", "bottle-cost-corrected", "bottle-removed",
 ] as const;
 
 export type HistoryEventKind = typeof historyEventKinds[number];
@@ -24,17 +23,11 @@ export const historyEventLabels: Record<HistoryEventKind, string> = {
   "stock-purchase": "Inköp",
   "stock-count": "Inventering",
   price: "Prisändring",
-  "bottle-arrival": "Flaska registrerad i lager",
   "bottle-open": "Flaska öppnad",
   "bottle-empty": "Flaska tömd",
-  "bottle-open-reversed": "Öppning ångrad",
-  "bottle-empty-restored": "Tömning ångrad",
   "stock-count-correction": "Inventering korrigerad",
   "price-correction": "Prisändring korrigerad",
   "report-superseded": "Slutrapport ersatt",
-  "bottle-empty-corrected": "Tömning korrigerad",
-  "bottle-cost-corrected": "Flaskans inköpspris korrigerat",
-  "bottle-removed": "Flaska borttagen",
 };
 
 export const liquorHistoryEventKinds = historyEventKinds.filter((kind) =>

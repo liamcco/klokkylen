@@ -87,10 +87,11 @@ function Movements({ movements, catalogue, inline }: {
   const names = new Map(catalogue.products.map(({ id, name }) => [id, name]));
   return <Disclosure inline={inline} label="Lagersaldo" summaryClassName="cursor-pointer font-medium">
     <ul className="mt-2 grid gap-2">
-      {movements.map(({ productId, quantity, balanceBefore, balanceAfter, averageCostAfterMinor }, index) => <li key={index}>
+      {movements.map(({ productId, bottleId, quantity, balanceBefore, balanceAfter, averageCostAfterMinor }, index) => <li key={index}>
         <strong className="wrap-anywhere">{names.get(productId) ?? productId}</strong>
-        <p className="tabular-nums">{balanceBefore} → {balanceAfter} i lager ({quantity > 0 ? "+" : ""}{quantity})
-          {" · "}Snittkostnad {formatPrice(averageCostAfterMinor)}
+        {/* Liquor moves in ml, one movement per bottle. */}
+        <p className="tabular-nums">{balanceBefore} → {balanceAfter}{bottleId ? " ml" : ""} i lager ({quantity > 0 ? "+" : ""}{quantity})
+          {" · "}Snittkostnad {formatPrice(averageCostAfterMinor)}{bottleId ? " per ml" : ""}
           {balanceAfter < 0 && <span className="font-medium text-destructive"> · Negativt saldo</span>}</p>
       </li>)}
     </ul>

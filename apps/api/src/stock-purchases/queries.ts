@@ -58,8 +58,8 @@ export async function stockPurchaseDetails(db: PostgresJsDatabase, id: string): 
     .innerJoin(purchaseReceiptLines, eq(purchaseReceiptLines.recordLineId, recordLines.id))
     .where(eq(recordLines.recordId, id))
     .orderBy(asc(recordLines.position));
-  const movements = (await recordMovements(db, id)).map(({ productId, quantity, unitCostMinor, balanceAfter, averageCostAfterMinor }) => ({
-    productId, quantity, unitCostMinor, balanceBefore: balanceAfter - quantity, balanceAfter, averageCostAfterMinor,
+  const movements = (await recordMovements(db, id)).map(({ productId, bottleId, quantity, unitCostMinor, balanceAfter, averageCostAfterMinor }) => ({
+    productId, bottleId, quantity, unitCostMinor, balanceBefore: balanceAfter - quantity, balanceAfter, averageCostAfterMinor,
   }));
 
   const { note, accountId, savedBy, backdatingReason, voidedAt, voidedBy, voidReason, receiptTotalMinor, pantMinor, returnedPantMinor } = record;

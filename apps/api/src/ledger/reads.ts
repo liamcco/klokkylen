@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, inArray, lte, sql, type SQLWrapper } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type { InventoryTransaction } from "../inventory/transaction";
-import { productBalances, stockMovements } from "../db/schema";
+import { liquorBottles, productBalances, stockMovements } from "../db/schema";
 import { emptyRunning, type Running } from "./running";
 
 /** Reads work on their own or inside the inventory transaction of a command. */
@@ -17,6 +17,8 @@ const movementFields = {
   unitCostMinor: stockMovements.unitCostMinor,
   balanceAfter: stockMovements.balanceAfter,
   averageCostAfterMinor: stockMovements.averageCostAfterMinor,
+  bottleId: stockMovements.bottleId,
+  bottleRemainingAfterMl: stockMovements.bottleRemainingAfterMl,
 };
 
 export type LedgerMovement = {
@@ -29,6 +31,9 @@ export type LedgerMovement = {
   unitCostMinor: number;
   balanceAfter: number;
   averageCostAfterMinor: number;
+  /** The liquor bottle moved, in ml, and the ml it has left after the movement. */
+  bottleId: string | null;
+  bottleRemainingAfterMl: number | null;
 };
 
 /** Ledger order: effective time, precedence (a count overrides arrivals), recorded time, record ID, then line. */
@@ -63,6 +68,27 @@ export async function balanceAt(db: LedgerReader, productId: string, at: Date): 
     .orderBy(...ledgerOrder.map((column) => desc(column)))
     .limit(1);
   return last ?? emptyRunning;
+}
+
+/** A liquor bottle's remaining ml after its last movement at or before the given time. */
+export async function bottleRemainingAt(db: LedgerReader, bottleId: string, at: Date): Promise<number> {
+  const [last] = await db.select({ remainingMl: stockMovements.bottleRemainingAfterMl }).from(stockMovements)
+    .where(and(eq(stockMovements.bottleId, bottleId), lte(stockMovements.effectiveAt, at)))
+    .orderBy(...ledgerOrder.map((column) => desc(column)))
+    .limit(1);
+  return last?.remainingMl ?? 0;
+}
+
+/** A liquor product's bottles with their cost, volume, cached remaining ml and opened time, oldest Inköp line first. */
+export function productBottles(db: LedgerReader, productId: string) {
+  return db.select({
+    id: liquorBottles.id,
+    recordLineId: liquorBottles.recordLineId,
+    costMinor: liquorBottles.costMinor,
+    volumeMl: liquorBottles.volumeMl,
+    remainingMl: liquorBottles.remainingMl,
+    openedAt: liquorBottles.openedAt,
+  }).from(liquorBottles).where(eq(liquorBottles.productId, productId)).orderBy(asc(liquorBottles.recordLineId), asc(liquorBottles.id));
 }
 
 /** A product's movements in ledger order. */

@@ -1,7 +1,9 @@
 import { inArray } from "drizzle-orm";
 import { maxStockQuantity } from "@klokkylen/contracts/stock-counts";
 import type { StockPurchaseInput } from "@klokkylen/contracts/stock-purchase-wire";
-import { canPant, defaultCanPantMinor, isStockPurchaseProduct, stockPurchaseUnits } from "@klokkylen/contracts/stock-purchases";
+import {
+  canPant, defaultCanPantMinor, isStockPurchaseProduct, maxLiquorBottlesPerLine, stockPurchaseUnits,
+} from "@klokkylen/contracts/stock-purchases";
 import { updatePurchasePriceDefaults } from "../catalogue/purchase-price-default";
 import { products, purchaseReceiptLines, purchaseReceipts } from "../db/schema";
 import { RequestError } from "../http-input";
@@ -13,11 +15,12 @@ import { resolveSupplier } from "../suppliers/suppliers";
 /** Saves an Inköp: posts its arrivals to the stock ledger and keeps the receipt details. Returns the record ID. */
 export async function saveStockPurchase(tx: InventoryTransaction, input: StockPurchaseInput, accountId: string | null) {
   const productIds = [...new Set(input.lines.map(({ productId }) => productId))];
-  const registered = await tx.select({ id: products.id, kind: products.kind, container: products.container })
+  const registered = await tx.select({ id: products.id, kind: products.kind, container: products.container, volumeMl: products.volumeMl })
     .from(products).where(inArray(products.id, productIds));
   if (registered.length !== productIds.length) throw new RequestError("Choose a registered drink for each line.");
-  if (!registered.every(isStockPurchaseProduct)) throw new RequestError("An Inköp can only record drinks sold by the can or bottle.");
+  if (!registered.every(isStockPurchaseProduct)) throw new RequestError("Enter the bottle volume of a liquor product before buying it.");
   const cans = new Set(registered.filter(({ container }) => container === "can").map(({ id }) => id));
+  const bottleVolumes = new Map(registered.flatMap(({ id, kind, volumeMl }) => kind === "liquor" && volumeMl ? [[id, volumeMl]] : []));
 
   const lines = input.lines.map((line) => {
     if (!cans.has(line.productId) && line.pantPerCanMinor !== null) throw new RequestError("Pant applies only to cans.");
@@ -25,7 +28,11 @@ export async function saveStockPurchase(tx: InventoryTransaction, input: StockPu
       ? canPant(line, line.pantPerCanMinor ?? (input.pantMinor === null ? defaultCanPantMinor : 0))
       : null;
     if (pantMinor !== null && pantMinor > maxStockQuantity) throw new RequestError("The pant amount on a line is too large.");
-    return { ...line, units: stockPurchaseUnits(line), pantMinor };
+    const units = stockPurchaseUnits(line);
+    if (bottleVolumes.has(line.productId) && units > maxLiquorBottlesPerLine) {
+      throw new RequestError(`Enter at most ${maxLiquorBottlesPerLine} liquor bottles on a line.`);
+    }
+    return { ...line, units, pantMinor };
   });
 
   const posted = await post(tx, {
@@ -35,9 +42,13 @@ export async function saveStockPurchase(tx: InventoryTransaction, input: StockPu
     note: input.note,
     accountId,
     supplierId: await resolveSupplier(tx, input.supplier),
-    lines: lines.map(({ productId, units, netAmountMinor, note }) => ({
-      productId, quantity: units, unitCostMinor: netAmountMinor / units, note,
-    })),
+    // Each liquor unit is a bottle at its share of the line amount.
+    lines: lines.map(({ productId, units, netAmountMinor, note }) => {
+      const volumeMl = bottleVolumes.get(productId);
+      return volumeMl
+        ? { productId, note, bottles: { count: units, volumeMl, costMinor: netAmountMinor / units } }
+        : { productId, quantity: units, unitCostMinor: netAmountMinor / units, note };
+    }),
   });
   const { receiptTotalMinor, pantMinor, returnedPantMinor } = input;
   await tx.insert(purchaseReceipts).values({ recordId: posted.id, receiptTotalMinor, pantMinor, returnedPantMinor });

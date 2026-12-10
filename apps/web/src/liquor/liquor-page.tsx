@@ -1,25 +1,27 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ChevronRight, History, ScanBarcode } from "lucide-react";
 import { useState } from "react";
-import type { LiquorProduct } from "@klokkylen/contracts/liquor";
+import type { Product } from "@klokkylen/contracts/catalogue";
+import type { LiquorBottle, LiquorProduct } from "@klokkylen/contracts/liquor";
 import { pageQueryRefresh } from "~/shared/page-query";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button, buttonVariants } from "~/shared/ui/button";
 import { AppDialog } from "~/shared/ui/dialog";
-import { Label } from "~/shared/ui/label";
-import { NativeSelect, NativeSelectOption } from "~/shared/ui/native-select";
 import { ProductScanner } from "~/catalogue/product-scanner";
 import { ProductArt } from "~/fridge/drink-art";
-import { liquorProductsQuery, useLiquorSave } from "./api";
-import { EmptyForm, LiquorStockForm } from "./forms";
-import { formatBottleCount } from "./format";
+import { liquorBottlesQuery, liquorProductsQuery } from "./api";
+import { EmptyForm, VoidForm } from "./forms";
+import { fillPercent, formatBottleCount, formatCentilitres } from "./format";
+import { bottleActionOptions, voidBottleActionOptions } from "./mutations";
 
-function BottleCounts({ opened, unopened }: Pick<LiquorProduct, "opened" | "unopened">) {
+function BottleCounts({ opened, unopened, remainingMl }: Pick<LiquorProduct, "opened" | "unopened" | "remainingMl">) {
   return <span className="block text-sm text-muted-foreground tabular-nums">
     {formatBottleCount(opened, "opened")}
     <span aria-hidden="true"> · </span><span className="sr-only">, </span>
     {formatBottleCount(unopened, "unopened")}
+    <span aria-hidden="true"> · </span><span className="sr-only">, </span>
+    {formatCentilitres(remainingMl)} kvar
   </span>;
 }
 
@@ -32,7 +34,7 @@ function LiquorRow({ product, onSelect }: { product: LiquorProduct; onSelect?: (
     <span className="min-w-0 flex-1">
       <span className="block text-lg font-semibold wrap-anywhere">{product.name}</span>
       {onSelect
-        ? <BottleCounts opened={product.opened} unopened={product.unopened} />
+        ? <BottleCounts opened={product.opened} unopened={product.unopened} remainingMl={product.remainingMl} />
         : <span className="block text-sm text-muted-foreground">Visa historik</span>}
     </span>
     <ChevronRight aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
@@ -52,12 +54,37 @@ function LiquorHistoryLink({ productId }: { productId: string }) {
   </Link>;
 }
 
+const statusLabels: Record<LiquorBottle["status"], string> = { unopened: "Oöppnad", opened: "Öppnad", empty: "Tom" };
+
+function BottleLevel({ bottle }: { bottle: LiquorBottle }) {
+  const percent = fillPercent(bottle.remainingMl, bottle.volumeMl);
+  return <div className="grid gap-1">
+    <div role="meter" aria-label="Kvar i flaskan" aria-valuemin={0} aria-valuemax={bottle.volumeMl} aria-valuenow={Math.max(bottle.remainingMl, 0)}
+      aria-valuetext={`${formatCentilitres(Math.max(bottle.remainingMl, 0))} av ${formatCentilitres(bottle.volumeMl)}`}
+      className="h-2 overflow-hidden rounded-full bg-muted">
+      <div className="h-full bg-[#865432]" style={{ width: `${percent}%` }} />
+    </div>
+    <span className="text-sm text-muted-foreground tabular-nums">
+      {statusLabels[bottle.status]} · {formatCentilitres(Math.max(bottle.remainingMl, 0))} av {formatCentilitres(bottle.volumeMl)}
+    </span>
+  </div>;
+}
+
+type BottleTask =
+  | { kind: "empty"; bottle: LiquorBottle; initial: Date }
+  | { kind: "void"; recordId: string; label: string };
+
 function LiquorDetail({ product, onClose }: { product: LiquorProduct; onClose: () => void }) {
   const { id, name, imageUrl, opened, unopened } = product;
-  const [emptyingStart, setEmptyingStart] = useState<Date | null>(null);
-  const closeEmptyForm = () => setEmptyingStart(null);
-  const save = useLiquorSave(`/${id}/actions`, closeEmptyForm);
+  const queryClient = useQueryClient();
+  const bottles = useQuery(liquorBottlesQuery(id));
+  const [task, setTask] = useState<BottleTask | null>(null);
+  const closeTask = () => setTask(null);
+  const action = useMutation(bottleActionOptions(queryClient));
+  const voidAction = useMutation(voidBottleActionOptions(queryClient));
   const inStock = opened + unopened > 0;
+  const shown = bottles.data?.bottles.filter(({ status, emptyingId }) => status !== "empty" || emptyingId) ?? [];
+  const busy = action.isPending || voidAction.isPending;
 
   return <AppDialog open centered onClose={onClose} title={name}>
     <div className="grid gap-4 pb-5">
@@ -66,42 +93,55 @@ function LiquorDetail({ product, onClose }: { product: LiquorProduct; onClose: (
           <ProductArt container="bottle" imageUrl={imageUrl} className="h-full max-w-full" />
         </div>
         <div role="status">
-          {inStock ? <BottleCounts opened={opened} unopened={unopened} />
+          {inStock ? <BottleCounts opened={opened} unopened={unopened} remainingMl={product.remainingMl} />
             : <span className="text-sm font-medium">Inga flaskor i lager.</span>}
         </div>
       </div>
-      {!emptyingStart && <div className="flex flex-wrap gap-2 border-t pt-3">
-        {inStock && <>
-          <Button className="h-11" variant="outline" disabled={!unopened || save.isPending}
-            onClick={() => save.mutate(() => ({ action: "open" }))}>Öppna</Button>
-          <Button className="h-11" variant="outline" disabled={save.isPending}
-            onClick={() => { save.reset(); setEmptyingStart(new Date()); }}>Töm</Button>
-        </>}
-        <LiquorHistoryLink productId={id} />
+      {bottles.isPending && <p role="status" className="text-sm text-muted-foreground">Läser in flaskorna…</p>}
+      {bottles.isError && <Alert variant="destructive"><AlertTitle>{bottles.error.message}</AlertTitle></Alert>}
+      {task?.kind === "empty" && <div className="border-t pt-3">
+        <EmptyForm initial={task.initial} save={action} onClose={closeTask} onSubmit={(effectiveAt) =>
+          action.mutate({ bottleId: task.bottle.id, kind: "bottle-emptying", body: { effectiveAt } }, { onSuccess: closeTask })} />
       </div>}
-      {emptyingStart && <div className="border-t pt-3">
-        <EmptyForm initial={emptyingStart} save={save} onClose={closeEmptyForm} onSubmit={(emptiedAt) =>
-          save.mutate(() => ({ action: "empty", emptiedAt }))} />
+      {task?.kind === "void" && <div className="border-t pt-3">
+        <VoidForm label={task.label} save={voidAction} onClose={closeTask} onSubmit={(reason) =>
+          voidAction.mutate({ id: task.recordId, reason }, { onSuccess: closeTask })} />
       </div>}
-      {!emptyingStart && save.error && <Alert variant="destructive"><AlertTitle>{save.error.message}</AlertTitle></Alert>}
+      {!task && shown.length > 0 && <ul className="grid gap-3 border-t pt-3">
+        {shown.map((bottle, index) => <li key={bottle.id} className="grid gap-2">
+          <span className="font-medium">Flaska {index + 1}</span>
+          <BottleLevel bottle={bottle} />
+          <div className="flex flex-wrap gap-2">
+            {bottle.status === "unopened" && <Button className="h-11" variant="outline" disabled={busy}
+              onClick={() => action.mutate({ bottleId: bottle.id, kind: "bottle-opening" })}>Öppna</Button>}
+            {bottle.status !== "empty" && <Button className="h-11" variant="outline" disabled={busy}
+              onClick={() => { action.reset(); setTask({ kind: "empty", bottle, initial: new Date() }); }}>Töm</Button>}
+            {bottle.emptyingId && <Button className="h-11" variant="ghost" disabled={busy}
+              onClick={() => { voidAction.reset(); setTask({ kind: "void", recordId: bottle.emptyingId!, label: "Makulera tömningen" }); }}>
+              Makulera tömningen</Button>}
+            {bottle.status === "opened" && bottle.openingId && <Button className="h-11" variant="ghost" disabled={busy}
+              onClick={() => { voidAction.reset(); setTask({ kind: "void", recordId: bottle.openingId!, label: "Makulera öppningen" }); }}>
+              Makulera öppningen</Button>}
+          </div>
+        </li>)}
+      </ul>}
+      {!task && <div className="flex flex-wrap gap-2 border-t pt-3"><LiquorHistoryLink productId={id} /></div>}
+      {!task && action.error && <Alert variant="destructive"><AlertTitle>{action.error.message}</AlertTitle></Alert>}
     </div>
   </AppDialog>;
 }
 
-type ScannedLiquor = Pick<LiquorProduct, "id" | "name">;
+type ScannedLiquor = Pick<Product, "id" | "name" | "barcodes">;
 type LiquorDialog =
   | { kind: "scan" }
   | { kind: "detail"; id: string }
-  | { kind: "out-of-stock" | "count"; product: ScannedLiquor }
+  | { kind: "out-of-stock"; product: ScannedLiquor }
   | { kind: "unknown"; barcode: string };
 
 export function LiquorPage() {
   const liquor = useQuery({ ...liquorProductsQuery, refetchInterval: pageQueryRefresh.refetchInterval });
   const present = liquor.data?.filter(({ opened, unopened }) => opened + unopened > 0) ?? [];
   const previouslyStocked = liquor.data?.filter(({ opened, unopened, hasPastStock }) => hasPastStock && opened + unopened === 0) ?? [];
-  const needsOpeningStock = liquor.data?.filter(({ hasOpeningStock, hasBottleHistory }) => !hasOpeningStock && !hasBottleHistory) ?? [];
-  const [recordOpening, setRecordOpening] = useState(false);
-  const [openingProduct, setOpeningProduct] = useState("");
   const [dialog, setDialog] = useState<LiquorDialog | null>(null);
   const detail = dialog?.kind === "detail" ? liquor.data?.find(({ id }) => id === dialog.id) : undefined;
   const closeDialog = () => setDialog(null);
@@ -109,11 +149,6 @@ export function LiquorPage() {
   function showBottles(product: ScannedLiquor) {
     const inStock = present.some(({ id }) => id === product.id);
     setDialog(inStock ? { kind: "detail", id: product.id } : { kind: "out-of-stock", product });
-  }
-
-  function closeOpeningStock() {
-    setRecordOpening(false);
-    setOpeningProduct("");
   }
 
   return <>
@@ -126,9 +161,6 @@ export function LiquorPage() {
         <Button variant="outline" aria-haspopup="dialog" disabled={!liquor.data} onClick={() => setDialog({ kind: "scan" })}>
           <ScanBarcode aria-hidden="true" /> Skanna
         </Button>
-        {needsOpeningStock.length > 0 && !recordOpening && (
-          <Button variant="outline" onClick={() => setRecordOpening(true)}>Registrera ingångslager</Button>
-        )}
       </div>
     </header>
     {liquor.isPending && <p role="status" className="text-sm text-muted-foreground">Läser in sprit…</p>}
@@ -138,20 +170,8 @@ export function LiquorPage() {
     </Alert>}
     {liquor.data && !present.length && <p className="text-sm text-muted-foreground">Inga spritflaskor i lager.</p>}
     {present.length > 0 && <ul className="divide-y overflow-hidden rounded-xl border bg-card">
-      {present.map((product) => <LiquorRow key={product.id} product={product} onSelect={() => showBottles(product)} />)}
+      {present.map((product) => <LiquorRow key={product.id} product={product} onSelect={() => setDialog({ kind: "detail", id: product.id })} />)}
     </ul>}
-    {recordOpening && <section aria-labelledby="opening-stock-heading" className="mt-4 grid gap-4 rounded-xl border bg-card p-4 sm:p-5">
-      <h2 id="opening-stock-heading" className="text-lg font-semibold">Ingångslager</h2>
-      <Label className="grid w-fit gap-2">Spritprodukt
-        <NativeSelect value={openingProduct} onChange={(event) => setOpeningProduct(event.target.value)}>
-          <NativeSelectOption value="">Välj en produkt</NativeSelectOption>
-          {needsOpeningStock.map(({ id, name }) => <NativeSelectOption key={id} value={id}>{name}</NativeSelectOption>)}
-        </NativeSelect>
-      </Label>
-      {needsOpeningStock.some(({ id }) => id === openingProduct)
-        ? <LiquorStockForm key={openingProduct} id={openingProduct} opening onClose={closeOpeningStock} onSave={closeOpeningStock} />
-        : <Button className="w-fit" type="button" variant="outline" onClick={closeOpeningStock}>Avbryt</Button>}
-    </section>}
     {previouslyStocked.length > 0 && <section aria-labelledby="previous-liquor-heading" className="mt-6">
       <h2 id="previous-liquor-heading" className="mb-2 text-lg font-semibold">Tidigare i lager</h2>
       <ul className="divide-y overflow-hidden rounded-xl border bg-card">
@@ -163,16 +183,15 @@ export function LiquorPage() {
       onDone={closeDialog} onScan={showBottles} onUnknown={(barcode) => setDialog({ kind: "unknown", barcode })} />}
     {detail && <LiquorDetail key={detail.id} product={detail} onClose={closeDialog} />}
     {dialog?.kind === "out-of-stock" && <AppDialog open centered onClose={closeDialog} title={dialog.product.name}
-      description="Inga flaskor i lager. Vill du inventera?">
+      description="Inga flaskor i lager. Flaskor kommer in när du registrerar ett inköp.">
       <div className="dialog-actions flex-wrap">
         <LiquorHistoryLink productId={dialog.product.id} />
         <Button type="button" variant="outline" onClick={closeDialog}>Avbryt</Button>
-        <Button type="button" onClick={() => setDialog({ kind: "count", product: dialog.product })}>Inventera</Button>
+        <Link to="/admin/stock-records" className={buttonVariants()} search={dialog.product.barcodes[0]
+          ? { liquorBarcode: dialog.product.barcodes[0] } : { draft: "stock-purchase" }}>
+          Registrera inköp
+        </Link>
       </div>
-    </AppDialog>}
-    {dialog?.kind === "count" && <AppDialog open onClose={closeDialog} title={`Inventera ${dialog.product.name}`}>
-      <LiquorStockForm id={dialog.product.id} onClose={closeDialog}
-        onSave={() => setDialog({ kind: "detail", id: dialog.product.id })} />
     </AppDialog>}
     {dialog?.kind === "unknown" && <AppDialog open onClose={closeDialog} title="Okänd streckkod"
       description="Du kan lägga till spritprodukten när du registrerar inköpet.">

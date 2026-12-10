@@ -2,6 +2,7 @@ import { afterAll, expect, setSystemTime, test } from "bun:test";
 import postgres from "postgres";
 import type { StockCount } from "@klokkylen/contracts/stock-counts";
 import type { InventoryValuation } from "@klokkylen/contracts/valuation";
+import type { LiquorProductDetail } from "@klokkylen/contracts/liquor";
 import type { InventoryHistory } from "@klokkylen/contracts/history";
 import { createApp } from "../app";
 import { signedInAsAdmin } from "../auth/test-access";
@@ -22,18 +23,28 @@ async function post(path: string, body: object) {
   return (await response.json() as { id: string }).id;
 }
 
-// Liquor bottles are not on the stock ledger yet and an Inköp records unit drinks only, so tests add bottles directly.
-async function addBottles(productId: string, arrivedAt: string, costsMinor: number[]) {
-  for (const costMinor of costsMinor) {
-    await client!`insert into klokkylen.liquor_bottles (product_id, arrived_at, cost_minor)
-      values (${productId}, ${arrivedAt}, ${costMinor})`;
-  }
+/** Buys liquor bottles on an Inköp, each at its share of the line amount. */
+function buyBottles(productId: string, effectiveAt: string, count: number, netAmountMinor: number) {
+  return post("/stock-purchases", {
+    effectiveAt, lines: [{ productId, quantity: count, netAmountMinor }], backdatingReason: "Valuation test history",
+  });
+}
+
+async function bottlesOf(productId: string) {
+  const response = await app.request(`/api/liquor/${productId}`);
+  expect(response.status).toBe(200);
+  return (await response.json() as LiquorProductDetail).bottles;
+}
+
+async function emptyBottle(productId: string, effectiveAt: string) {
+  const bottle = (await bottlesOf(productId)).find(({ status }) => status !== "empty");
+  return post(`/liquor/bottles/${bottle!.id}/emptying`, { effectiveAt });
 }
 
 function register(amountMinor: number, kind: "unit" | "liquor" = "unit") {
   return post("/products", {
     name: "Valuation test " + crypto.randomUUID(), kind, barcodes: [],
-    ...(kind === "unit" && { container: "can", shelf: "beer" }),
+    ...(kind === "unit" ? { container: "can", shelf: "beer" } : { volumeMl: 700, alcoholByVolume: 40 }),
     ...(kind === "unit" && { initialPrice: { amountMinor, effectiveDate: "2001-01-01" } }),
   });
 }
@@ -98,8 +109,8 @@ integrationTest("values past stock using net costs, and effective selling prices
     { productId: drink, quantity: 2, netAmountMinor: 203, pantPerCanMinor: 10 },
   ];
   await post("/stock-purchases", { effectiveAt: arrivedAt, lines });
-  await addBottles(liquor, arrivedAt, [7750.5, 7750.5]);
-  await post(`/liquor/${liquor}/actions`, { action: "empty", emptiedAt: emptyAt });
+  await buyBottles(liquor, arrivedAt, 2, 15501);
+  await emptyBottle(liquor, emptyAt);
 
   expect(await valuation(openingAt)).toEqual(opening);
   expect(await valuation(arrivedAt)).toMatchObject({
@@ -151,11 +162,14 @@ integrationTest("values past stock using net costs, and effective selling prices
   });
 });
 
-integrationTest("values full liquor bottles whether opened or unopened and flags unknown costs", async () => {
+integrationTest("values liquor bottles at their own cost whether opened or unopened", async () => {
   expect((await app.request("/api/valuation?at=2001-02-30T12:00:00Z")).status).toBe(400);
   const before = await valuation();
   const liquor = await register(9000, "liquor");
-  await post(`/liquor/${liquor}/opening-stock`, { opened: 1, unopened: 2, costsMinor: [10000, null, 20000] });
+  await buyBottles(liquor, new Date(Date.now() - 120_000).toISOString(), 1, 10000);
+  await buyBottles(liquor, new Date(Date.now() - 120_000).toISOString(), 1, 20000);
+  const [first] = await bottlesOf(liquor);
+  await post(`/liquor/bottles/${first!.id}/opening`, {});
   // Compare against PostgreSQL's inventory clock even when the app host is behind it.
   setSystemTime(Date.now() - 60_000);
   try {
@@ -164,7 +178,7 @@ integrationTest("values full liquor bottles whether opened or unopened and flags
     expect(after).toMatchObject({
       drinkPurchaseValueMinor: before.drinkPurchaseValueMinor,
       liquorPurchaseValueMinor: before.liquorPurchaseValueMinor + 30000,
-      unknownCostBottles: before.unknownCostBottles + 1,
+      unknownCostBottles: before.unknownCostBottles,
       sellingValueMinor: before.sellingValueMinor,
     });
   } finally {
@@ -206,8 +220,8 @@ integrationTest("values cans and glass bottles together and estimates their prof
     countedAt: closedAt,
     items: [{ productId: can, quantity: 3 }, { productId: glassBottle, quantity: 3 }],
   });
-  await addBottles(liquor, openedAt, [10000, 10000]);
-  await post(`/liquor/${liquor}/actions`, { action: "empty", emptiedAt: closedAt });
+  await buyBottles(liquor, openedAt, 2, 20000);
+  await emptyBottle(liquor, closedAt);
 
   const after = await valuation();
   expect(after.inventory.drinks.purchaseValueMinor).toBeCloseTo(before.inventory.drinks.purchaseValueMinor + 900, 6);
@@ -219,7 +233,6 @@ integrationTest("values cans and glass bottles together and estimates their prof
     stockSize: before.inventory.liquor.stockSize + 10,
     purchaseValueMinor: before.inventory.liquor.purchaseValueMinor + 10000,
     sellingValueMinor: before.inventory.liquor.sellingValueMinor + 20000,
-    averagePurchasePriceMinor: 1000,
   });
   setSystemTime(Date.now() - 60_000);
   const history = await recent().finally(() => setSystemTime());

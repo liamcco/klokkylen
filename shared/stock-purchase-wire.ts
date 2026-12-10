@@ -134,6 +134,7 @@ export function isStockPurchaseSummary(value: unknown): value is StockPurchaseSu
 
 const isMovement: Check<StockMovement> = (value): value is StockMovement => hasFields<StockMovement>(value, {
   productId: isRecordId,
+  bottleId: nullable(isRecordId),
   quantity: isSignedQuantity,
   unitCostMinor: isCost,
   balanceBefore: isSignedQuantity,

@@ -1,9 +1,8 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, date, foreignKey, index, integer, jsonb, numeric, pgSchema, primaryKey, smallint, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { type AnyPgColumn, boolean, check, date, foreignKey, index, integer, jsonb, numeric, pgSchema, primaryKey, smallint, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { containers, productKinds, shelves } from "@klokkylen/contracts/catalogue";
 
 import type { StockCountDraftItem } from "@klokkylen/contracts/stock-counts";
-import type { StoredBottleAction, StoredBottleState } from "../liquor/storage";
 
 export const klokkylen = pgSchema("klokkylen");
 
@@ -16,7 +15,6 @@ export const inventoryOperations = klokkylen.table("inventory_operations", {
 
 export const productKind = klokkylen.enum("product_kind", productKinds);
 export const priceBasis = klokkylen.enum("price_basis", ["per-container", "per-equivalent-shot"]);
-export const bottleOrigin = klokkylen.enum("bottle_origin", ["stock-purchase", "opening-stock", "stock-count"]);
 export const shelf = klokkylen.enum("shelf", shelves);
 export const container = klokkylen.enum("container", containers);
 
@@ -159,55 +157,6 @@ export const stockCountCorrections = klokkylen.table("stock_count_corrections", 
   }),
 ]);
 
-export const liquorOpeningStock = klokkylen.table("liquor_opening_stock", {
-  productId: uuid("product_id").primaryKey().references(() => products.id),
-  accountId: uuid("account_id").references(() => accounts.id),
-  actorName: text("actor_name"),
-  recordedAt: timestamp("recorded_at", { withTimezone: true }).notNull().defaultNow(),
-});
-
-export const liquorBottles = klokkylen.table("liquor_bottles", {
-  id: uuid().defaultRandom().primaryKey(),
-  productId: uuid("product_id").notNull().references(() => products.id),
-  // Purchased bottles move to the stock ledger. Until then no bottle is created by an Inköp.
-  stockPurchaseId: uuid("stock_purchase_id"),
-  accountId: uuid("account_id").references(() => accounts.id),
-  actorName: text("actor_name"),
-  origin: bottleOrigin().notNull(),
-  removedStockPurchaseLineId: uuid("removed_stock_purchase_line_id"),
-  stockPurchaseLineId: uuid("stock_purchase_line_id"),
-  arrivedAt: timestamp("arrived_at", { withTimezone: true }).notNull(),
-  openedAt: timestamp("opened_at", { withTimezone: true }),
-  emptiedAt: timestamp("emptied_at", { withTimezone: true }),
-  costMinor: numeric("cost_minor", { mode: "number" }),
-  removedAt: timestamp("removed_at", { withTimezone: true }),
-  revision: integer().notNull().default(0),
-}, (table) => [
-  check("liquor_bottles_origin", sql`(${table.origin} = 'stock-purchase') = (${table.stockPurchaseId} is not null)
-    and (${table.stockPurchaseLineId} is null or ${table.stockPurchaseId} is not null)
-    and (${table.removedStockPurchaseLineId} is null or (${table.stockPurchaseId} is not null and ${table.stockPurchaseLineId} is null))`),
-  index("liquor_bottles_product_idx").on(table.productId, table.arrivedAt, table.id),
-  index("liquor_bottles_stock_purchase_line_idx").on(table.stockPurchaseLineId),
-  check("liquor_bottles_nonnegative_cost", sql`${table.costMinor} >= 0`),
-  check("liquor_bottles_chronology", sql`${table.openedAt} >= ${table.arrivedAt} and ${table.emptiedAt} >= coalesce(${table.openedAt}, ${table.arrivedAt})`),
-]);
-
-export const liquorBottleHistory = klokkylen.table("liquor_bottle_history", {
-  bottleId: uuid("bottle_id").notNull().references(() => liquorBottles.id),
-  revision: integer().notNull(),
-  action: text().$type<StoredBottleAction>().notNull(),
-  payloadVersion: integer("payload_version").$type<1>().notNull().default(1),
-  previous: jsonb().$type<StoredBottleState>().notNull(),
-  reason: text(),
-  recordedAt: timestamp("recorded_at", { withTimezone: true }).notNull().defaultNow(),
-  recordedBy: text("recorded_by"),
-  accountId: uuid("account_id").references(() => accounts.id),
-  actorName: text("actor_name"),
-}, (table) => [
-  primaryKey({ columns: [table.bottleId, table.revision] }),
-  check("liquor_bottle_history_payload_version", sql`${table.payloadVersion} = 1`),
-]);
-
 /** A CSK Hub member, identified by the verified issuer and subject from sign-in. */
 export const accounts = klokkylen.table("accounts", {
   id: uuid().defaultRandom().primaryKey(),
@@ -297,7 +246,7 @@ export const drinkWishes = klokkylen.table("drink_wishes", {
 // Stock ledger (ADR 0003). Only apps/api/src/ledger writes records, record lines, movements and balances.
 
 export const recordKind = klokkylen.enum("record_kind", [
-  "stock-purchase", "stock-count", "waste", "representation", "bottle-opening", "price", "sale",
+  "stock-purchase", "stock-count", "waste", "representation", "bottle-opening", "price", "sale", "bottle-emptying",
 ]);
 export const recordStatus = klokkylen.enum("record_status", ["saved", "void"]);
 
@@ -347,6 +296,8 @@ export const recordLines = klokkylen.table("record_lines", {
   /** The quantity the line states, in the product's stock unit. */
   quantity: integer().notNull(),
   unitCostMinor: numeric("unit_cost_minor", { mode: "number" }),
+  /** The liquor bottle the line acts on, such as the bottle an opening or emptying is for. */
+  bottleId: uuid("bottle_id").references((): AnyPgColumn => liquorBottles.id),
   note: text(),
 }, (table) => [
   unique("record_lines_position").on(table.recordId, table.position),
@@ -372,8 +323,13 @@ export const stockMovements = klokkylen.table("stock_movements", {
   unitCostMinor: numeric("unit_cost_minor", { mode: "number" }).notNull(),
   balanceAfter: integer("balance_after").notNull(),
   averageCostAfterMinor: numeric("average_cost_after_minor", { mode: "number" }).notNull(),
+  /** Liquor moves in ml, one bottle per movement, with the bottle's remaining ml after it. */
+  bottleId: uuid("bottle_id").references((): AnyPgColumn => liquorBottles.id),
+  bottleRemainingAfterMl: integer("bottle_remaining_after_ml"),
 }, (table) => [
   unique("stock_movements_sequence").on(table.recordId, table.sequence),
+  index("stock_movements_bottle_idx").on(table.bottleId),
+  check("stock_movements_bottle_remaining", sql`(${table.bottleId} is null) = (${table.bottleRemainingAfterMl} is null)`),
   index("stock_movements_product_order_idx").on(
     table.productId, table.effectiveAt, table.precedence, table.recordedAt, table.recordId, table.sequence,
   ),
@@ -385,6 +341,27 @@ export const productBalances = klokkylen.table("product_balances", {
   quantity: integer().notNull(),
   averageCostMinor: numeric("average_cost_minor", { mode: "number" }).notNull(),
 });
+
+/**
+ * A liquor bottle, created by its origin Inköp line at its own cost. Its remaining ml is the sum of its stock
+ * movements, cached here by the ledger; a bottle at 0 ml is emptied.
+ */
+export const liquorBottles = klokkylen.table("liquor_bottles", {
+  id: uuid().defaultRandom().primaryKey(),
+  productId: uuid("product_id").notNull().references(() => products.id),
+  recordLineId: uuid("record_line_id").notNull().references((): AnyPgColumn => recordLines.id),
+  /** The bottle's cost excluding pant. Its cost per ml is the cost divided by its volume. */
+  costMinor: numeric("cost_minor", { mode: "number" }).notNull(),
+  volumeMl: integer("volume_ml").notNull(),
+  remainingMl: integer("remaining_ml").notNull().default(0),
+  /** The effective time of the bottle's saved opening. */
+  openedAt: timestamp("opened_at", { withTimezone: true }),
+}, (table) => [
+  index("liquor_bottles_product_idx").on(table.productId),
+  index("liquor_bottles_record_line_idx").on(table.recordLineId),
+  check("liquor_bottles_positive_volume", sql`${table.volumeMl} > 0`),
+  check("liquor_bottles_nonnegative_cost", sql`${table.costMinor} >= 0`),
+]);
 
 /** Receipt details of a stock purchase record. */
 export const purchaseReceipts = klokkylen.table("purchase_receipts", {

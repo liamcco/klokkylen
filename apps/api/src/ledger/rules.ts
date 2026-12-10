@@ -1,7 +1,7 @@
-import type { Running } from "./running";
+import type { BottleRunning, Running } from "./running";
 
 /** Record kinds that post stock movements. Later kinds add a rule here and nothing else in the re-posting loop. */
-export type PostingKind = "stock-purchase";
+export type PostingKind = "stock-purchase" | "bottle-emptying";
 
 /** What a record line states, as saved on the line. */
 export type StatedLine = { quantity: number; unitCostMinor: number | null };
@@ -10,11 +10,12 @@ export type StatedLine = { quantity: number; unitCostMinor: number | null };
 export type MovementInput = { quantity: number; unitCostMinor: number };
 
 /**
- * Derives a line's movement from the product's running balance just before it. Posting and every re-post call
- * the same rule, so a movement that depends on earlier stock is recalculated when earlier history changes. A
- * Stock count, for example, posts `counted − balance before` and so keeps its counted quantity.
+ * Derives a line's movement from the product's running balance just before it and, for liquor, the state of the
+ * bottle it moves. Posting and every re-post call the same rule, so a movement that depends on earlier stock is
+ * recalculated when earlier history changes. A Stock count, for example, posts `counted − balance before` and so
+ * keeps its counted quantity.
  */
-export type MovementRule = (line: StatedLine, before: Running) => MovementInput;
+export type MovementRule = (line: StatedLine, before: Running, bottle: BottleRunning | null) => MovementInput;
 
 type PostingRule = {
   movement: MovementRule;
@@ -22,10 +23,26 @@ type PostingRule = {
   precedence: number;
 };
 
+function liquorBottle(bottle: BottleRunning | null) {
+  if (!bottle) throw new Error("A liquor movement needs a bottle.");
+  return bottle;
+}
+
 export const postingRules: Record<PostingKind, PostingRule> = {
+  // A liquor bottle arrives full, at its own cost per ml.
   "stock-purchase": {
-    movement: ({ quantity, unitCostMinor }) => ({ quantity, unitCostMinor: unitCostMinor ?? 0 }),
+    movement: ({ quantity, unitCostMinor }, _before, bottle) => bottle
+      ? { quantity: bottle.volumeMl, unitCostMinor: bottle.costPerMlMinor }
+      : { quantity, unitCostMinor: unitCostMinor ?? 0 },
     precedence: 0,
+  },
+  // Töm takes the bottle down to 0 ml whatever earlier history left in it.
+  "bottle-emptying": {
+    movement: (_line, _before, bottle) => {
+      const { remainingMl, costPerMlMinor } = liquorBottle(bottle);
+      return { quantity: -remainingMl, unitCostMinor: costPerMlMinor };
+    },
+    precedence: 1,
   },
 };
 

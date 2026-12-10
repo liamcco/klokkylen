@@ -1,8 +1,11 @@
 import { maxStockQuantity, type StockObservation } from "@klokkylen/contracts/stock-counts";
-import { RequestError, readEventTime, readObject, readText, recordId } from "../http-input";
+import { parseStockCountBody, parseStockObservation } from "@klokkylen/contracts/stock-count-wire";
+import { RequestError, readText } from "../http-input";
 
-export function readCountedAt(value: unknown) {
-  return value === undefined ? undefined : readEventTime(value, "counted-at time");
+export function readStockCountBody(body: Record<string, unknown>) {
+  const result = parseStockCountBody(body);
+  if ("error" in result) throw new RequestError(result.error, result.status);
+  return result.value;
 }
 
 export function readOpeningUnitCost(value: unknown) {
@@ -13,30 +16,10 @@ export function readOpeningUnitCost(value: unknown) {
   return value;
 }
 
-export function readObservation({ quantity, note }: Record<string, unknown>): StockObservation {
-  if (typeof quantity !== "number" || !Number.isInteger(quantity) || quantity < 0 || quantity > maxStockQuantity) {
-    throw new RequestError("Enter a whole quantity of zero or more.");
-  }
-
-  return {
-    quantity,
-    note: note == null || (typeof note === "string" && !note.trim())
-      ? null
-      : readText(note, "Note", 1000),
-  };
-}
-
-export function readCountItems(value: unknown) {
-  if (!Array.isArray(value) || !value.length) throw new RequestError("Enter a quantity for at least one drink.");
-  const items = value.map((entry: unknown) => {
-    const item = readObject(entry);
-    if (typeof item.productId !== "string") throw new RequestError("Choose a drink.");
-    return { productId: recordId(item.productId), ...readObservation(item) };
-  });
-  if (new Set(items.map(({ productId }) => productId)).size !== items.length) {
-    throw new RequestError("Enter each drink once per count.");
-  }
-  return items;
+export function readObservation(body: Record<string, unknown>): StockObservation {
+  const result = parseStockObservation(body);
+  if ("error" in result) throw new RequestError(result.error);
+  return result.value;
 }
 
 export function readCorrection(body: Record<string, unknown>) {

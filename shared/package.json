@@ -5,10 +5,12 @@
   "exports": {
     "./catalogue": "./catalogue.ts",
     "./corrections": "./corrections.ts",
+    "./http-values": "./http-values.ts",
     "./history": "./history.ts",
     "./liquor": "./liquor.ts",
     "./stock-purchases": "./stock-purchases.ts",
     "./stock-counts": "./stock-counts.ts",
+    "./stock-count-wire": "./stock-count-wire.ts",
     "./valuation": "./valuation.ts",
     "./wishes": "./wishes.ts"
   }

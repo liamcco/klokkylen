@@ -15,7 +15,7 @@ import { RequestError, readBody, readEventTime, recordId } from "../http-input";
 import { InventoryOperationConflict, inventoryOperation, withInventoryOperation } from "../inventory/operations";
 import { mountStockCountDraftRoutes } from "./draft-routes";
 import { StockCountError } from "./errors";
-import { readCorrection, readCountItems, readCountedAt } from "./input";
+import { readCorrection, readStockCountBody } from "./input";
 import { listStockCounts, stockCountDetails, stockForZeroCheck } from "./queries";
 import { correctStockCount, recordStockCount } from "./save";
 
@@ -80,9 +80,7 @@ export function stockCountRoutes(db: PostgresJsDatabase | undefined) {
   }))));
 
   routes.post("/", async (c) => {
-    const body = await readBody(c);
-    const countedAt = readCountedAt(body.countedAt);
-    const items = readCountItems(body.items);
+    const { countedAt, items } = readStockCountBody(await readBody(c));
     const { accountId } = c.get("viewer");
     const operation = inventoryOperation(c.req.header("Idempotency-Key"), accountId, "stock-count", { countedAt, items });
     const count = await withInventoryOperation(db, operation, async (tx) =>

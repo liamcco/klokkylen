@@ -6,14 +6,13 @@ import {
   type StockCountDraftEdit,
   type StockCountDraftReview,
   type CorrectStockCountBody,
-  type SavedStockCount,
   type SaveStockCountBody,
   type StockCountCorrectionResult,
-  type StockCountDetail,
   type StockCountErrorCode,
   type StockCountListItem,
   type ZeroCheckDrink,
 } from "@klokkylen/contracts/stock-counts";
+import { isSavedStockCount, isStockCountDetail } from "@klokkylen/contracts/stock-count-wire";
 import { ApiError, apiRequest, jsonRequest } from "~/shared/api";
 import { submitInventoryOperation } from "~/shared/inventory-operation";
 import { pageQueryRefresh } from "~/shared/page-query";
@@ -45,6 +44,19 @@ async function stockCountRequest<T>(path: string, init?: RequestInit) {
   }
 }
 
+async function validatedStockCount<T>(path: string, check: (value: unknown) => value is T, init?: RequestInit): Promise<T> {
+  const invalidResponse = () => new ApiError("Det gick inte att läsa inventeringens uppgifter. Försök igen.", 502, "INVALID_RESPONSE");
+  let data: unknown;
+  try {
+    data = await stockCountRequest(path, init);
+  } catch (error) {
+    if (error instanceof SyntaxError) throw invalidResponse();
+    throw error;
+  }
+  if (!check(data)) throw invalidResponse();
+  return data;
+}
+
 export const stockCountsQuery = queryOptions({
   ...pageQueryRefresh,
   queryKey: ["stock-counts"],
@@ -54,8 +66,8 @@ export const stockCountsQuery = queryOptions({
 export function stockCountQuery(id: string) {
   return queryOptions({
     queryKey: [...stockCountsQuery.queryKey, id],
-    queryFn: ({ signal }) => stockCountRequest<StockCountDetail>(
-      stockCountPaths.detail.replace(":id", encodeURIComponent(id)), { signal },
+    queryFn: ({ signal }) => validatedStockCount(
+      stockCountPaths.detail.replace(":id", encodeURIComponent(id)), isStockCountDetail, { signal },
     ),
   });
 }
@@ -72,7 +84,7 @@ export function zeroCheckQuery(countedAt: string) {
 }
 
 export function saveStockCount(body: SaveStockCountBody) {
-  return submitInventoryOperation(stockCountPaths.base, body, (request) => stockCountRequest<SavedStockCount>("", request));
+  return submitInventoryOperation(stockCountPaths.base, body, (request) => validatedStockCount("", isSavedStockCount, request));
 }
 
 export function correctStockCount({ id, productId, body }: { id: string; productId: string; body: CorrectStockCountBody }) {
@@ -122,7 +134,7 @@ export function finishStockCountDraft(id: string, editorId: string, partial: boo
   const { revision, purchaseToken } = review;
   const path = draftPath(draftPaths.finish, id);
   return submitInventoryOperation(stockCountPaths.base + path, { editorId, partial, revision, purchaseToken },
-    (request) => stockCountRequest<SavedStockCount>(path, request));
+    (request) => validatedStockCount(path, isSavedStockCount, request));
 }
 
 export function undoStockCountDraft(id: string) {

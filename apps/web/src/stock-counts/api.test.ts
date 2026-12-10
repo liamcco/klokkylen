@@ -13,6 +13,54 @@ const { app, available, close } = createDatabaseTestApp({
 });
 afterAll(close);
 
+test("a malformed successful save keeps the operation key for the retry", async () => {
+  const id = crypto.randomUUID();
+  const time = "2026-12-09T09:00:00.000Z";
+  const body = { countedAt: time, items: [{ productId: crypto.randomUUID(), quantity: 2 }] };
+  const saved = { id, countedAt: time, savedAt: time, accountId: null };
+  const fetch = spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(Response.json({ ...saved, savedAt: "yesterday" }, { status: 201 }))
+    .mockResolvedValueOnce(Response.json(saved, { status: 201 }));
+  try {
+    expect(await saveStockCount(body).catch((error: unknown) => error)).toMatchObject({ status: 502, code: "INVALID_RESPONSE" });
+    expect(await saveStockCount(body)).toEqual(saved);
+    const operationKeys = fetch.mock.calls.map(([, init]) => new Headers(init?.headers).get("Idempotency-Key"));
+    expect(operationKeys).toHaveLength(2);
+    expect(operationKeys[0]).toEqual(expect.any(String));
+    expect(operationKeys[1]).toBe(operationKeys[0]);
+  } finally {
+    fetch.mockRestore();
+  }
+});
+
+test("malformed reconciliation data does not replace a cached stock count", async () => {
+  const id = crypto.randomUUID();
+  const time = "2026-12-09T09:00:00.000Z";
+  const detail = {
+    id, countedAt: time, savedAt: time, accountId: null, savedBy: null, report: null,
+    items: [{
+      productId: crypto.randomUUID(), productName: "Öl", quantity: 1, note: null,
+      openingUnitCostMinor: null, openingCostCountId: null, revision: 1, previousCountedAt: null,
+      expectedQuantity: 2, inferredSales: 1, stockAdjustment: 0, corrections: [],
+    }],
+  };
+  const fetch = spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(Response.json(detail))
+    .mockResolvedValueOnce(Response.json({ ...detail, items: [{ ...detail.items[0], inferredSales: "1" }] }));
+  const queryClient = new QueryClient();
+  const query = stockCountQuery(id);
+  try {
+    expect(await queryClient.fetchQuery(query)).toEqual(detail);
+    expect(await queryClient.fetchQuery(query).catch((error: unknown) => error)).toMatchObject({
+      status: 502, code: "INVALID_RESPONSE",
+    });
+    expect(queryClient.getQueryData(query.queryKey)).toEqual(detail);
+  } finally {
+    queryClient.clear();
+    fetch.mockRestore();
+  }
+});
+
 test.skipIf(!available)("the browser queries and mutations share the live Stock count contract", async () => {
   const fetch = spyOn(globalThis, "fetch");
   fetch.mockImplementation(Object.assign(

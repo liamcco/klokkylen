@@ -1,16 +1,18 @@
 import { Plus, Trash2 } from "lucide-react";
 import { useForm, useStore } from "@tanstack/react-form";
 import { useRef, useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ProductList } from "@klokkylen/contracts/catalogue";
 import { maxReasonLength, needsBackdatingReason } from "@klokkylen/contracts/ledger";
 import { maxStockQuantity } from "@klokkylen/contracts/stock-counts";
 import {
-  isWriteOffProduct, wasteReasonLabels, wasteReasons, type WasteReason, type WriteOff, type WriteOffKind,
+  wasteReasonLabels, wasteReasons, type WasteReason, type WriteOff, type WriteOffKind, type WriteOffLine,
 } from "@klokkylen/contracts/write-offs";
 import { ProductPicker } from "~/catalogue/product-picker";
+import { bottleLabel, formatCentilitres } from "~/liquor/format";
+import { expectedBottlesQuery } from "~/stock-counts/api";
 import { localDateTime, readLocalDateTime, validateLocalDateTime } from "~/shared/date-time";
-import { wholeNumber } from "~/shared/form-validation";
+import { decimal, wholeNumber } from "~/shared/form-validation";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
 import { DateTimeField } from "~/shared/ui/date-picker";
@@ -20,19 +22,19 @@ import { Label } from "~/shared/ui/label";
 import { NativeSelect, NativeSelectOption } from "~/shared/ui/native-select";
 import { saveWriteOffOptions } from "./mutations";
 
-type DraftLine = { key: string; productId: string; quantity: string; note: string };
+type DraftLine = { key: string; productId: string; bottleId: string; quantity: string; note: string };
 
 /** Values to start a form with, such as the ones of a voided record being entered again. */
-export type WriteOffPrefill = { reason: WasteReason | ""; note: string; lines: { productId: string; quantity: number; note: string | null }[] };
+export type WriteOffPrefill = { reason: WasteReason | ""; note: string; lines: WriteOffLine[] };
 
 export function prefillFrom(writeOff: WriteOff): WriteOffPrefill {
   return {
     reason: writeOff.reason ?? "", note: writeOff.note ?? "",
-    lines: writeOff.lines.map(({ productId, quantity, note }) => ({ productId, quantity, note })),
+    lines: writeOff.lines,
   };
 }
 
-const newLine = (): DraftLine => ({ key: crypto.randomUUID(), productId: "", quantity: "1", note: "" });
+const newLine = (): DraftLine => ({ key: crypto.randomUUID(), productId: "", bottleId: "", quantity: "1", note: "" });
 
 export function WriteOffForm({ kind, catalogue, prefill, onCancel, onSave }: {
   kind: WriteOffKind;
@@ -44,7 +46,8 @@ export function WriteOffForm({ kind, catalogue, prefill, onCancel, onSave }: {
   const queryClient = useQueryClient();
   const [initialTime] = useState(() => new Date());
   const addButton = useRef<HTMLButtonElement>(null);
-  const products = catalogue.products.filter(isWriteOffProduct);
+  const { products } = catalogue;
+  const productsById = new Map(products.map((product) => [product.id, product]));
   const save = useMutation(saveWriteOffOptions(queryClient, kind));
   const form = useForm({
     defaultValues: {
@@ -53,7 +56,10 @@ export function WriteOffForm({ kind, catalogue, prefill, onCancel, onSave }: {
       note: prefill?.note ?? "",
       backdatingReason: "",
       lines: prefill?.lines.length
-        ? prefill.lines.map(({ productId, quantity, note }): DraftLine => ({ key: crypto.randomUUID(), productId, quantity: String(quantity), note: note ?? "" }))
+        ? prefill.lines.map(({ productId, bottleId, quantity, note }): DraftLine => ({
+          key: crypto.randomUUID(), productId, bottleId: bottleId ?? "",
+          quantity: String(bottleId ? quantity / 10 : quantity), note: note ?? "",
+        }))
         : [newLine()],
     },
     onSubmit: ({ value }) => {
@@ -63,18 +69,26 @@ export function WriteOffForm({ kind, catalogue, prefill, onCancel, onSave }: {
         ...(kind === "waste" && value.reason && { reason: value.reason }),
         note: value.note.trim() || null,
         backdatingReason: needsBackdatingReason(effectiveAt, new Date()) ? value.backdatingReason.trim() || null : null,
-        lines: value.lines.map(({ productId, quantity, note }) => ({ productId, quantity: Number(quantity), note: note.trim() || null })),
+        lines: value.lines.map(({ productId, bottleId, quantity, note }) => ({
+          productId, note: note.trim() || null,
+          ...(bottleId ? { bottleId, amountCl: Number(quantity.trim().replace(",", ".")) } : { quantity: Number(quantity) }),
+        })),
       }, { onSuccess: ({ id }) => onSave(id) });
     },
   });
   const { at, lines } = useStore(form.store, (state) => state.values);
-  const backdated = (() => {
-    try {
-      return needsBackdatingReason(readLocalDateTime(at, "tid", initialTime), new Date());
-    } catch {
-      return false;
-    }
-  })();
+  let effectiveAt: Date | undefined;
+  try {
+    effectiveAt = readLocalDateTime(at, "tid", initialTime);
+  } catch {
+    // The time field shows its validation message on submit.
+  }
+  const hasLiquor = lines.some(({ productId }) => productsById.get(productId)?.kind === "liquor");
+  const bottles = useQuery({
+    ...expectedBottlesQuery(effectiveAt?.toISOString(), "write-off"),
+    enabled: hasLiquor && effectiveAt !== undefined,
+  });
+  const backdated = effectiveAt !== undefined && needsBackdatingReason(effectiveAt, new Date());
   const noun = kind === "waste" ? "svinn" : "representation";
 
   return <Form submit={() => form.handleSubmit()}>
@@ -108,18 +122,52 @@ export function WriteOffForm({ kind, catalogue, prefill, onCancel, onSave }: {
       <fieldset className="min-w-0">
         <legend className="text-lg font-semibold tracking-tight">Drycker</legend>
         <div className="mt-2 grid gap-3">
-          {lines.map((line, index) => (
-            <fieldset key={line.key} className="grid min-w-0 gap-3 rounded-xl border p-3 sm:p-4">
+          {lines.map((line, index) => {
+            const isLiquor = productsById.get(line.productId)?.kind === "liquor";
+            const choices = bottles.data?.filter(({ productId }) => productId === line.productId) ?? [];
+            const selected = choices.find(({ bottleId }) => bottleId === line.bottleId);
+            return <fieldset key={line.key} className="grid min-w-0 gap-3 rounded-xl border p-3 sm:p-4">
               <legend className="sr-only">Rad {index + 1}</legend>
               <form.Field name={`lines[${index}].productId`}
                 validators={{ onSubmit: ({ value }) => products.some(({ id }) => id === value) ? undefined : "Välj en produkt." }}>
                 {(field) => <ProductPicker id={`product-${line.key}`} products={products} field={field}
-                  onChange={(product) => field.handleChange(product?.id ?? "")} />}
+                  onChange={(product) => {
+                    const changedKind = isLiquor !== (product?.kind === "liquor");
+                    field.handleChange(product?.id ?? "");
+                    form.setFieldValue(`lines[${index}].bottleId`, "");
+                    if (changedKind) form.setFieldValue(`lines[${index}].quantity`, product?.kind === "liquor" ? "" : "1");
+                  }} />}
               </form.Field>
+              {isLiquor && <form.Field name={`lines[${index}].bottleId`} validators={{
+                onSubmit: ({ value }) => choices.some(({ bottleId }) => bottleId === value) ? undefined : "Välj en flaska som finns vid tidpunkten.",
+              }}>
+                {(field) => <div className="grid gap-2">
+                  <Label htmlFor={`bottle-${line.key}`}>Flaska</Label>
+                  <NativeSelect id={`bottle-${line.key}`} className="w-full" value={field.state.value} aria-required
+                    disabled={!effectiveAt || !bottles.isSuccess} aria-invalid={field.state.meta.errors.length > 0 || undefined}
+                    onChange={(event) => field.handleChange(event.target.value)}>
+                    <NativeSelectOption value="">Välj flaska</NativeSelectOption>
+                    {line.bottleId && !selected && <NativeSelectOption value={line.bottleId} disabled>
+                      {bottleLabel(line.bottleId)} · saknas vid tidpunkten
+                    </NativeSelectOption>}
+                    {choices.map((bottle) => <NativeSelectOption key={bottle.bottleId} value={bottle.bottleId}>
+                      {bottleLabel(bottle.bottleId)} · {formatCentilitres(bottle.remainingMl)} kvar
+                    </NativeSelectOption>)}
+                  </NativeSelect>
+                  {effectiveAt && bottles.isPending && <p role="status" className="text-sm text-muted-foreground">Hämtar flaskor…</p>}
+                  {effectiveAt && bottles.isSuccess && !choices.length && <p className="text-sm text-muted-foreground">Inga flaskor vid tidpunkten.</p>}
+                  {bottles.isError && <Button type="button" variant="link" className="w-fit px-0" onClick={() => void bottles.refetch()}>
+                    Kunde inte läsa flaskorna. Försök igen
+                  </Button>}
+                  {field.state.meta.errors.map((error) => <p key={String(error)} className="text-sm text-destructive">{String(error)}</p>)}
+                </div>}
+              </form.Field>}
               <div className="grid grid-cols-[6rem_minmax(0,1fr)_auto] items-start gap-3">
-                <form.Field name={`lines[${index}].quantity`} validators={{ onSubmit: ({ value }) => wholeNumber(value, 1, maxStockQuantity) }}>
-                  {(field) => <FormInput field={field} label="Antal"
-                    control={{ className: "h-11 tabular-nums", inputMode: "numeric", "aria-required": true }} />}
+                <form.Field name={`lines[${index}].quantity`} validators={{ onSubmit: ({ value }) => isLiquor
+                  ? decimal(value, { label: "en mängd i cl", places: 1, min: 0.1, max: (selected?.volumeMl ?? maxStockQuantity) / 10, required: true })
+                  : wholeNumber(value, 1, maxStockQuantity) }}>
+                  {(field) => <FormInput field={field} label={isLiquor ? "Mängd (cl)" : "Antal"}
+                    control={{ className: "h-11 tabular-nums", inputMode: isLiquor ? "decimal" : "numeric", "aria-required": true }} />}
                 </form.Field>
                 <form.Field name={`lines[${index}].note`}>
                   {(field) => <FormInput field={field} label="Radanteckning (valfri)" control={{ className: "h-11", maxLength: 1000 }} />}
@@ -133,8 +181,8 @@ export function WriteOffForm({ kind, catalogue, prefill, onCancel, onSave }: {
                   <Trash2 aria-hidden="true" />
                 </Button>
               </div>
-            </fieldset>
-          ))}
+            </fieldset>;
+          })}
           <Button ref={addButton} type="button" variant="outline" className="h-11 w-fit" disabled={lines.length >= 100}
             onClick={() => form.pushFieldValue("lines", newLine())}>
             <Plus aria-hidden="true" /> Lägg till dryck

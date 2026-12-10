@@ -19,14 +19,18 @@ export type BottleRunning = { remainingMl: number; volumeMl: number; costPerMlMi
 
 /**
  * A liquor product's running balance: the sum of its bottles' remaining ml, at the average cost per ml of what
- * remains, since each bottle keeps its own cost. Bottles are summed in a fixed order so the result is repeatable.
+ * remains on hand. Negative fills affect the balance but have no liquor on hand to value.
  */
 export function liquorRunning(bottles: Iterable<BottleRunning>): Running {
   let balance = 0;
+  let onHandMl = 0;
   let value = 0;
   for (const { remainingMl, costPerMlMinor } of bottles) {
     balance += remainingMl;
-    value += remainingMl * costPerMlMinor;
+    if (remainingMl > 0) {
+      onHandMl += remainingMl;
+      value += remainingMl * costPerMlMinor;
+    }
   }
-  return { balance, averageCostMinor: balance > 0 ? value / balance : 0 };
+  return { balance, averageCostMinor: onHandMl > 0 ? value / onHandMl : 0 };
 }

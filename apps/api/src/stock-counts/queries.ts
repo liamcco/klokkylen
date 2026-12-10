@@ -1,8 +1,8 @@
-import { asc, desc, eq, sql } from "drizzle-orm";
+import { asc, desc, eq, or, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type { ExpectedStock, StockCount, StockCountSummary } from "@klokkylen/contracts/stock-counts";
 import { auditActorName } from "../auth/audit-actor-name";
-import { emptyReports, products, recordLines, records, stockCountRecords, stockMovements } from "../db/schema";
+import { emptyReports, liquorBottles, products, recordLines, records, stockCountRecords, stockMovements } from "../db/schema";
 import { RequestError } from "../http-input";
 import { lastMovementAsOf, recordMovements } from "../ledger";
 
@@ -72,6 +72,10 @@ export async function stockCountDetails(db: PostgresJsDatabase, id: string): Pro
     quantity: recordLines.quantity,
     note: recordLines.note,
     fallbackCostMinor: recordLines.unitCostMinor,
+    bottleId: liquorBottles.id,
+    volumeMl: liquorBottles.volumeMl,
+    found: sql<boolean>`coalesce(${liquorBottles.recordLineId} = ${recordLines.id}, false)`,
+    bottleRemainingAfterMl: stockMovements.bottleRemainingAfterMl,
     movedQuantity: stockMovements.quantity,
     balanceAfter: stockMovements.balanceAfter,
     unitCostMinor: stockMovements.unitCostMinor,
@@ -84,6 +88,7 @@ export async function stockCountDetails(db: PostgresJsDatabase, id: string): Pro
     )`,
   }).from(recordLines)
     .innerJoin(products, eq(products.id, recordLines.productId))
+    .leftJoin(liquorBottles, or(eq(liquorBottles.id, recordLines.bottleId), eq(liquorBottles.recordLineId, recordLines.id)))
     .leftJoin(stockMovements, eq(stockMovements.recordLineId, recordLines.id))
     .where(eq(recordLines.recordId, id))
     .orderBy(asc(sql`lower(${products.name})`), asc(products.id));
@@ -98,7 +103,13 @@ export async function stockCountDetails(db: PostgresJsDatabase, id: string): Pro
     report: report?.decision && report.resolvedQuantity !== null
       ? { ...report, decision: report.decision, resolvedQuantity: report.resolvedQuantity, reportedAt: report.reportedAt.toISOString() }
       : null,
-    items: lines.map(({ productId, productName, quantity, note, fallbackCostMinor, movedQuantity, balanceAfter, unitCostMinor, openingStock }) => {
+    bottles: lines.flatMap(({ productId, productName, bottleId, volumeMl, quantity, found, bottleRemainingAfterMl, movedQuantity }) =>
+      bottleId && volumeMl !== null ? [{
+        productId, productName, bottleId, volumeMl, found, remainingMl: quantity,
+        expectedMl: bottleRemainingAfterMl !== null && movedQuantity !== null ? bottleRemainingAfterMl - movedQuantity : null,
+        differenceMl: movedQuantity,
+      }] : []),
+    items: lines.filter(({ bottleId }) => bottleId === null).map(({ productId, productName, quantity, note, fallbackCostMinor, movedQuantity, balanceAfter, unitCostMinor, openingStock }) => {
       const posted = movedQuantity !== null && balanceAfter !== null;
       return {
         productId, productName, quantity, note, openingStock,

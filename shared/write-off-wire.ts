@@ -28,11 +28,22 @@ function parseLine(line: unknown): Parsed<WriteOffLine> {
   if (!isJsonObject(line)) return { error: "Send a JSON object." };
   if (typeof line.productId !== "string") return { error: "Choose a drink for each line." };
   if (!isRecordId(line.productId)) return { error: "Record not found.", status: 404 };
-  const { quantity } = line;
-  if (!isInteger(quantity) || quantity < 1 || quantity > maxStockQuantity) return { error: "Enter a valid quantity." };
+  const { bottleId, amountCl, quantity } = line;
   const note = parseNote(line.note);
   if (note === undefined) return { error: "Line note must contain 1 to 1000 characters." };
-  return { value: { productId: line.productId.toLowerCase(), quantity, note } };
+  const productId = line.productId.toLowerCase();
+  if (bottleId !== undefined || amountCl !== undefined) {
+    if (!isRecordId(bottleId) || !isFiniteNumber(amountCl) || quantity !== undefined) {
+      return { error: "Choose a bottle and enter an amount in cl." };
+    }
+    const ml = Math.round(amountCl * 10);
+    if (ml / 10 !== amountCl || ml < 1 || ml > maxStockQuantity) {
+      return { error: "Enter a positive amount in cl to one decimal place." };
+    }
+    return { value: { productId, quantity: ml, note, bottleId: bottleId.toLowerCase() } };
+  }
+  if (!isInteger(quantity) || quantity < 1 || quantity > maxStockQuantity) return { error: "Enter a valid quantity." };
+  return { value: { productId, quantity, note } };
 }
 
 /** Reads a Svinn or Representation request body. Svinn requires a reason category; Representation takes none. */
@@ -92,6 +103,7 @@ const isMovement: Check<StockMovement> = (value): value is StockMovement => hasF
 const isLine: Check<WriteOff["lines"][number]> = (value): value is WriteOff["lines"][number] =>
   hasFields<WriteOff["lines"][number]>(value, {
     id: isRecordId, productId: isRecordId, quantity: isQuantity, note: nullable(isString),
+    bottleId: (value): value is string | undefined => value === undefined || isRecordId(value),
   });
 
 export function isWriteOff(value: unknown): value is WriteOff {

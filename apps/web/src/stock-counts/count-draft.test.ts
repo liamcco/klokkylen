@@ -24,6 +24,8 @@ test("an unfinished count is kept on the device until it is saved or cleared", (
   const draft = {
     ...emptyStockCountDraft(), countedAt: "2026-12-01T18:30",
     items: [{ productId: lager, quantity: "12", note: "Reserv", openingCost: "" }],
+    bottles: [{ bottleId: lager, remainingMl: 420 }],
+    foundBottles: [{ key: "found", productId: stout, remainingMl: 350 }],
   };
   keepStockCountDraft(storage, draft);
   expect(readStockCountDraft(storage)).toEqual(draft);
@@ -63,17 +65,30 @@ test("the request saves counted quantities, notes and Opening stock costs, at th
 
 test("Makulera och gör om fills the form with the voided count's quantities, notes and time", () => {
   const count = {
-    effectiveAt: "2026-12-01T17:30:00.000Z", note: "Kvällsräkning",
+    effectiveAt: "2026-12-01T17:30:00.123Z", note: "Kvällsräkning",
+    bottles: [
+      { bottleId: stout, remainingMl: 0, found: false },
+      { bottleId: lager, productId: stout, remainingMl: 420, found: true },
+    ],
     items: [
       { productId: lager, quantity: 12, note: null, openingStock: true, unitCostMinor: 950 },
       { productId: stout, quantity: 0, note: "Tomt", openingStock: false, unitCostMinor: 1000 },
     ],
   } as unknown as StockCount;
-  expect(stockCountDraftFrom(count)).toEqual({
-    countedAt: localDateTime(new Date(count.effectiveAt)), note: "Kvällsräkning", backdatingReason: "",
+  const draft = stockCountDraftFrom(count);
+  expect(draft).toEqual({
+    countedAt: localDateTime(new Date(count.effectiveAt)), originalEffectiveAt: count.effectiveAt,
+    note: "Kvällsräkning", backdatingReason: "",
+    bottles: [{ bottleId: stout, remainingMl: 0 }],
+    foundBottles: [{ key: lager, productId: stout, remainingMl: 420 }],
     items: [
       { productId: lager, quantity: "12", note: "", openingCost: "9,50" },
       { productId: stout, quantity: "0", note: "Tomt", openingCost: "" },
     ],
+  });
+  expect(stockCountBody(draft, true, new Set())).toMatchObject({
+    effectiveAt: count.effectiveAt,
+    bottles: [{ bottleId: stout, remainingMl: 0 }],
+    foundBottles: [{ productId: stout, remainingMl: 420 }],
   });
 });

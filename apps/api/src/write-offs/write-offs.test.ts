@@ -2,6 +2,7 @@ import { afterAll, expect, test } from "bun:test";
 import postgres from "postgres";
 import type { StockPurchase } from "@klokkylen/contracts/stock-purchases";
 import type { WriteOff, WriteOffSummary } from "@klokkylen/contracts/write-offs";
+import type { LiquorProductDetail } from "@klokkylen/contracts/liquor";
 import { createApp } from "../app";
 import { signedInAsAdmin } from "../auth/test-access";
 
@@ -22,7 +23,9 @@ function request(path: string, method = "GET", body?: unknown, key?: string) {
 async function register(kind: "unit" | "liquor" = "unit") {
   const response = await request("/products", "POST", {
     name: "Write-off drink " + crypto.randomUUID(), kind, barcodes: [],
-    ...(kind === "unit" && { container: "can", shelf: "beer", initialPrice: { amountMinor: 2500, effectiveDate: "2025-01-01" } }),
+    ...(kind === "unit"
+      ? { container: "can", shelf: "beer", initialPrice: { amountMinor: 2500, effectiveDate: "2025-01-01" } }
+      : { volumeMl: 700 }),
   });
   expect(response.status).toBe(201);
   return (await response.json() as { id: string }).id;
@@ -168,4 +171,53 @@ integrationTest("replaying an Idempotency-Key returns the original write-off and
   // A key is bound to its kind: reusing it for Representation conflicts instead of posting.
   expect((await save("representation", { effectiveAt: body.effectiveAt, lines: body.lines }, key)).status).toBe(409);
   expect(await balance(beer)).toEqual({ quantity: 3, average: 1000 });
+});
+
+for (const kind of ["waste", "representation"] as const) {
+  integrationTest(`${kind} records 20 cl from an individual bottle at its own cost and opens it`, async () => {
+    const gin = await register("liquor");
+    await purchase(gin, 1, 21000);
+    const stock = async () => await (await request(`/liquor/${gin}`)).json() as LiquorProductDetail;
+    const { bottles: [bottle] } = await stock();
+    const bottleId = bottle!.id;
+    const effectiveAt = minutesAgo(10);
+    const body = { effectiveAt, lines: [{ productId: gin, bottleId, amountCl: 20 }], ...(kind === "waste" && { reason: "spilt" }) };
+    const key = crypto.randomUUID();
+    const response = await save(kind, body, key);
+    expect(response.status).toBe(201);
+    const saved = await response.json();
+    expect(saved).toMatchObject({
+      lines: [{ productId: gin, bottleId, quantity: 200 }],
+      movements: [{ bottleId, quantity: -200, unitCostMinor: 30, balanceAfter: 500 }],
+    });
+    expect(await (await save(kind, body, key)).json()).toEqual(saved);
+    expect(await stock()).toMatchObject({ bottles: [{ remainingMl: 500, status: "opened", openedAt: effectiveAt }] });
+
+    expect((await request(`/records/${saved.id}/void`, "POST", { reason: "Wrong bottle" })).status).toBe(200);
+    expect(await stock()).toMatchObject({ bottles: [{ remainingMl: 700, status: "unopened" }] });
+  });
+}
+
+integrationTest("an outflow beyond the expected fill can be resolved by counting that bottle at zero", async () => {
+  const gin = await register("liquor");
+  await purchase(gin, 1, 7000, minutesAgo(40));
+  await purchase(gin, 1, 70000, minutesAgo(35));
+  const { bottles } = await (await request(`/liquor/${gin}`)).json() as LiquorProductDetail;
+  const bottleId = bottles[1]!.id;
+  const count = (remainingMl: number, effectiveAt: string) => request("/stock-counts", "POST", {
+    partial: true, effectiveAt, items: [], bottles: [{ bottleId, remainingMl }],
+  });
+  expect((await count(70, minutesAgo(30))).status).toBe(201);
+  const response = await save("representation", {
+    effectiveAt: minutesAgo(25), lines: [{ productId: gin, bottleId, amountCl: 20 }],
+  });
+  expect(response.status).toBe(201);
+  expect(await response.json()).toMatchObject({ movements: [{ quantity: -200, balanceAfter: 570, averageCostAfterMinor: 10 }] });
+
+  const at = minutesAgo(20);
+  const expected = await request("/stock-counts/expected-bottles?" + new URLSearchParams({ at }));
+  expect(await expected.json()).toContainEqual(expect.objectContaining({ bottleId, remainingMl: -130 }));
+  const resolved = await count(0, at);
+  expect(resolved.status).toBe(201);
+  expect(await resolved.json()).toMatchObject({ bottles: [{ bottleId, differenceMl: 130, remainingMl: 0 }] });
 });

@@ -19,3 +19,7 @@ export function formatCentilitres(ml: number) {
 export function fillPercent(remainingMl: number, volumeMl: number) {
   return Math.round(Math.min(Math.max(remainingMl / volumeMl, 0), 1) * 100);
 }
+
+export function bottleLabel(id: string) {
+  return `Flaska ${id.slice(-6)}`;
+}

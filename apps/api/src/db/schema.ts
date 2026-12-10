@@ -250,7 +250,7 @@ export const productBalances = klokkylen.table("product_balances", {
 });
 
 /**
- * A liquor bottle, created by its origin Inköp line at its own cost. Its remaining ml is the sum of its stock
+ * A liquor bottle, created by its origin Inköp or Stock count line at its own cost. Its remaining ml is the sum of its stock
  * movements, cached here by the ledger; a bottle at 0 ml is emptied.
  */
 export const liquorBottles = klokkylen.table("liquor_bottles", {
@@ -261,7 +261,7 @@ export const liquorBottles = klokkylen.table("liquor_bottles", {
   costMinor: numeric("cost_minor", { mode: "number" }).notNull(),
   volumeMl: integer("volume_ml").notNull(),
   remainingMl: integer("remaining_ml").notNull().default(0),
-  /** The effective time of the bottle's saved opening. */
+  /** The effective time when a record first opens the bottle. */
   openedAt: timestamp("opened_at", { withTimezone: true }),
 }, (table) => [
   index("liquor_bottles_product_idx").on(table.productId),

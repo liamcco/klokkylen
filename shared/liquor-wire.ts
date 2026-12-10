@@ -37,7 +37,8 @@ export const isLiquorProductList = arrayOf(isLiquorProduct);
 
 const isLiquorBottle: Check<LiquorBottle> = (value): value is LiquorBottle => hasFields<LiquorBottle>(value, {
   id: isRecordId,
-  stockPurchaseId: isRecordId,
+  stockPurchaseId: nullable(isRecordId),
+  stockCountId: (value): value is string | undefined => value === undefined || isRecordId(value),
   arrivedAt: isTimestamp,
   volumeMl: isCount,
   remainingMl: isMl,

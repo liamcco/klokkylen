@@ -39,7 +39,9 @@ function hasAverageCost({ balance, averageCostMinor }: Running) {
  * A Stock count asserts the counted quantity, so it moves `counted − balance before`. A surplus is valued at the
  * average cost, falling back to the line's stated cost, then 0 (flagged in reads); a shortfall leaves at the average.
  */
-const countMovement: MovementRule = ({ quantity: counted, unitCostMinor: fallback }, before) => {
+const countMovement: MovementRule = ({ quantity: counted, unitCostMinor: fallback }, before, bottle) => {
+  if (bottle) return { quantity: counted - bottle.remainingMl, unitCostMinor: bottle.costPerMlMinor };
+
   const quantity = counted - before.balance;
   const surplusCost = hasAverageCost(before) ? before.averageCostMinor : fallback ?? 0;
   return { quantity, unitCostMinor: quantity > 0 ? surplusCost : before.averageCostMinor };
@@ -50,9 +52,11 @@ function liquorBottle(bottle: BottleRunning | null) {
   return bottle;
 }
 
-/** Drinks leaving stock without a sale go out at the average cost on hand just before. */
+/** Drinks leaving stock use the average unit cost or the bottle’s own cost per ml. */
 const writeOff: PostingRule = {
-  movement: ({ quantity }, before) => ({ quantity: -quantity, unitCostMinor: before.averageCostMinor }),
+  movement: ({ quantity }, before, bottle) => ({
+    quantity: -quantity, unitCostMinor: bottle?.costPerMlMinor ?? before.averageCostMinor,
+  }),
   precedence: 0,
 };
 

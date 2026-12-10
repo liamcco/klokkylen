@@ -1,7 +1,8 @@
 import { afterAll, expect, test } from "bun:test";
 import postgres from "postgres";
 import type { ProductList } from "@klokkylen/contracts/catalogue";
-import { needsZeroCheck, type ExpectedStock, type StockCount, type StockCountSummary } from "@klokkylen/contracts/stock-counts";
+import { needsZeroCheck, type ExpectedBottle, type ExpectedStock, type StockCount, type StockCountSummary } from "@klokkylen/contracts/stock-counts";
+import type { LiquorProductDetail } from "@klokkylen/contracts/liquor";
 import { createApp } from "../app";
 import { signedInAsAdmin } from "../auth/test-access";
 
@@ -148,7 +149,14 @@ integrationTest("a full count needs every Zero check drink counted, and a partia
   expect(zeroCheck.map(({ id }) => id)).not.toContain(inactiveEmpty);
   const others = zeroCheck.filter(({ id }) => id !== counted && id !== left)
     .map(({ id, expectedStock }) => ({ productId: id, quantity: Math.max(expectedStock ?? 0, 0) }));
-  const saved = await count([{ productId: counted, quantity: 5 }, { productId: left, quantity: 0 }, ...others], undefined, false);
+  const expectedBottles = await (await request("/stock-counts/expected-bottles")).json() as ExpectedBottle[];
+  const response = await request("/stock-counts", "POST", {
+    ...full,
+    items: [...full.items, { productId: left, quantity: 0 }, ...others],
+    bottles: expectedBottles.map(({ bottleId, remainingMl }) => ({ bottleId, remainingMl: Math.max(remainingMl, 0) })),
+  });
+  expect(response.status).toBe(201);
+  const saved = await response.json() as StockCount;
   expect(saved.partial).toBe(false);
   expect(saved.effectiveAt).toBe(saved.recordedAt);
   expect(await balance(left)).toBe(0);
@@ -198,4 +206,80 @@ integrationTest("a retried count returns the original result, and invalid counts
   const old = await request("/stock-counts", "POST", { ...body, effectiveAt: minutesAgo(8 * 24 * 60) });
   expect(await old.json()).toMatchObject({ code: "REASON_REQUIRED" });
   expect((await request(`/stock-counts/${crypto.randomUUID()}`)).status).toBe(404);
+});
+
+integrationTest("counting a full 700 ml bottle at 60% posts a 280 ml shortfall and opens it", async () => {
+  const gin = await register({ kind: "liquor", container: undefined, shelf: undefined, volumeMl: 700 });
+  const purchaseId = await purchase(gin, minutesAgo(40), 1, 14000);
+  const stock = async () => await (await request(`/liquor/${gin}`)).json() as LiquorProductDetail;
+  const { bottles: [bottle] } = await stock();
+  const bottleId = bottle!.id;
+  const effectiveAt = minutesAgo(20);
+  const response = await request("/stock-counts", "POST", {
+    effectiveAt, partial: true, items: [], bottles: [{ bottleId, remainingMl: 420 }],
+  });
+  expect(response.status).toBe(201);
+  const saved = await response.json();
+  expect(saved).toMatchObject({
+    bottles: [{ bottleId, remainingMl: 420, expectedMl: 700, differenceMl: -280 }],
+    movements: [{ bottleId, quantity: -280, unitCostMinor: 20, balanceAfter: 420 }],
+  });
+  expect(await stock()).toMatchObject({ bottles: [{ id: bottleId, remainingMl: 420, status: "opened", openedAt: effectiveAt }] });
+
+  expect((await voidRecord(purchaseId)).status).toBe(200);
+  expect(await countDetails(saved.id)).toMatchObject({
+    bottles: [{ bottleId, remainingMl: 420, expectedMl: 0, differenceMl: 420 }],
+  });
+  expect(await stock()).toMatchObject({ bottles: [{ id: bottleId, remainingMl: 420, status: "unopened" }] });
+});
+
+integrationTest("a full count must resolve each present bottle and can confirm a bottle gone", async () => {
+  const gin = await register({ kind: "liquor", container: undefined, shelf: undefined, volumeMl: 700 });
+  await purchase(gin, minutesAgo(30), 2, 14000);
+  const at = minutesAgo(20);
+  const path = "/stock-counts/expected-bottles?" + new URLSearchParams({ at });
+  const expectedResponse = await request(path);
+  expect(expectedResponse.status).toBe(200);
+  const expected = await expectedResponse.json() as ExpectedBottle[];
+  const present = expected.filter(({ productId }) => productId === gin);
+  expect(present.map(({ remainingMl }) => remainingMl)).toEqual([700, 700]);
+  const blind = await (await request("/stock-counts/bottles?" + new URLSearchParams({ at }))).json();
+  expect(blind).toContainEqual(expect.objectContaining({ bottleId: present[0]!.bottleId, volumeMl: 700 }));
+  expect(blind.find(({ bottleId }: { bottleId: string }) => bottleId === present[0]!.bottleId)).not.toHaveProperty("remainingMl");
+
+  const items = (await expectedStock(at)).filter(needsZeroCheck)
+    .map(({ id, expectedStock }) => ({ productId: id, quantity: Math.max(expectedStock ?? 0, 0) }));
+  const missing = present[1]!.bottleId;
+  const bottles = expected.filter(({ bottleId }) => bottleId !== missing)
+    .map(({ bottleId, remainingMl }) => ({ bottleId, remainingMl: Math.max(remainingMl, 0) }));
+  const full = { partial: false, effectiveAt: at, items };
+  const refused = await request("/stock-counts", "POST", { ...full, bottles });
+  expect(refused.status).toBe(409);
+  expect(await refused.json()).toMatchObject({ code: "ZERO_CHECK_REQUIRED" });
+
+  const saved = await request("/stock-counts", "POST", { ...full, bottles: [...bottles, { bottleId: missing, remainingMl: 0 }] });
+  expect(saved.status).toBe(201);
+  const { bottles: stock } = await (await request(`/liquor/${gin}`)).json();
+  expect(stock.find(({ id }: { id: string }) => id === missing)).toMatchObject({ remainingMl: 0, status: "empty", openedAt: at });
+});
+
+integrationTest("a found bottle enters stock at its counted fill and the catalogue’s default bottle cost", async () => {
+  const rum = await register({ kind: "liquor", container: undefined, shelf: undefined, volumeMl: 700, purchasePriceMinor: 21000 });
+  const response = await request("/stock-counts", "POST", {
+    partial: true, items: [], foundBottles: [{ productId: rum, remainingMl: 350 }],
+  });
+  expect(response.status).toBe(201);
+  const saved = await response.json();
+  expect(saved).toMatchObject({
+    bottles: [{ productId: rum, found: true, expectedMl: 0, remainingMl: 350, differenceMl: 350 }],
+    movements: [{ productId: rum, quantity: 350, unitCostMinor: 30, balanceAfter: 350 }],
+  });
+  const stock = async () => await (await request(`/liquor/${rum}`)).json() as LiquorProductDetail;
+  expect(await stock()).toMatchObject({ bottles: [{ remainingMl: 350, costMinor: 21000, status: "opened", stockPurchaseId: null, stockCountId: saved.id }] });
+  expect((await voidRecord(saved.id)).status).toBe(200);
+  expect(await stock()).toEqual({ bottles: [] });
+  expect(await countDetails(saved.id)).toMatchObject({
+    bottles: [{ productId: rum, found: true, remainingMl: 350, expectedMl: null }],
+    movements: [],
+  });
 });

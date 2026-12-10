@@ -4,7 +4,7 @@ import { stockCountPaths, type StockCountErrorBody, type StockCountErrorCode } f
 import type { ViewerEnv } from "../auth/viewer";
 import { RequestError, readBody, readEventTime, recordId } from "../http-input";
 import { InventoryOperationConflict, inventoryOperation, withInventoryOperation } from "../inventory/operations";
-import { LedgerError } from "../ledger";
+import { bottlesAt, LedgerError } from "../ledger";
 import { ledgerErrorStatus } from "../records/routes";
 import { readStockCountBody } from "./input";
 import { expectedStock, listStockCounts, stockCountDetails } from "./queries";
@@ -38,7 +38,24 @@ export function stockCountRoutes(db: PostgresJsDatabase | undefined) {
     return c.json(await expectedStock(db, at === undefined ? null : readEventTime(at, "count time")));
   });
 
-  routes.get(stockCountPaths.detail, async (c) => c.json(await stockCountDetails(db, recordId(c.req.param("id")))));
+  for (const path of [stockCountPaths.bottles, stockCountPaths.expectedBottles]) {
+    routes.get(path, async (c) => {
+      const at = c.req.query("at");
+      const view = path === stockCountPaths.bottles ? "blind-count"
+        : c.req.query("view") === "write-off" ? "write-off" : "count-review";
+      const bottles = await bottlesAt(db, at === undefined ? null : readEventTime(at, "record time"), view);
+      return c.json(bottles.map(({ remainingMl, arrivedAt, ...bottle }) => ({
+        ...bottle, arrivedAt: arrivedAt.toISOString(), ...(path === stockCountPaths.expectedBottles && { remainingMl }),
+      })));
+    });
+  }
+
+  routes.get(stockCountPaths.detail, async (c) => {
+    const id = recordId(c.req.param("id"));
+    return c.json(await db.transaction((tx) => stockCountDetails(tx, id), {
+      isolationLevel: "repeatable read", accessMode: "read only",
+    }));
+  });
 
   routes.post("/", async (c) => {
     const input = readStockCountBody(await readBody(c));
@@ -46,7 +63,7 @@ export function stockCountRoutes(db: PostgresJsDatabase | undefined) {
     const operation = inventoryOperation(c.req.header("Idempotency-Key"), accountId, "stock-count-record", input);
     const saved = await withInventoryOperation(db, operation, async (tx) =>
       stockCountDetails(tx, await saveStockCount(tx, input, accountId)));
-    return c.json(saved, 201);
+    return c.json({ ...saved, bottles: saved.bottles ?? [] }, 201);
   });
 
   return routes;

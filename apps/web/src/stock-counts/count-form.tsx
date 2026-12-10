@@ -7,6 +7,7 @@ import { maxReasonLength, needsBackdatingReason } from "@klokkylen/contracts/led
 import { maxStockQuantity } from "@klokkylen/contracts/stock-counts";
 import { drinkMeasurements } from "~/catalogue/format";
 import { ProductScanner } from "~/catalogue/product-scanner";
+import { bottleLabel, formatCentilitres } from "~/liquor/format";
 import { ApiError } from "~/shared/api";
 import { localDateTime, validateLocalDateTime } from "~/shared/date-time";
 import { decimal, wholeNumber } from "~/shared/form-validation";
@@ -18,12 +19,13 @@ import { FormInput, FormTextarea } from "~/shared/ui/form-field";
 import { Input } from "~/shared/ui/input";
 import { amountText } from "~/stock-purchases/receipt-draft";
 import { localDeviceStorage } from "~/stock-purchases/purchase-draft";
-import { expectedStockQuery } from "./api";
+import { countableBottlesQuery, expectedBottlesQuery, expectedStockQuery } from "./api";
+import { BottleCountRow, BottleFill, FoundBottleEntry } from "./bottle-count";
 import {
   countedAt, discardStockCountDraft, emptyStockCountDraft, keepStockCountDraft, readStockCountDraft, stockCountBody,
   type CountDraftItem, type StockCountDraft,
 } from "./count-draft";
-import { countReview } from "./count-review";
+import { bottleReview, countReview } from "./count-review";
 import { saveStockCountOptions } from "./mutations";
 import { NewCountEntry } from "./new-count-entry";
 
@@ -54,11 +56,13 @@ export function CountForm({ catalogue, onCancel, onSave }: {
   const save = useMutation(saveStockCountOptions(queryClient));
   const drinks = catalogue.products.filter(({ kind }) => kind === "unit");
   const drinksById = new Map(drinks.map((drink) => [drink.id, drink]));
+  const liquor = catalogue.products.filter(({ kind, volumeMl }) => kind === "liquor" && volumeMl !== null);
+  const liquorById = new Map(liquor.map((product) => [product.id, product]));
 
   const form = useForm({
     defaultValues,
     onSubmit: ({ value }) => {
-      if (adding || !value.items.length) return;
+      if (adding) return;
       const at = countedAt(value)?.toISOString();
       if (!review) {
         setReview({ partial: reviewIntent.current, at });
@@ -66,25 +70,55 @@ export function CountForm({ catalogue, onCancel, onSave }: {
         requestAnimationFrame(() => document.getElementById(`${formId}-review`)?.focus());
         return;
       }
-      if (zeroCheck.length) return;
+      if (cannotSave) return;
       const openingStock = new Set(rows.filter((row) => row.openingStock).map((row) => row.productId));
       save.mutate(stockCountBody(value, review.partial, openingStock), {
         onSuccess: ({ id }) => { discardStockCountDraft(storage); onSave(id); },
         onError: (error) => {
-          if (error instanceof ApiError && error.code === "ZERO_CHECK_REQUIRED") void expected.refetch();
+          if (error instanceof ApiError && (error.code === "ZERO_CHECK_REQUIRED" || error.code === "INVALID_INPUT")) {
+            void expected.refetch();
+            void expectedBottles.refetch();
+          }
         },
       });
     },
   });
   const values = useStore(form.store, (state) => state.values);
-  const { items } = values;
+  const { items, bottles, foundBottles } = values;
   useEffect(() => {
     if (!save.isSuccess && JSON.stringify(values) !== pristine.current) keepStockCountDraft(storage, values);
   }, [save.isSuccess, storage, values]);
 
+  let blindAt: string | undefined;
+  let validTime = true;
+  try {
+    blindAt = countedAt(values)?.toISOString();
+  } catch {
+    validTime = false;
+  }
+  const blindBottles = useQuery({ ...countableBottlesQuery(blindAt), enabled: !review && validTime });
   const expected = useQuery({ ...expectedStockQuery(review?.at), enabled: review !== null });
+  const expectedBottles = useQuery({ ...expectedBottlesQuery(review?.at), enabled: review !== null });
+  const bottleCounts = bottleReview(bottles, expectedBottles.data ?? [], review?.partial ?? true);
+  const observed = new Map(bottles.map(({ bottleId, remainingMl }) => [bottleId, remainingMl]));
+  const unavailable = bottles.filter(({ bottleId, remainingMl }) =>
+    !expectedBottles.data?.some((bottle) => bottle.bottleId === bottleId && remainingMl <= bottle.volumeMl));
+  const invalidFound = foundBottles.some(({ productId, remainingMl }) => (liquorById.get(productId)?.volumeMl ?? 0) < remainingMl);
+  const observationCount = items.length + bottles.length + foundBottles.length;
   const counted = items.map(({ productId, quantity }) => ({ productId, quantity: Number(quantity) }));
   const { rows, zeroCheck } = countReview(counted, expected.data ?? [], review?.partial ?? true);
+  const cannotSave = !expected.isSuccess || !expectedBottles.isSuccess || !observationCount || invalidFound ||
+    zeroCheck.length > 0 || bottleCounts.zeroCheck.length > 0 || unavailable.length > 0;
+
+  function observeBottle(bottleId: string, remainingMl: number) {
+    form.setFieldValue("bottles", (current) => [
+      ...current.filter((bottle) => bottle.bottleId !== bottleId), { bottleId, remainingMl },
+    ]);
+  }
+
+  function removeBottle(bottleId: string) {
+    form.setFieldValue("bottles", (current) => current.filter((bottle) => bottle.bottleId !== bottleId));
+  }
 
   // Opening stock is prefilled with Förvalt inköpspris once the review shows which drinks have no history.
   const prefilled = useRef(new Set<string>());
@@ -191,6 +225,23 @@ export function CountForm({ catalogue, onCancel, onSave }: {
       </p>}
   </form.Field>;
 
+  const blindLiquor = <section className="grid gap-2">
+    <h2 className="text-lg font-semibold">Sprit</h2>
+    {validTime && blindBottles.isPending && <p role="status" className="text-sm text-muted-foreground">Hämtar flaskor…</p>}
+    {!validTime && <p className="text-sm text-muted-foreground">Ange en giltig inventeringstid för att se flaskorna.</p>}
+    {validTime && blindBottles.isError && <Alert variant="destructive"><AlertTitle>{blindBottles.error.message}</AlertTitle>
+      <Button type="button" variant="link" onClick={() => void blindBottles.refetch()}>Försök igen</Button>
+    </Alert>}
+    {validTime && blindBottles.data && (blindBottles.data.length
+      ? <ul className="divide-y border-y">
+        {blindBottles.data.map((bottle) => <BottleCountRow key={bottle.bottleId} bottle={bottle}
+          remainingMl={observed.get(bottle.bottleId)}
+          onCount={(ml) => observeBottle(bottle.bottleId, ml)}
+          onRemove={observed.has(bottle.bottleId) ? () => removeBottle(bottle.bottleId) : undefined} />)}
+      </ul>
+      : <p className="text-sm text-muted-foreground">Inga flaskor att uppskatta. Hittade flaskor kan läggas till i granskningen.</p>)}
+  </section>;
+
   const reviewSection = review && <section aria-labelledby={`${formId}-review`} className="grid gap-4">
     <div>
       <h2 id={`${formId}-review`} tabIndex={-1} className="text-lg font-semibold outline-none">
@@ -203,7 +254,7 @@ export function CountForm({ catalogue, onCancel, onSave }: {
       <Button type="button" variant="link" className="w-fit px-0" onClick={() => void expected.refetch()}>Försök igen</Button>
     </Alert>}
     {expected.isSuccess && <>
-      <div className="overflow-x-auto">
+      {rows.length > 0 && <div className="overflow-x-auto">
         <table className="w-full text-sm tabular-nums">
           <thead className="text-left text-muted-foreground">
             <tr><th className="py-2 font-medium">Dryck</th><th className="py-2 text-right font-medium">Räknat</th>
@@ -238,7 +289,7 @@ export function CountForm({ catalogue, onCancel, onSave }: {
             })}
           </tbody>
         </table>
-      </div>
+      </div>}
       {zeroCheck.length > 0 && <div className="grid gap-2 rounded-lg border p-3">
         <h3 className="font-semibold">Nollinventering</h3>
         <p className="text-sm text-muted-foreground">
@@ -253,6 +304,54 @@ export function CountForm({ catalogue, onCancel, onSave }: {
         </ul>
       </div>}
     </>}
+    <section className="grid gap-3">
+      <h3 className="font-semibold">Sprit</h3>
+      {expectedBottles.isPending && <p role="status" className="text-sm text-muted-foreground">Hämtar förväntad fyllnad…</p>}
+      {expectedBottles.isError && <Alert variant="destructive"><AlertTitle>{expectedBottles.error.message}</AlertTitle>
+        <Button type="button" variant="link" onClick={() => void expectedBottles.refetch()}>Försök igen</Button>
+      </Alert>}
+      {expectedBottles.isSuccess && <>
+        {bottleCounts.rows.length > 0 && <ul className="divide-y border-y text-sm">
+          {bottleCounts.rows.map((bottle) => <li className="py-2" key={bottle.bottleId}>
+            <p className="font-semibold">{bottle.productName} · {bottleLabel(bottle.bottleId)}</p>
+            <p>
+              Förväntat <BottleFill remainingMl={bottle.remainingMl} volumeMl={bottle.volumeMl} />
+              {" · "}Uppskattat <BottleFill remainingMl={bottle.estimatedMl} volumeMl={bottle.volumeMl} />
+              {" · "}Skillnad {bottle.differenceMl > 0 && "+"}{formatCentilitres(bottle.differenceMl)}
+            </p>
+          </li>)}
+        </ul>}
+        {unavailable.map(({ bottleId }) => <Alert key={bottleId} variant="destructive">
+          <AlertTitle>{bottleLabel(bottleId)} kan inte räknas vid inventeringstiden.</AlertTitle>
+          <Button type="button" variant="link" onClick={() => removeBottle(bottleId)}>Ta bort uppskattning</Button>
+        </Alert>)}
+        {bottleCounts.zeroCheck.length > 0 && <div className="grid gap-2 rounded-lg border p-3">
+          <h4 className="font-semibold">Nollinventering av sprit</h4>
+          <p className="text-sm text-muted-foreground">Bekräfta att flaskan är slut eller uppskatta fyllnaden.</p>
+          <ul className="divide-y">
+            {bottleCounts.zeroCheck.map((bottle) => <BottleCountRow key={bottle.bottleId} bottle={bottle}
+              onCount={(ml) => observeBottle(bottle.bottleId, ml)} />)}
+          </ul>
+        </div>}
+        {foundBottles.length > 0 && <ul className="divide-y border-y text-sm">
+          {foundBottles.map(({ key, productId, remainingMl }, index) => {
+            const product = liquorById.get(productId);
+            const valid = product?.volumeMl && remainingMl <= product.volumeMl;
+            return <li key={key} className="flex flex-wrap items-center justify-between gap-2 py-2">
+              <div>
+                <p className="font-semibold">{product?.name ?? "Okänd spritprodukt"} · Hittad flaska</p>
+                <p>Uppskattat {valid ? <BottleFill remainingMl={remainingMl} volumeMl={product.volumeMl!} /> : formatCentilitres(remainingMl)}</p>
+                {!valid && <p className="text-destructive">Kontrollera produktens volym och lägg till flaskan igen.</p>}
+              </div>
+              <Button type="button" variant="ghost" className="h-11"
+                onClick={() => void form.removeFieldValue("foundBottles", index)}>Ta bort flaska</Button>
+            </li>;
+          })}
+        </ul>}
+        {liquor.length > 0 && <FoundBottleEntry products={liquor} onAdd={(productId, remainingMl) =>
+          void form.pushFieldValue("foundBottles", { key: crypto.randomUUID(), productId, remainingMl })} />}
+      </>}
+    </section>
   </section>;
 
   return <>
@@ -285,6 +384,7 @@ export function CountForm({ catalogue, onCancel, onSave }: {
         {review ? reviewSection : <>
           {countList}
           {timeField}
+          {blindLiquor}
           <form.Field name="note">
             {(field) => <FormTextarea field={field} label="Anteckning (valfri)" control={{ maxLength: 1000 }} />}
           </form.Field>
@@ -292,12 +392,12 @@ export function CountForm({ catalogue, onCancel, onSave }: {
         <div className="dialog-actions">
           {save.error && <Alert variant="destructive" className="w-full"><AlertTitle>{save.error.message}</AlertTitle></Alert>}
           <p role="status" className="mr-auto text-sm text-muted-foreground">
-            {items.length} {items.length === 1 ? "dryck räknad" : "drycker räknade"}
+            {observationCount} {observationCount === 1 ? "observation" : "observationer"}
           </p>
           {review
             ? <>
               <Button type="button" variant="outline" className="h-11" onClick={() => { setReview(null); save.reset(); }}>Tillbaka</Button>
-              <Button type="submit" className="h-11" disabled={!expected.isSuccess || zeroCheck.length > 0}>
+              <Button type="submit" className="h-11" disabled={cannotSave}>
                 {save.isPending ? "Sparar…" : review.partial ? "Spara delinventering" : "Spara inventering"}
               </Button>
             </>
@@ -305,16 +405,16 @@ export function CountForm({ catalogue, onCancel, onSave }: {
               {!restored && JSON.stringify(values) !== pristine.current &&
                 <Button type="button" variant="ghost" className="h-11" onClick={clearForm}>Rensa</Button>}
               <Button type="button" variant="outline" className="h-11" onClick={onCancel}>Stäng</Button>
-              <Button type="submit" name="intent" value="partial" variant="outline" className="h-11" disabled={!items.length}>
+              <Button type="submit" name="intent" value="partial" variant="outline" className="h-11" disabled={!observationCount && !liquor.length}>
                 Granska delinventering
               </Button>
-              <Button type="submit" className="h-11" disabled={!items.length}>Granska inventering</Button>
+              <Button type="submit" className="h-11" disabled={!observationCount && !liquor.length}>Granska inventering</Button>
             </>}
         </div>
       </fieldset>
     </Form>
     {scanning && <ProductScanner registerKind="unit" accepts={(product) => product.kind === "unit"}
-      rejection={() => "Streckkoden hör till sprit. Sprit inventeras på sidan Sprit."} onDone={() => setScanning(false)}>
+      rejection={() => "Streckkoden hör till sprit. Uppskatta flaskans fyllnad under Sprit i inventeringen."} onDone={() => setScanning(false)}>
       {(drink, close) => <ScannedCountEntry key={drink.id} name={drink.name}
         initial={items.find(({ productId }) => productId === drink.id)?.quantity ?? ""}
         onCancel={close} onSave={(quantity) => { addCount(drink, quantity); close(); }} />}

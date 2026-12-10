@@ -33,7 +33,12 @@ export function writeOffRoutes(db: PostgresJsDatabase | undefined, kind: WriteOf
 
   routes.get("/", async (c) => c.json(await listWriteOffs(db, kind)));
 
-  routes.get(writeOffPaths.detail, async (c) => c.json(await writeOffDetails(db, kind, recordId(c.req.param("id")))));
+  routes.get(writeOffPaths.detail, async (c) => {
+    const id = recordId(c.req.param("id"));
+    return c.json(await db.transaction((tx) => writeOffDetails(tx, kind, id), {
+      isolationLevel: "repeatable read", accessMode: "read only",
+    }));
+  });
 
   routes.post("/", async (c) => {
     const parsed = parseWriteOffBody(kind, await readBody(c));

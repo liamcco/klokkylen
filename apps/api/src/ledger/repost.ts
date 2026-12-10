@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { productBalances, recordLines, records, stockMovements } from "../db/schema";
 import type { InventoryTransaction } from "../inventory/transaction";
-import { bottlesBefore, cacheBottleRemaining } from "./bottles";
+import { bottlesBefore, cacheBottleRemaining, refreshOpenedBottles } from "./bottles";
 import { ledgerOrder } from "./reads";
 import { isPostingKind, postingRules, type PostingKind, type StatedLine } from "./rules";
 import { applyMovement, emptyRunning, liquorRunning, type BottleRunning, type Running } from "./running";
@@ -149,4 +149,5 @@ export async function repost(
       });
     await cacheBottleRemaining(tx, new Map([...touched].map((id) => [id, state.bottles.get(id)?.remainingMl ?? 0])));
   }
+  await refreshOpenedBottles(tx, [...touched]);
 }

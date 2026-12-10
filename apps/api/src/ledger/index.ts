@@ -4,10 +4,10 @@
 // balance is the sum over its bottles. Backdated records and voids re-post the later movements of the drinks they touch.
 export { LedgerError } from "./errors";
 export {
-  post, voidRecord, type ArrivingBottles, type KindToPost, type LineToPost, type PostedRecord, type RecordToPost, type VoidedRecordRow,
+  databaseTime, post, voidRecord, type ArrivingBottles, type KindToPost, type LineToPost, type PostedRecord, type RecordToPost, type VoidedRecordRow,
 } from "./posting";
 export {
-  balanceAt, bottleRemainingAt, currentBalance, currentBalances, lastMovementAsOf, productBottles, productMovements,
+  balanceAt, bottleRemainingAt, currentBalance, currentBalances, lastMovementAsOf, bottlesAt, productBottles, productMovements,
   recordMovements, type LedgerMovement,
 } from "./reads";
 export { savePrice, type PriceToSave } from "./prices";

@@ -8,8 +8,10 @@ import { LedgerError } from "./errors";
 import { repost, type LedgerPosition, type NewMovement } from "./repost";
 import { isPostingKind, postingRules, type PostingKind } from "./rules";
 
-/** Liquor bottles arriving on an Inköp line, each with the same volume and cost excluding pant. */
-export type ArrivingBottles = { count: number; volumeMl: number; costMinor: number };
+/** Bottles brought by an Inköp, or one found during a Stock count with its counted fill. */
+export type ArrivingBottles = { volumeMl: number; costMinor: number } & (
+  { count: number; countedMl?: never } | { count: 1; countedMl: number }
+);
 
 export type LineToPost = { productId: string; note: string | null } & (
   | {
@@ -89,11 +91,11 @@ async function repostProducts(
   }
 }
 
-/** A record line as saved: arriving liquor bottles state their total ml at their cost per ml. */
+/** The saved line states the total ml arriving or the counted fill of a found bottle. */
 function statedLine(line: LineToPost) {
   if (!("bottles" in line)) return line;
-  const { productId, note, bottles: { count, volumeMl, costMinor } } = line;
-  return { productId, note, quantity: count * volumeMl, unitCostMinor: costMinor / volumeMl };
+  const { productId, note, bottles: { count, volumeMl, costMinor, countedMl } } = line;
+  return { productId, note, quantity: countedMl ?? count * volumeMl, unitCostMinor: costMinor / volumeMl };
 }
 
 /**
@@ -141,7 +143,7 @@ export async function post(tx: InventoryTransaction, record: RecordToPost): Prom
     await repostProducts(tx, position, movements.map(({ productId }) => productId),
       (productId) => movements.filter((movement) => movement.productId === productId));
   }
-  await refreshOpenedBottles(tx, bottlesOf(record.lines));
+  if (kind === "bottle-opening") await refreshOpenedBottles(tx, bottlesOf(record.lines));
   return { id: saved.id, effectiveAt, recordedAt, lineIds };
 }
 
@@ -182,7 +184,9 @@ export async function voidRecord(tx: InventoryTransaction, { recordId, reason, a
     voidedAt: records.voidedAt, voidedBy: records.voidedByName, voidReason: records.voidReason,
   });
   if (!voided?.voidedAt || voided.voidReason === null) throw new Error("The void update returned no row.");
-  await refreshOpenedBottles(tx, bottlesOf(await tx.select({ bottleId: recordLines.bottleId }).from(recordLines)
-    .where(eq(recordLines.recordId, record.id))));
+  if (record.kind === "bottle-opening") {
+    await refreshOpenedBottles(tx, bottlesOf(await tx.select({ bottleId: recordLines.bottleId }).from(recordLines)
+      .where(eq(recordLines.recordId, record.id))));
+  }
   return { ...voided, voidedAt: voided.voidedAt, voidReason: voided.voidReason };
 }

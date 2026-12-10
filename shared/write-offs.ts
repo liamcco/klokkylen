@@ -19,21 +19,22 @@ export const wasteReasonLabels: Record<WasteReason, string> = {
   spilt: "Spilld",
 };
 
-/** Drinks a write-off can record. Liquor is not on the stock ledger yet. */
-export function isWriteOffProduct({ kind }: { kind: string }) {
-  return kind === "unit";
-}
-
 export type WriteOffLine = {
   productId: string;
-  /** Units written off, in the drink's stock unit. */
+  bottleId?: string;
+  /** Quantity in units for a unit drink, or ml for a bottle. */
   quantity: number;
   note: string | null;
 };
 
+export type SaveWriteOffLine = { productId: string; note?: string | null } & (
+  { quantity: number; bottleId?: never; amountCl?: never } |
+  { bottleId: string; amountCl: number; quantity?: never }
+);
+
 export type SaveWriteOffBody = {
   effectiveAt: string;
-  lines: (Pick<WriteOffLine, "productId" | "quantity"> & { note?: string | null })[];
+  lines: SaveWriteOffLine[];
   /** Required for Svinn; not allowed on Representation. */
   reason?: WasteReason;
   note?: string | null;
@@ -54,7 +55,7 @@ export type WriteOff = WriteOffSummary & RecordAudit & {
   accountId: string | null;
   note: string | null;
   lines: (WriteOffLine & { id: string })[];
-  /** Each movement is valued at the average cost on hand when it posted. */
+  /** Movements are valued at the average unit cost on hand or the bottle’s own cost per ml. */
   movements: StockMovement[];
 };
 

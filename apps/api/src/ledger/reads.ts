@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, inArray, lte, sql, type SQLWrapper } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type { InventoryTransaction } from "../inventory/transaction";
-import { liquorBottles, productBalances, stockMovements } from "../db/schema";
+import { liquorBottles, productBalances, products, recordLines, records, stockMovements } from "../db/schema";
 import { emptyRunning, type Running } from "./running";
 
 /** Reads work on their own or inside the inventory transaction of a command. */
@@ -92,6 +92,36 @@ export async function bottleRemainingAt(db: LedgerReader, bottleId: string, at: 
     .orderBy(...ledgerOrder.map((column) => desc(column)))
     .limit(1);
   return last?.remainingMl ?? 0;
+}
+
+/** Bottles on hand at a record's time. Count review also exposes negative fills so they can be reconciled. */
+export function bottlesAt(db: LedgerReader, at: Date | null, view: "blind-count" | "count-review" | "write-off" = "count-review") {
+  const time = at ? sql`${at.toISOString()}::timestamptz` : sql`statement_timestamp()`;
+  const precedence = view === "write-off" ? 0 : 1;
+  return db.select({
+    bottleId: liquorBottles.id,
+    productId: liquorBottles.productId,
+    productName: products.name,
+    volumeMl: liquorBottles.volumeMl,
+    arrivedAt: records.effectiveAt,
+    remainingMl: sql<number>`expected.bottle_remaining_after_ml`,
+  }).from(liquorBottles)
+    .innerJoin(products, eq(products.id, liquorBottles.productId))
+    .innerJoin(recordLines, eq(recordLines.id, liquorBottles.recordLineId))
+    .innerJoin(records, eq(records.id, recordLines.recordId))
+    .crossJoinLateral(sql`(
+      select movement.bottle_remaining_after_ml
+      from ${stockMovements} movement
+      where movement.bottle_id = ${liquorBottles.id}
+        and (movement.effective_at, movement.precedence) <= (${time}, ${precedence}::smallint)
+      order by movement.effective_at desc, movement.precedence desc, movement.recorded_at desc,
+        movement.record_id desc, movement.sequence desc
+      limit 1
+    ) expected`)
+    .where(view === "count-review"
+      ? sql`expected.bottle_remaining_after_ml <> 0`
+      : sql`expected.bottle_remaining_after_ml > 0`)
+    .orderBy(asc(sql`lower(${products.name})`), asc(records.effectiveAt), asc(liquorBottles.id));
 }
 
 /** A liquor product's bottles with their cost, volume, cached remaining ml and opened time, oldest Inköp line first. */

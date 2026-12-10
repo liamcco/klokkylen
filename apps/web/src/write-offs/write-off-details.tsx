@@ -4,6 +4,7 @@ import type { ProductList } from "@klokkylen/contracts/catalogue";
 import { maxReasonLength } from "@klokkylen/contracts/ledger";
 import { wasteReasonLabels, type WriteOff, type WriteOffKind } from "@klokkylen/contracts/write-offs";
 import { formatPrice } from "~/catalogue/format";
+import { bottleLabel, formatCentilitres } from "~/liquor/format";
 import { ApiError } from "~/shared/api";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
@@ -99,12 +100,17 @@ export function WriteOffDetails({ kind, id, catalogue, onRedo }: {
           const movement = movements.get(line.id);
           return <li key={line.id} className="grid gap-1 py-2">
             <div className="flex flex-wrap justify-between gap-x-4">
-              <strong className="wrap-anywhere">{names.get(line.productId) ?? line.productId}</strong>
-              <span className="tabular-nums">{line.quantity} st</span>
+              <strong className="wrap-anywhere">
+                {names.get(line.productId) ?? line.productId}{line.bottleId && ` · ${bottleLabel(line.bottleId)}`}
+              </strong>
+              <span className="tabular-nums">{line.bottleId ? formatCentilitres(line.quantity) : `${line.quantity} st`}</span>
             </div>
             {movement && <p className="text-muted-foreground tabular-nums">
-              {formatPrice(movement.unitCostMinor)} per styck, {formatPrice(movement.unitCostMinor * line.quantity)} totalt
-              {" · "}{movement.balanceBefore} → {movement.balanceAfter} i lager
+              {line.bottleId ? <> {formatPrice(movement.unitCostMinor * 10)} per cl</> : <> {formatPrice(movement.unitCostMinor)} per styck</>}
+              {", "}{formatPrice(movement.unitCostMinor * line.quantity)} totalt
+              {" · "}{line.bottleId
+                ? <>{formatCentilitres(movement.balanceBefore)} → {formatCentilitres(movement.balanceAfter)} i lager</>
+                : <>{movement.balanceBefore} → {movement.balanceAfter} i lager</>}
               {movement.balanceAfter < 0 && <span className="font-medium text-destructive"> · Negativt saldo</span>}
             </p>}
             {line.note && <p className="whitespace-pre-wrap wrap-anywhere">{line.note}</p>}

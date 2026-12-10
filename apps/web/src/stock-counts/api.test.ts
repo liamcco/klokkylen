@@ -22,7 +22,7 @@ function stockCount(id: string, time: string): StockCount {
       productId: crypto.randomUUID(), productName: "Öl", quantity: 1, note: null, expectedQuantity: 2, difference: -1,
       openingStock: false, unitCostMinor: 1000, unknownCost: false,
     }],
-    movements: [],
+    bottles: [], movements: [],
   };
 }
 

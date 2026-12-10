@@ -11,7 +11,7 @@ import {
   type PostedRecord, type RecordToPost,
 } from ".";
 
-// Random records, including unit stock counts and liquor bottle actions, are checked against a naive replay.
+// Random records, including counts, write-offs and liquor bottle actions, are checked against a naive replay.
 
 const url = process.env.CATALOGUE_TEST_DATABASE_URL;
 const client = url ? postgres(url) : undefined;
@@ -84,8 +84,9 @@ type Step = {
 /**
  * The stock rule from scratch: the saved records' lines in order of effective time, Töm after arrivals at the same
  * time, then saving order, then line. Unit arrivals average their cost into what is on hand and write-offs leave at
- * that average. A liquor bottle arrives full at its cost per ml and Töm takes it to 0 ml; a liquor product holds the
- * sum of its bottles at the average cost per ml of what remains. Voided records are left out.
+ * that average. A liquor bottle arrives full or at the fill found. A count sets its remaining ml, Töm sets it to
+ * zero, and a write-off subtracts the amount used. The product balance sums the bottles and its average cost
+ * values only the liquor physically on hand. Voided records are left out.
  */
 function naiveReplay(accepted: Accepted[], productId: string, bottles: Map<string, Bottle>) {
   const steps = accepted
@@ -119,28 +120,36 @@ function naiveReplay(accepted: Accepted[], productId: string, bottles: Map<strin
     }
     const bottle = bottles.get(bottleId)!;
     const before = remaining.get(bottleId) ?? 0;
-    const quantity = kind === "bottle-emptying" ? 0 - before : bottle.volumeMl;
+    const counted = kind === "stock-count" ? ("bottles" in line ? line.bottles.countedMl! : line.quantity) : null;
+    let quantity = bottle.volumeMl;
+    if (counted !== null) quantity = counted - before;
+    else if (kind === "bottle-emptying") quantity = 0 - before;
+    else if ("quantity" in line && (kind === "waste" || kind === "representation")) quantity = -line.quantity;
     remaining.set(bottleId, before + quantity);
     balance = 0;
-    let value = 0;
-    for (const [id, ml] of [...remaining].sort(([a], [b]) => a < b ? -1 : 1)) {
-      balance += ml;
-      value += ml * bottles.get(id)!.costMinor / bottles.get(id)!.volumeMl;
-    }
-    average = balance > 0 ? value / balance : 0;
+    const onHand = [...remaining].filter(([, ml]) => ml > 0).sort(([a], [b]) => a < b ? -1 : 1);
+    for (const ml of remaining.values()) balance += ml;
+    const onHandMl = onHand.reduce((total, [, ml]) => total + ml, 0);
+    const value = onHand.reduce((total, [id, ml]) => total + ml * bottles.get(id)!.costMinor / bottles.get(id)!.volumeMl, 0);
+    average = onHandMl > 0 ? value / onHandMl : 0;
     return {
       recordId, quantity, unitCostMinor: bottle.costMinor / bottle.volumeMl, balanceAfter: balance, averageCostAfterMinor: average,
-      at, bottleId, bottleRemainingAfterMl: before + quantity, counted: null,
+      at, bottleId, bottleRemainingAfterMl: before + quantity, counted,
     };
   });
   return { movements, remaining };
 }
 
-/** A bottle is opened from the effective time of its earliest saved Öppna. */
-function naiveOpenedAt(accepted: Accepted[], bottleId: string) {
-  const openings = accepted.filter(({ voided, record }) => !voided && record.kind === "bottle-opening" &&
+/** A bottle opens on its earliest Öppna, outflow or discovery with some liquor already gone. */
+function naiveOpenedAt(accepted: Accepted[], movements: Expected[], bottleId: string) {
+  const explicit = accepted.filter(({ voided, record }) => !voided && record.kind === "bottle-opening" &&
     record.lines.some((line) => "bottleId" in line && line.bottleId === bottleId));
-  return openings.length ? Math.min(...openings.map(({ record }) => record.effectiveAt.valueOf())) : null;
+  const foundOpen = accepted.filter(({ voided, record, bottles }) => !voided && record.kind === "stock-count" &&
+    record.lines.some((line, index) => bottles[index]?.includes(bottleId) &&
+      "bottles" in line && line.bottles.countedMl! < line.bottles.volumeMl));
+  const outflows = movements.filter((movement) => movement.bottleId === bottleId && movement.quantity < 0);
+  const dates = [...explicit, ...foundOpen].map(({ record }) => record.effectiveAt.valueOf()).concat(outflows.map(({ at }) => at));
+  return dates.length ? Math.min(...dates) : null;
 }
 
 function expectClose(actual: number, expected: number, label: string) {
@@ -227,20 +236,34 @@ propertyTest("posted, backdated and voided records, full and partial stock count
         let record: Omit<RecordToPost, "effectiveAt" | "backdatingReason">;
         if (counting) {
           const counted = next(0, 1) === 0 ? units : units.filter(() => next(0, 1) === 0);
-          const lines = (counted.length ? counted : [units[0]!]).map((productId) => ({
+          const lines: RecordToPost["lines"] = (counted.length ? counted : [units[0]!]).map((productId) => ({
             productId, quantity: next(0, 3) === 0 ? 0 : next(1, 40), unitCostMinor: next(0, 2) === 0 ? null : next(300, 1500), note: null,
           }));
+          for (const bottleId of known.filter(() => next(0, 3) === 0)) {
+            const { productId, volumeMl } = bottles.get(bottleId)!;
+            lines.push({ productId, bottleId, quantity: Math.round(volumeMl * next(0, 10) / 10), unitCostMinor: null, note: null });
+          }
+          if (next(0, 3) === 0) {
+            const productId = liquor[next(0, liquor.length - 1)]!;
+            const volumeMl = volumes.get(productId)!;
+            lines.push({
+              productId, note: null,
+              bottles: { count: 1, volumeMl, costMinor: next(10_000, 40_000), countedMl: Math.round(volumeMl * next(1, 10) / 10) },
+            });
+          }
           record = { kind: "stock-count", note: null, accountId: null, lines };
         } else if (action >= 4) {
           const bottleId = known[next(0, known.length - 1)]!;
           const line = { productId: bottles.get(bottleId)!.productId, quantity: 0, unitCostMinor: 0, bottleId, note: null };
           record = { kind: action === 4 ? "bottle-emptying" : "bottle-opening", note: null, accountId: null, lines: [line] };
         } else {
-          // Write-offs take unit drinks only.
           const kind = (["stock-purchase", "stock-purchase", "waste", "representation"] as const)[action]!;
-          const choices = kind === "stock-purchase" ? productIds : productIds.filter((id) => !liquor.includes(id));
+          const choices = kind === "stock-purchase" ? productIds : [...units, ...known];
           const lines = Array.from({ length: next(1, 3) }, () => {
-            const productId = choices[next(0, choices.length - 1)]!;
+            const id = choices[next(0, choices.length - 1)]!;
+            const bottle = bottles.get(id);
+            if (bottle) return { productId: bottle.productId, bottleId: id, quantity: next(1, 20) * 10, unitCostMinor: null, note: null };
+            const productId = id;
             if (liquor.includes(productId)) {
               const costMinor = next(0, 3) === 0 ? next(0, 50_000) / 3 : next(10_000, 40_000);
               return { productId, note: null, bottles: { count: next(1, 3), volumeMl: volumes.get(productId)!, costMinor } };
@@ -290,7 +313,10 @@ propertyTest("posted, backdated and voided records, full and partial stock count
             [recordId, quantity, balanceAfter, bottleId, bottleRemainingAfterMl]));
         actual.forEach((movement, index) => {
           const { counted } = expected[index]!;
-          if (counted !== null) expect(movement.balanceAfter, `${label}, movement ${index} after a count`).toBe(counted);
+          if (counted !== null) {
+            const afterCount = movement.bottleRemainingAfterMl ?? movement.balanceAfter;
+            expect(afterCount, `${label}, movement ${index} after a count`).toBe(counted);
+          }
           expectClose(movement.unitCostMinor, expected[index]!.unitCostMinor, `${label}, movement ${index} cost`);
           expectClose(movement.averageCostAfterMinor, expected[index]!.averageCostAfterMinor, `${label}, movement ${index} average`);
         });
@@ -301,7 +327,7 @@ propertyTest("posted, backdated and voided records, full and partial stock count
 
         for (const bottle of await productBottles(tx, productId)) {
           expect(bottle.remainingMl, `${label}, bottle ${bottle.id} remaining`).toBe(remaining.get(bottle.id) ?? 0);
-          expect(bottle.openedAt?.valueOf() ?? null, `${label}, bottle ${bottle.id} opened`).toBe(naiveOpenedAt(accepted, bottle.id));
+          expect(bottle.openedAt?.valueOf() ?? null, `${label}, bottle ${bottle.id} opened`).toBe(naiveOpenedAt(accepted, expected, bottle.id));
         }
 
         for (let probe = 0; probe < 3; probe++) {
@@ -315,7 +341,7 @@ propertyTest("posted, backdated and voided records, full and partial stock count
           }
         }
       }
-      expect([...bottles.values()].length, `seed ${seed} brings liquor`).toBeGreaterThan(0);
+      expect(bottles.size, `seed ${seed} brings liquor`).toBeGreaterThan(0);
     });
   }
 }, 120_000);

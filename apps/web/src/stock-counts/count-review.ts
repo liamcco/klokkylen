@@ -1,4 +1,4 @@
-import { needsZeroCheck, type ExpectedStock } from "@klokkylen/contracts/stock-counts";
+import { needsZeroCheck, type BottleObservation, type ExpectedBottle, type ExpectedStock } from "@klokkylen/contracts/stock-counts";
 
 export type ReviewRow = {
   productId: string;
@@ -33,4 +33,20 @@ export function countReview(counted: { productId: string; quantity: number }[], 
   const countedIds = new Set(counted.map(({ productId }) => productId));
   const zeroCheck = partial ? [] : expectedStock.filter((drink) => !countedIds.has(drink.id) && needsZeroCheck(drink));
   return { rows, zeroCheck };
+}
+
+
+export function fillMillilitres(volumeMl: number, percent: number) {
+  return Math.round(volumeMl * percent / 100);
+}
+
+export function bottleReview(counted: BottleObservation[], expected: ExpectedBottle[], partial: boolean) {
+  const estimates = new Map(counted.map(({ bottleId, remainingMl }) => [bottleId, remainingMl]));
+  return {
+    rows: expected.flatMap((bottle) => {
+      const estimatedMl = estimates.get(bottle.bottleId);
+      return estimatedMl === undefined ? [] : [{ ...bottle, estimatedMl, differenceMl: estimatedMl - bottle.remainingMl }];
+    }),
+    zeroCheck: partial ? [] : expected.filter(({ bottleId }) => !estimates.has(bottleId)),
+  };
 }

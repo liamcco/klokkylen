@@ -37,6 +37,7 @@ export async function writeOffDetails(db: PostgresJsDatabase, kind: WriteOffKind
 
   const lines = await db.select({
     id: recordLines.id, productId: recordLines.productId, quantity: recordLines.quantity, note: recordLines.note,
+    bottleId: recordLines.bottleId,
   }).from(recordLines).where(eq(recordLines.recordId, id)).orderBy(asc(recordLines.position));
   const movements = (await recordMovements(db, id)).map(({ productId, bottleId, quantity, unitCostMinor, balanceAfter, averageCostAfterMinor }) => ({
     productId, bottleId, quantity, unitCostMinor, balanceBefore: balanceAfter - quantity, balanceAfter, averageCostAfterMinor,
@@ -45,6 +46,6 @@ export async function writeOffDetails(db: PostgresJsDatabase, kind: WriteOffKind
   const { note, accountId, savedBy, backdatingReason, voidedAt, voidedBy, voidReason } = record;
   return {
     ...serializeSummary(record), accountId, savedBy, backdatingReason, voidedAt: voidedAt?.toISOString() ?? null, voidedBy, voidReason,
-    note, lines, movements,
+    note, lines: lines.map(({ bottleId, ...line }) => ({ ...line, ...(bottleId && { bottleId }) })), movements,
   };
 }

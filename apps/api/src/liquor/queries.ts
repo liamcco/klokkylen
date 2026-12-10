@@ -41,12 +41,13 @@ export async function listLiquor(db: LedgerReader): Promise<LiquorProduct[]> {
     .orderBy(asc(sql`lower(${products.name})`), asc(products.id));
 }
 
-/** Bottles of saved Inköp, of one product or one bottle, oldest arrival first. */
+/** Bottles from purchases or counts, including stock confirmed by a count after its origin was voided. */
 export async function liquorBottlesWhere(db: LedgerReader, condition: SQL | undefined): Promise<LiquorBottle[]> {
   const rows = await db.select({
     id: liquorBottles.id,
     productId: liquorBottles.productId,
-    stockPurchaseId: records.id,
+    originId: records.id,
+    originKind: records.kind,
     arrivedAt: records.effectiveAt,
     volumeMl: liquorBottles.volumeMl,
     remainingMl: liquorBottles.remainingMl,
@@ -57,10 +58,12 @@ export async function liquorBottlesWhere(db: LedgerReader, condition: SQL | unde
   }).from(liquorBottles)
     .innerJoin(recordLines, eq(recordLines.id, liquorBottles.recordLineId))
     .innerJoin(records, eq(records.id, recordLines.recordId))
-    .where(and(eq(records.status, "saved"), condition))
+    .where(and(sql`(${records.status} = 'saved' or ${inStock})`, condition))
     .orderBy(asc(records.effectiveAt), asc(recordLines.position), asc(liquorBottles.id));
-  return rows.map(({ productId: _productId, arrivedAt, openedAt, emptyingId, ...bottle }) => ({
+  return rows.map(({ productId: _productId, originId, originKind, arrivedAt, openedAt, emptyingId, ...bottle }) => ({
     ...bottle,
+    stockPurchaseId: originKind === "stock-purchase" ? originId : null,
+    ...(originKind === "stock-count" && { stockCountId: originId }),
     arrivedAt: arrivedAt.toISOString(),
     openedAt: openedAt?.toISOString() ?? null,
     status: bottleStatus({ remainingMl: bottle.remainingMl, openedAt }),

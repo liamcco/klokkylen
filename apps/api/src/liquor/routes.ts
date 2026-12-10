@@ -42,7 +42,7 @@ async function saveBottleAction(tx: InventoryTransaction, kind: BottleActionKind
   if (await bottleRemainingAt(tx, bottleId, effectiveAt) <= 0) {
     throw new BottleConflict("BOTTLE_EMPTY", "The bottle is empty at that time.");
   }
-  if (kind === "bottle-opening" && bottle.openingId) throw new BottleConflict("BOTTLE_ALREADY_OPENED", "The bottle is already opened.");
+  if (kind === "bottle-opening" && bottle.openedAt && new Date(bottle.openedAt) <= effectiveAt) throw new BottleConflict("BOTTLE_ALREADY_OPENED", "The bottle is already opened.");
 
   const { id } = await post(tx, {
     kind, effectiveAt, backdatingReason: input.backdatingReason, note: null, accountId,

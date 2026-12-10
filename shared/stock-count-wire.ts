@@ -3,7 +3,12 @@ import { maxReasonLength } from "./ledger";
 import { isStockMovement, parseReason } from "./ledger-wire";
 import {
   maxStockQuantity,
+  type BottleObservation,
+  type CountableBottle,
+  type ExpectedBottle,
   type ExpectedStock,
+  type FoundBottleObservation,
+  type StockCountBottle,
   type StockCount,
   type StockCountItem,
   type StockCountReport,
@@ -41,6 +46,8 @@ export type StockCountInput = {
   effectiveAt: Date | null;
   partial: boolean;
   items: StockCountItemInput[];
+  bottles?: BottleObservation[];
+  foundBottles?: FoundBottleObservation[];
   note: string | null;
   backdatingReason: string | null;
 };
@@ -50,7 +57,33 @@ export function parseStockCountBody(body: Record<string, unknown>): Parsed<Stock
   const effectiveAt = body.effectiveAt == null ? null : parseEventTime(body.effectiveAt);
   if (effectiveAt === null && body.effectiveAt != null) return { error: "Enter a valid counted-at time with a time zone." };
   if (typeof body.partial !== "boolean") return { error: "Choose a full or a partial count." };
-  if (!Array.isArray(body.items) || !body.items.length) return { error: "Enter a quantity for at least one drink." };
+  if (!Array.isArray(body.items)) return { error: "Send the counted drinks as a list." };
+  const bottles: BottleObservation[] = [];
+  if (body.bottles !== undefined) {
+    if (!Array.isArray(body.bottles)) return { error: "Send the counted bottles as a list." };
+    for (const bottle of body.bottles as unknown[]) {
+      if (!isJsonObject(bottle) || !isRecordId(bottle.bottleId) || !isStockQuantity(bottle.remainingMl)) {
+        return { error: "Choose a bottle and enter its remaining volume in ml." };
+      }
+      bottles.push({ bottleId: bottle.bottleId.toLowerCase(), remainingMl: bottle.remainingMl });
+    }
+    if (new Set(bottles.map(({ bottleId }) => bottleId)).size !== bottles.length) {
+      return { error: "Enter each bottle once per count." };
+    }
+  }
+  const foundBottles: FoundBottleObservation[] = [];
+  if (body.foundBottles !== undefined) {
+    if (!Array.isArray(body.foundBottles)) return { error: "Send newly found bottles as a list." };
+    for (const bottle of body.foundBottles as unknown[]) {
+      if (!isJsonObject(bottle) || !isRecordId(bottle.productId) || !isStockQuantity(bottle.remainingMl) || bottle.remainingMl === 0) {
+        return { error: "Choose a liquor product and enter a positive fill in ml for each found bottle." };
+      }
+      foundBottles.push({ productId: bottle.productId.toLowerCase(), remainingMl: bottle.remainingMl });
+    }
+  }
+  if (!body.items.length && !bottles.length && !foundBottles.length) {
+    return { error: "Enter a quantity for at least one drink." };
+  }
 
   const items: StockCountItemInput[] = [];
   for (const item of body.items as unknown[]) {
@@ -72,7 +105,7 @@ export function parseStockCountBody(body: Record<string, unknown>): Parsed<Stock
   if (note === undefined) return { error: "Note must contain 1 to 1000 characters." };
   const backdatingReason = parseReason(body.backdatingReason);
   if (backdatingReason === undefined) return { error: `The reason must contain at most ${maxReasonLength} characters.` };
-  return { value: { effectiveAt, partial: body.partial, items, note, backdatingReason } };
+  return { value: { effectiveAt, partial: body.partial, items, ...(bottles.length && { bottles }), ...(foundBottles.length && { foundBottles }), note, backdatingReason } };
 }
 
 const summaryFields = {
@@ -111,6 +144,31 @@ const isCountReport: Check<StockCountReport> = (value): value is StockCountRepor
   resolvedQuantity: isStockQuantity,
 });
 
+const countableBottleFields = {
+  bottleId: isRecordId,
+  productId: isRecordId,
+  productName: isString,
+  volumeMl: isStockQuantity,
+  arrivedAt: isTimestamp,
+};
+
+export const isCountableBottleList: Check<CountableBottle[]> = arrayOf((value): value is CountableBottle =>
+  hasFields<CountableBottle>(value, countableBottleFields));
+
+export const isExpectedBottleList: Check<ExpectedBottle[]> = arrayOf((value): value is ExpectedBottle =>
+  hasFields<ExpectedBottle>(value, { ...countableBottleFields, remainingMl: isSignedQuantity }));
+
+const isCountBottle: Check<StockCountBottle> = (value): value is StockCountBottle => hasFields<StockCountBottle>(value, {
+  bottleId: isRecordId,
+  productId: isRecordId,
+  productName: isString,
+  volumeMl: isStockQuantity,
+  remainingMl: isStockQuantity,
+  found: (value): value is boolean => typeof value === "boolean",
+  expectedMl: nullable(isSignedQuantity),
+  differenceMl: nullable(isSignedQuantity),
+});
+
 export function isStockCount(value: unknown): value is StockCount {
   return hasFields<StockCount>(value, {
     ...summaryFields,
@@ -123,6 +181,7 @@ export function isStockCount(value: unknown): value is StockCount {
     note: nullable(isString),
     report: nullable(isCountReport),
     items: arrayOf(isCountItem),
+    bottles: arrayOf(isCountBottle),
     movements: arrayOf(isStockMovement),
   });
 }

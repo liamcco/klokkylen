@@ -12,7 +12,7 @@ import { ProductScanner } from "~/catalogue/product-scanner";
 import { ProductArt } from "~/fridge/drink-art";
 import { liquorBottlesQuery, liquorProductsQuery } from "./api";
 import { EmptyForm, VoidForm } from "./forms";
-import { fillPercent, formatBottleCount, formatCentilitres } from "./format";
+import { bottleLabel, fillPercent, formatBottleCount, formatCentilitres } from "./format";
 import { bottleActionOptions, voidBottleActionOptions } from "./mutations";
 
 function BottleCounts({ opened, unopened, remainingMl }: Pick<LiquorProduct, "opened" | "unopened" | "remainingMl">) {
@@ -108,8 +108,8 @@ function LiquorDetail({ product, onClose }: { product: LiquorProduct; onClose: (
           voidAction.mutate({ id: task.recordId, reason }, { onSuccess: closeTask })} />
       </div>}
       {!task && shown.length > 0 && <ul className="grid gap-3 border-t pt-3">
-        {shown.map((bottle, index) => <li key={bottle.id} className="grid gap-2">
-          <span className="font-medium">Flaska {index + 1}</span>
+        {shown.map((bottle) => <li key={bottle.id} className="grid gap-2">
+          <span className="font-medium">{bottleLabel(bottle.id)}</span>
           <BottleLevel bottle={bottle} />
           <div className="flex flex-wrap gap-2">
             {bottle.status === "unopened" && <Button className="h-11" variant="outline" disabled={busy}

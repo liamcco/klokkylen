@@ -21,11 +21,12 @@ export type LiquorProduct = Pick<Product, "id" | "name" | "imageUrl" | "tags"> &
 
 export type BottleStatus = "unopened" | "opened" | "empty";
 
-/** A liquor bottle from a saved Inköp, with how much remains in it. */
+/** A liquor bottle from an Inköp or Stock count, with how much remains in it. */
 export type LiquorBottle = {
   id: string;
-  /** The Inköp the bottle arrived on, and when. */
-  stockPurchaseId: string;
+  /** The record that added the bottle to stock. */
+  stockPurchaseId: string | null;
+  stockCountId?: string;
   arrivedAt: string;
   volumeMl: number;
   remainingMl: number;
@@ -33,7 +34,7 @@ export type LiquorBottle = {
   costMinor: number;
   status: BottleStatus;
   openedAt: string | null;
-  /** The saved Öppna record that opened the bottle. Voiding it clears the opened status. */
+  /** The latest saved explicit Öppna, if there is one. */
   openingId: string | null;
   /** The saved Töm record that emptied the bottle. Voiding it restores the remaining ml. */
   emptyingId: string | null;

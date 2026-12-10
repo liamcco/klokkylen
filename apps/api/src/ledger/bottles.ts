@@ -4,7 +4,7 @@ import type { InventoryTransaction } from "../inventory/transaction";
 import type { BottleRunning } from "./running";
 
 // Liquor bottles on the ledger: each bottle's remaining ml is the sum of its own movements, cached on the bottle, and
-// its opened status comes from its saved Öppna record.
+// its opened status comes from its earliest saved opening or outflow.
 
 /**
  * Every bottle of a product with the ml it had left before the given ledger position, in a fixed order. A product
@@ -48,14 +48,23 @@ export async function cacheBottleRemaining(tx: InventoryTransaction, remaining: 
   `);
 }
 
-/** Sets each bottle's opened time from its saved Öppna record, or clears it when there is none. */
+/** Sets each bottle’s opened time from its earliest saved opening or outflow. */
 export async function refreshOpenedBottles(tx: InventoryTransaction, bottleIds: string[]) {
   if (!bottleIds.length) return;
   await tx.update(liquorBottles).set({
     openedAt: sql`(
-      select min(${records.effectiveAt}) from ${recordLines}
-      join ${records} on ${records.id} = ${recordLines.recordId}
-      where ${recordLines.bottleId} = ${liquorBottles.id} and ${records.kind} = 'bottle-opening' and ${records.status} = 'saved'
+      select min(opened.at) from (
+        select ${records.effectiveAt} as at from ${recordLines}
+        join ${records} on ${records.id} = ${recordLines.recordId}
+        where ${recordLines.bottleId} = ${liquorBottles.id} and ${records.kind} = 'bottle-opening' and ${records.status} = 'saved'
+        union all
+        select ${stockMovements.effectiveAt} from ${stockMovements}
+        where ${stockMovements.bottleId} = ${liquorBottles.id}
+          and (${stockMovements.quantity} < 0 or (
+            ${stockMovements.recordLineId} = ${liquorBottles.recordLineId}
+            and ${stockMovements.bottleRemainingAfterMl} < ${liquorBottles.volumeMl}
+          ))
+      ) opened
     )`,
   }).where(inArray(liquorBottles.id, bottleIds));
 }

@@ -6,6 +6,8 @@ export const stockCountPaths = {
   base: "/stock-counts",
   /** Expected stock of every drink at a time, read by the Count review. `?at=` defaults to now. */
   expected: "/expected",
+  bottles: "/bottles",
+  expectedBottles: "/expected-bottles",
   detail: "/:id",
 } as const;
 
@@ -37,9 +39,34 @@ export type SaveStockCountBody = {
     /** Cost per unit of a drink's Opening stock. Omit it to use the drink's Förvalt inköpspris. */
     openingUnitCostMinor?: number | null;
   }[];
+  bottles?: BottleObservation[];
+  foundBottles?: FoundBottleObservation[];
   note?: string | null;
   /** Required when the effective time is more than 7 days ago. */
   backdatingReason?: string | null;
+};
+
+export type CountableBottle = {
+  bottleId: string;
+  productId: string;
+  productName: string;
+  volumeMl: number;
+  arrivedAt: string;
+};
+
+export type ExpectedBottle = CountableBottle & { remainingMl: number };
+
+export type BottleObservation = { bottleId: string; remainingMl: number };
+
+export type FoundBottleObservation = { productId: string; remainingMl: number };
+
+export type StockCountBottle = BottleObservation & {
+  productId: string;
+  productName: string;
+  volumeMl: number;
+  found: boolean;
+  expectedMl: number | null;
+  differenceMl: number | null;
 };
 
 export type StockCountSummary = {
@@ -79,6 +106,7 @@ export type StockCount = StockCountSummary & RecordAudit & {
   note: string | null;
   report: StockCountReport | null;
   items: StockCountItem[];
+  bottles: StockCountBottle[];
   movements: StockMovement[];
 };
 

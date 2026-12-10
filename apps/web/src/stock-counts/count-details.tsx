@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { maxReasonLength } from "@klokkylen/contracts/ledger";
 import type { StockCount } from "@klokkylen/contracts/stock-counts";
 import { formatPrice } from "~/catalogue/format";
+import { bottleLabel, formatCentilitres } from "~/liquor/format";
 import { ApiError } from "~/shared/api";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Badge } from "~/shared/ui/badge";
@@ -12,6 +13,7 @@ import { Disclosure } from "~/shared/ui/disclosure";
 import { Form } from "~/shared/ui/form";
 import { Textarea } from "~/shared/ui/textarea";
 import { localDeviceStorage } from "~/stock-purchases/purchase-draft";
+import { BottleFill } from "./bottle-count";
 import { stockCountQuery } from "./api";
 import { keepStockCountDraft, stockCountDraftFrom } from "./count-draft";
 import { isLargeDifference } from "./count-review";
@@ -116,6 +118,17 @@ export function CountDetails({ id, inline, onRedo }: {
         Rapporterad <CountTime value={report.reportedAt} />{report.reportedBy && ` av ${report.reportedBy}`}.
       </p>}
       <ul className={`divide-y rounded-lg border px-3 ${voided ? "line-through decoration-muted-foreground opacity-70" : ""}`}>
+        {stockCount.bottles.map((bottle) => <li key={bottle.bottleId} className="grid gap-1 py-3">
+          <h3 className="font-semibold">{bottle.productName} · {bottleLabel(bottle.bottleId)}</h3>
+          <p className="tabular-nums">
+            Uppskattat <strong><BottleFill remainingMl={bottle.remainingMl} volumeMl={bottle.volumeMl} /></strong>
+            {bottle.found && " · Hittad flaska"}
+            {bottle.expectedMl !== null && <>
+              {" · "}Förväntat <BottleFill remainingMl={bottle.expectedMl} volumeMl={bottle.volumeMl} />
+              {" · "}Skillnad {(bottle.differenceMl ?? 0) > 0 && "+"}{formatCentilitres(bottle.differenceMl ?? 0)}
+            </>}
+          </p>
+        </li>)}
         {stockCount.items.map((item) => {
           const large = item.expectedQuantity !== null && item.difference !== null &&
             isLargeDifference(item.expectedQuantity, item.difference);
@@ -140,11 +153,18 @@ export function CountDetails({ id, inline, onRedo }: {
       {stockCount.note && <p className="whitespace-pre-wrap wrap-anywhere">{stockCount.note}</p>}
       {stockCount.movements.length > 0 && <Disclosure inline={inline} label="Lagersaldo" summaryClassName="w-fit cursor-pointer font-medium">
         <ul className="mt-2 grid gap-2">
-          {stockCount.movements.map(({ productId, quantity, balanceBefore, balanceAfter, averageCostAfterMinor }) => <li key={productId}>
-            <strong className="wrap-anywhere">{stockCount.items.find((item) => item.productId === productId)?.productName ?? productId}</strong>
-            <p className="tabular-nums">{balanceBefore} → {balanceAfter} i lager ({signed(quantity)})
-              {" · "}Snittkostnad {formatPrice(averageCostAfterMinor)}</p>
-          </li>)}
+          {stockCount.movements.map(({ productId, bottleId, quantity, balanceBefore, balanceAfter, averageCostAfterMinor }) => {
+            const bottle = stockCount.bottles.find((item) => item.bottleId === bottleId);
+            const name = bottle?.productName ?? stockCount.items.find((item) => item.productId === productId)?.productName ?? productId;
+            return <li key={bottleId ?? productId}>
+              <strong className="wrap-anywhere">{name}{bottleId && ` · ${bottleLabel(bottleId)}`}</strong>
+              <p className="tabular-nums">{bottle
+                ? <>{formatCentilitres(balanceBefore)} → {formatCentilitres(balanceAfter)} i lager ({quantity > 0 && "+"}{formatCentilitres(quantity)})
+                  {" · "}Snittkostnad {formatPrice(averageCostAfterMinor * 10)} per cl</>
+                : <>{balanceBefore} → {balanceAfter} i lager ({signed(quantity)}) · Snittkostnad {formatPrice(averageCostAfterMinor)}</>}
+              </p>
+            </li>;
+          })}
         </ul>
       </Disclosure>}
       {onRedo && <div className="flex flex-wrap gap-2">

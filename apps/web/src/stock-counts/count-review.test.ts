@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { ExpectedStock } from "@klokkylen/contracts/stock-counts";
-import { countReview, isLargeDifference } from "./count-review";
+import { bottleReview, fillMillilitres, countReview, isLargeDifference } from "./count-review";
 
 const drink = (id: string, expectedStock: number | null, active = true): ExpectedStock => ({ id, name: id, active, expectedStock });
 
@@ -38,4 +38,16 @@ test("large differences need at least 3 units and a fifth of the expected stock"
   expect(isLargeDifference(40, -8)).toBe(true);
   expect(isLargeDifference(0, 3)).toBe(true);
   expect(isLargeDifference(-4, 2)).toBe(false);
+});
+
+test("bottle review compares the estimated fill in ml and includes uncounted bottles only in a full count", () => {
+  const first = { bottleId: "first", productId: "gin", productName: "Gin", volumeMl: 700, arrivedAt: "2026-12-10T10:00:00Z", remainingMl: 700 };
+  const second = { ...first, bottleId: "second", remainingMl: 350 };
+  const counted = [{ bottleId: "first", remainingMl: fillMillilitres(700, 60) }];
+  expect(bottleReview(counted, [first, second], false)).toEqual({
+    rows: [{ ...first, estimatedMl: 420, differenceMl: -280 }],
+    zeroCheck: [second],
+  });
+  expect(bottleReview(counted, [first, second], true).zeroCheck).toEqual([]);
+  expect(fillMillilitres(333, 60)).toBe(200);
 });

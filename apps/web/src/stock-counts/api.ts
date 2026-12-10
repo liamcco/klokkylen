@@ -1,6 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 import { stockCountPaths, type SaveStockCountBody, type StockCountErrorCode } from "@klokkylen/contracts/stock-counts";
-import { isExpectedStockList, isStockCount, isStockCountList } from "@klokkylen/contracts/stock-count-wire";
+import { isCountableBottleList, isExpectedBottleList, isExpectedStockList, isStockCount, isStockCountList } from "@klokkylen/contracts/stock-count-wire";
 import { ApiError, apiRequest } from "~/shared/api";
 import { submitInventoryOperation } from "~/shared/inventory-operation";
 import { pageQueryRefresh } from "~/shared/page-query";
@@ -70,4 +70,28 @@ export function expectedStockQuery(at: string | undefined) {
 
 export function saveStockCount(body: SaveStockCountBody) {
   return submitInventoryOperation(stockCountPaths.base, body, (request) => validatedStockCount("", isStockCount, request));
+}
+
+
+export function countableBottlesQuery(at: string | undefined) {
+  return queryOptions({
+    queryKey: [...stockCountsQuery.queryKey, "bottles", at ?? "now"],
+    queryFn: ({ signal }) => validatedStockCount(
+      stockCountPaths.bottles + (at ? "?" + new URLSearchParams({ at }) : ""), isCountableBottleList, { signal },
+    ),
+    staleTime: 0,
+  });
+}
+
+export function expectedBottlesQuery(at: string | undefined, view: "count" | "write-off" = "count") {
+  const params = new URLSearchParams(at ? { at } : undefined);
+  if (view === "write-off") params.set("view", view);
+  return queryOptions({
+    queryKey: [...stockCountsQuery.queryKey, "expected-bottles", at ?? "now", view],
+    queryFn: ({ signal }) => validatedStockCount(
+      stockCountPaths.expectedBottles + "?" + params, isExpectedBottleList, { signal },
+    ),
+    staleTime: 0,
+    retry: false,
+  });
 }

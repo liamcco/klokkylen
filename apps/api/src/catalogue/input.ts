@@ -1,6 +1,6 @@
-import { containers, maxProductDescriptionLength, maxProductImageUrlLength, maxProductTagLength, maxProductTags, maxProductUrlLength, matchesProductImageSource, productImageSource, productKinds, productTagKey, shelves } from "@klokkylen/contracts/catalogue";
+import { containers, defaultPourMl, maxPourMl, maxProductDescriptionLength, maxProductImageUrlLength, maxProductTagLength, maxProductTags, maxProductUrlLength, matchesProductImageSource, productImageSource, productKinds, productTagKey, shelves } from "@klokkylen/contracts/catalogue";
 import { maxStockQuantity } from "@klokkylen/contracts/stock-counts";
-import type { Price, ProductDetails } from "@klokkylen/contracts/catalogue";
+import type { ProductDetails } from "@klokkylen/contracts/catalogue";
 
 import { RequestError, readText } from "../http-input";
 
@@ -34,6 +34,15 @@ function readLevel(value: unknown) {
   if (value === undefined || value === null) return null;
   if (typeof value !== "number" || !Number.isInteger(value) || value < 0 || value > maxStockQuantity) {
     throw new RequestError("Ange nivåer som hela tal från 0.");
+  }
+  return value;
+}
+
+function readPourMl(value: unknown, kind: ProductDetails["kind"]) {
+  if (kind !== "liquor") return null;
+  if (value === undefined || value === null) return defaultPourMl;
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 1 || value > maxPourMl) {
+    throw new RequestError(`Ange en shotstorlek från 1 till ${maxPourMl} ml.`);
   }
   return value;
 }
@@ -126,22 +135,8 @@ export function readProduct(
     defaultPurchasePriceMinor,
     minLevel,
     parLevel,
+    pourMl: readPourMl(input.pourMl, kind),
     barcodes,
     tagEntries: readTags(input.tags),
   };
-}
-
-export function readPrice(input: Record<string, unknown>): Price {
-  const { amountMinor, effectiveDate } = input;
-  if (typeof amountMinor !== "number" || !Number.isInteger(amountMinor) || amountMinor < 0 || amountMinor > 2147483647) {
-    throw new RequestError("Enter a valid selling price in SEK.");
-  }
-  if (typeof effectiveDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(effectiveDate) || effectiveDate < "0001-01-01") {
-    throw new RequestError("Enter a valid effective date.");
-  }
-  const date = new Date(effectiveDate);
-  if (Number.isNaN(date.valueOf()) || date.toISOString().slice(0, 10) !== effectiveDate) {
-    throw new RequestError("Enter a valid effective date.");
-  }
-  return { amountMinor, effectiveDate };
 }

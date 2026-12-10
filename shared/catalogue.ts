@@ -7,6 +7,9 @@ export const maxProductDescriptionLength = 500;
 export const maxProductTagLength = 80;
 export const maxProductTags = 100;
 export const defaultLiquorSellingPriceMinor = 2000;
+/** Millilitres in one shot of a liquor product until its shot size is changed. */
+export const defaultPourMl = 40;
+export const maxPourMl = 1000;
 
 export function productTagKey(name: string) {
   return name.trim().normalize().toLowerCase();
@@ -28,6 +31,8 @@ export type ProductDetails = {
   minLevel: number | null;
   /** Units to restock up to; Att köpa suggests par minus balance. */
   parLevel: number | null;
+  /** Millilitres in one shot of a liquor product, which has a price per shot. Null for unit drinks. */
+  pourMl: number | null;
   barcodes: string[];
   tags: string[];
 };
@@ -65,15 +70,6 @@ export type Price = {
   effectiveDate: string;
 };
 
-export type PriceCorrection = {
-  revision: number;
-  previousAmountMinor: number;
-  previousEffectiveDate: string;
-  reason: string;
-  correctedBy: string | null;
-  correctedAt: string;
-};
-
 export type CatalogueChange = {
   id: string;
   action: "register" | "edit" | "activate" | "deactivate" | "purchase-price";
@@ -81,12 +77,16 @@ export type CatalogueChange = {
   recordedBy: string | null;
 };
 
+/** A saved price record: per unit for unit drinks, per shot for liquor. A voided price no longer applies. */
 export type PriceEntry = Price & {
+  /** The record ID, which the generic void takes. */
   id: string;
-  revision: number;
-  createdAt: string;
-  createdBy: string | null;
-  corrections: PriceCorrection[];
+  status: "saved" | "void";
+  savedAt: string;
+  savedBy: string | null;
+  voidedAt: string | null;
+  voidedBy: string | null;
+  voidReason: string | null;
 };
 
 export type ProductList = { products: Product[]; today: string };

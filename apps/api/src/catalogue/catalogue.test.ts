@@ -10,10 +10,10 @@ const integrationTest = test.skipIf(!client);
 
 afterAll(async () => client?.end());
 
-function request(path = "", method = "GET", body?: unknown) {
+function request(path = "", method = "GET", body?: unknown, key?: string) {
   return app.request("/api/products" + path, {
     method,
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...(key && { "Idempotency-Key": key }) },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
 }
@@ -218,7 +218,7 @@ integrationTest("sets, replaces and clears the image URL shown in the catalogue 
   await expectImage(null);
 });
 
-integrationTest("schedules future prices and corrects an earlier price with an audit history", async () => {
+integrationTest("applies the latest saved price by Oslo date, and a voided price no longer applies", async () => {
   const name = "Price history " + crypto.randomUUID();
   const product = await request("", "POST", { ...sample, name, barcodes: [] });
   expect(product.status).toBe(201);
@@ -229,38 +229,58 @@ integrationTest("schedules future prices and corrects an earlier price with an a
   const future = new Date(today);
   future.setUTCDate(future.getUTCDate() + 1);
   const effectiveDate = future.toISOString().slice(0, 10);
-  expect((await request(prices, "POST", { amountMinor: 5500, effectiveDate })).status).toBe(201);
-  expect((await request(prices, "POST", { amountMinor: 5600, effectiveDate })).status).toBe(409);
-  expect((await request(prices, "POST", { amountMinor: 4000, effectiveDate: "2025-12-01" })).status).toBe(201);
-  expect(await (await request(search)).json()).toMatchObject({ products: [{ currentPriceMinor: 4500 }] });
+  const save = (body: unknown, key?: string) => request(prices, "POST", body, key);
+  const voidPrice = (recordId: string, reason: string) => app.request(`/api/records/${recordId}/void`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reason }),
+  });
+  const currentPrice = async () => (await (await request(search)).json()).products[0].currentPriceMinor;
 
-  const history = await (await request(prices)).json();
-  const original = history.find((entry: { effectiveDate: string }) => entry.effectiveDate === "2026-01-01");
-  const corrections = prices + "/" + original.id + "/corrections";
-  const correction = { amountMinor: 4200, effectiveDate: "2025-12-31", revision: original.revision, reason: "Corrected menu price" };
-  expect((await request(corrections, "POST", { ...correction, reason: "" })).status).toBe(400);
-  expect((await request(corrections, "POST", correction)).status).toBe(201);
-  expect((await request(corrections, "POST", correction)).status).toBe(409);
-  expect(await (await request(search)).json()).toMatchObject({ products: [{ currentPriceMinor: 4200 }] });
+  expect((await save({ amountMinor: 5500, effectiveDate })).status).toBe(201);
+  expect((await save({ amountMinor: 4000, effectiveDate: "2025-12-01" })).status).toBe(201);
+  expect(await currentPrice()).toBe(4500);
+  for (const bad of [{ amountMinor: -1, effectiveDate: today }, { amountMinor: 1.5, effectiveDate: today },
+    { amountMinor: 100, effectiveDate: "2026-02-30" }, { amountMinor: 100 }, {}]) {
+    expect((await save(bad)).status).toBe(400);
+  }
 
-  expect((await request(prices, "POST", { amountMinor: 5000, effectiveDate: today })).status).toBe(201);
-  expect(await (await request(search)).json()).toMatchObject({ products: [{ currentPriceMinor: 5000 }] });
+  // The latest saved price for the same date wins.
+  const key = crypto.randomUUID();
+  const first = await save({ amountMinor: 5000, effectiveDate: today }, key);
+  expect(first.status).toBe(201);
+  const firstId = (await first.json()).id;
+  expect(await (await save({ amountMinor: 5000, effectiveDate: today }, key)).json()).toEqual({ id: firstId });
+  expect((await save({ amountMinor: 5100, effectiveDate: today }, key)).status).toBe(409);
+  const second = await save({ amountMinor: 5200, effectiveDate: today });
+  const secondId = (await second.json()).id;
+  expect(await currentPrice()).toBe(5200);
+
+  // Voiding through the generic void falls back to the earlier price and keeps the entry listed.
+  expect((await voidPrice(secondId, "Wrong price")).status).toBe(200);
+  expect((await voidPrice(secondId, "Again")).status).toBe(409);
+  expect(await currentPrice()).toBe(5000);
   expect(await (await request(prices)).json()).toMatchObject([
-    { amountMinor: 5500, effectiveDate, corrections: [] },
-    { amountMinor: 5000, effectiveDate: today, corrections: [] },
-    {
-      amountMinor: 4200,
-      effectiveDate: "2025-12-31",
-      corrections: [{
-        previousAmountMinor: 4500,
-        previousEffectiveDate: "2026-01-01",
-        reason: "Corrected menu price",
-        correctedBy: null,
-        correctedAt: expect.any(String),
-      }],
-    },
-    { amountMinor: 4000, effectiveDate: "2025-12-01", corrections: [] },
+    { amountMinor: 5500, effectiveDate, status: "saved" },
+    { id: secondId, amountMinor: 5200, effectiveDate: today, status: "void", voidReason: "Wrong price", voidedAt: expect.any(String) },
+    { id: firstId, amountMinor: 5000, effectiveDate: today, status: "saved", voidedAt: null },
+    { amountMinor: 4500, effectiveDate: "2026-01-01", status: "saved" },
+    { amountMinor: 4000, effectiveDate: "2025-12-01", status: "saved" },
   ]);
+});
+
+integrationTest("gives liquor a shot size that defaults to 40 ml and is editable", async () => {
+  const name = "Shot size " + crypto.randomUUID();
+  const liquor = { ...sample, name, kind: "liquor", shelf: null, container: null, volumeMl: 700, alcoholByVolume: 40, barcodes: [], initialPrice: { amountMinor: 3500, effectiveDate: "2025-01-01" } };
+  const search = "?q=" + encodeURIComponent(name);
+  const registered = await request("", "POST", liquor);
+  expect(registered.status).toBe(201);
+  const { id } = await registered.json();
+  expect(await (await request(search)).json()).toMatchObject({ products: [{ pourMl: 40, currentPriceMinor: 3500 }] });
+  expect((await request("/" + id, "PUT", { ...liquor, pourMl: 20 })).status).toBe(200);
+  expect(await (await request(search)).json()).toMatchObject({ products: [{ pourMl: 20 }] });
+  for (const pourMl of [0, 1.5, 1001, "4"]) expect((await request("/" + id, "PUT", { ...liquor, pourMl })).status).toBe(400);
+  const unit = await request("", "POST", { ...sample, name: "Unit " + name, barcodes: [], pourMl: 40 });
+  expect(unit.status).toBe(201);
+  expect(await (await request("?q=" + encodeURIComponent("Unit " + name))).json()).toMatchObject({ products: [{ pourMl: null }] });
 });
 
 integrationTest("saves optional catalogue descriptions and product links and preserves omitted fields", async () => {

@@ -14,7 +14,6 @@ export const inventoryOperations = klokkylen.table("inventory_operations", {
 });
 
 export const productKind = klokkylen.enum("product_kind", productKinds);
-export const priceBasis = klokkylen.enum("price_basis", ["per-container", "per-equivalent-shot"]);
 export const shelf = klokkylen.enum("shelf", shelves);
 export const container = klokkylen.enum("container", containers);
 
@@ -32,11 +31,14 @@ export const products = klokkylen.table("products", {
   defaultPurchasePriceMinor: integer("purchase_price_minor"),
   minLevel: integer("min_level"),
   parLevel: integer("par_level"),
+  /** Millilitres in one shot of a liquor product; null reads as the default of 40. */
+  pourMl: integer("pour_ml"),
   active: boolean().notNull().default(true),
 }, (table) => [
   check("products_nonnegative_min_level", sql`${table.minLevel} >= 0`),
   check("products_par_level_above_min", sql`${table.parLevel} > coalesce(${table.minLevel}, 0)`),
   check("products_levels_on_units", sql`(${table.minLevel} is null and ${table.parLevel} is null) or ${table.kind} = 'unit'`),
+  check("products_pour_ml_on_liquor", sql`${table.pourMl} is null or (${table.kind} = 'liquor' and ${table.pourMl} > 0)`),
   check("products_shelf_matches_kind", sql`(${table.kind} = 'unit') = (${table.shelf} is not null)`),
   check("products_container_matches_kind", sql`(${table.kind} = 'unit') = (${table.container} is not null)`),
   check("products_nonnegative_purchase_price", sql`${table.defaultPurchasePriceMinor} >= 0`),
@@ -68,37 +70,6 @@ export const catalogueChanges = klokkylen.table("catalogue_changes", {
   accountId: uuid("account_id").references(() => accounts.id),
   actorName: text("actor_name"),
 }, (table) => [index("catalogue_changes_product_idx").on(table.productId, table.recordedAt)]);
-
-export const sellingPrices = klokkylen.table("selling_prices", {
-  id: uuid().defaultRandom().primaryKey(),
-  productId: uuid("product_id").notNull().references(() => products.id),
-  basis: productKind().notNull().default("unit"),
-  priceBasis: priceBasis("price_basis").notNull(),
-  effectiveDate: date("effective_date").notNull(),
-  amountMinor: integer("amount_minor").notNull(),
-  revision: integer().notNull().default(1),
-  accountId: uuid("account_id").references(() => accounts.id),
-  actorName: text("actor_name"),
-  createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).notNull().defaultNow(),
-}, (table) => [
-  unique("selling_prices_product_basis_date").on(table.productId, table.basis, table.effectiveDate),
-  unique("selling_prices_product_price_basis_date").on(table.productId, table.priceBasis, table.effectiveDate),
-  check("selling_prices_nonnegative_amount", sql`${table.amountMinor} >= 0`),
-]);
-
-export const priceCorrections = klokkylen.table("price_corrections", {
-  priceId: uuid("price_id").notNull().references(() => sellingPrices.id),
-  revision: integer().notNull(),
-  previousAmountMinor: integer("previous_amount_minor").notNull(),
-  previousEffectiveDate: date("previous_effective_date").notNull(),
-  reason: text().notNull(),
-  correctedBy: text("corrected_by"),
-  accountId: uuid("account_id").references(() => accounts.id),
-  actorName: text("actor_name"),
-  correctedAt: timestamp("corrected_at", { withTimezone: true, mode: "string" }).notNull().defaultNow(),
-}, (table) => [
-  primaryKey({ columns: [table.priceId, table.revision] }),
-]);
 
 export const stockCounts = klokkylen.table("stock_counts", {
   id: uuid().defaultRandom().primaryKey(),
@@ -249,6 +220,7 @@ export const recordKind = klokkylen.enum("record_kind", [
   "stock-purchase", "stock-count", "waste", "representation", "bottle-opening", "price", "sale", "bottle-emptying",
 ]);
 export const recordStatus = klokkylen.enum("record_status", ["saved", "void"]);
+export const wasteReason = klokkylen.enum("waste_reason", ["broken", "expired", "spilt"]);
 
 /** A place Inköp are bought from, such as Systembolaget or Coop. Names are unique ignoring case. */
 export const suppliers = klokkylen.table("suppliers", {
@@ -271,6 +243,8 @@ export const records = klokkylen.table("records", {
   backdatingReason: text("backdating_reason"),
   accountId: uuid("account_id").references(() => accounts.id),
   actorName: text("actor_name"),
+  /** Why the drinks were written off. Set on, and required for, waste records. */
+  wasteReason: wasteReason("waste_reason"),
   /** Set on stock purchases. */
   supplierId: uuid("supplier_id").references(() => suppliers.id),
   voidedAt: timestamp("voided_at", { withTimezone: true }),
@@ -283,6 +257,7 @@ export const records = klokkylen.table("records", {
   index("records_recorded_idx").on(table.recordedAt),
   check("records_void", sql`(${table.status} = 'void') = (${table.voidedAt} is not null)
     and (${table.voidedAt} is null or ${table.voidReason} is not null)`),
+  check("records_waste_reason", sql`(${table.kind} = 'waste') = (${table.wasteReason} is not null)`),
   check("records_effective_not_after_recorded", sql`${table.effectiveAt} <= ${table.recordedAt}`),
   check("records_backdating_reason", sql`${table.effectiveAt} >= ${table.recordedAt} - interval '168 hours'
     or ${table.backdatingReason} is not null`),
@@ -382,4 +357,18 @@ export const purchaseReceiptLines = klokkylen.table("purchase_receipt_lines", {
 }, (table) => [
   check("purchase_receipt_lines_positive_quantity", sql`${table.packs} > 0 and ${table.unitsPerPack} > 0`),
   check("purchase_receipt_lines_nonnegative_amounts", sql`${table.netAmountMinor} >= 0 and ${table.pantMinor} >= 0`),
+]);
+
+/**
+ * The selling price of a price record: per unit for unit drinks, per shot for liquor. It applies from its effective
+ * date, a calendar date in Oslo that may be in the future. The record itself is saved, and can be voided, like any other.
+ */
+export const priceRecords = klokkylen.table("price_records", {
+  recordId: uuid("record_id").primaryKey().references(() => records.id),
+  productId: uuid("product_id").notNull().references(() => products.id),
+  effectiveDate: date("effective_date").notNull(),
+  amountMinor: integer("amount_minor").notNull(),
+}, (table) => [
+  index("price_records_product_idx").on(table.productId, table.effectiveDate),
+  check("price_records_nonnegative_amount", sql`${table.amountMinor} >= 0`),
 ]);

@@ -27,7 +27,7 @@ export function stockAndValueAt(time: SQLWrapper) {
     with drinks as (
       select ${stockAt(product, time)}::numeric as quantity,
         ${purchaseCostAt(product, time)} as purchase_cost,
-        ${sellingPriceAt(product, "per-container", time)} as selling_price
+        ${sellingPriceAt(product, time)} as selling_price
       from klokkylen.products product
       where product.kind = 'unit'
     ), drink_totals as (

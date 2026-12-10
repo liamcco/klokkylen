@@ -99,7 +99,6 @@ integrationTest("values past stock using net costs, and effective selling prices
   expect(kindChange.status).toBe(409);
   const pricesPath = `/products/${drink}/prices`;
   await post(pricesPath, { effectiveDate, amountMinor: 400 });
-  const [price] = await (await app.request("/api" + pricesPath)).json() as { id: string }[];
   await post("/stock-counts", {
     countedAt: emptyAt, items: [{ productId: drink, quantity: 5 }],
   });
@@ -127,9 +126,8 @@ integrationTest("values past stock using net costs, and effective selling prices
     sellingValueMinor: emptyBaseline.sellingValueMinor + 2400,
   });
 
-  await post(`${pricesPath}/${price!.id}/corrections`, {
-    effectiveDate, amountMinor: 350, revision: 1, reason: "Corrected the menu price",
-  });
+  // A price saved later for the same date replaces the earlier one.
+  await post(pricesPath, { effectiveDate, amountMinor: 350 });
   expect((await valuation(priceChangeAt)).sellingValueMinor).toBe(priceBaseline.sellingValueMinor + 4600);
   expect((await valuation(arrivedAt)).sellingValueMinor).toBe(arrivalBaseline.sellingValueMinor + 4000);
 
@@ -186,6 +184,7 @@ integrationTest("values liquor bottles at their own cost whether opened or unope
   }
 });
 
+// Inventory history values every event in the range, which takes seconds once the full suite has filled the database.
 integrationTest("values cans and glass bottles together and estimates their profit separately from liquor", async () => {
   const now = Date.now();
   const daysAgo = (days: number) => new Date(now - days * 86_400_000).toISOString();
@@ -258,4 +257,4 @@ integrationTest("values cans and glass bottles together and estimates their prof
     amountMinor: expectedLiquorProfit.amountMinor + 10000,
     unvalued: expectedLiquorProfit.unvalued,
   });
-});
+}, 30_000);

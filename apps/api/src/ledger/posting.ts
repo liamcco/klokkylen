@@ -1,4 +1,5 @@
 import { eq, sql } from "drizzle-orm";
+import type { WasteReason } from "@klokkylen/contracts/write-offs";
 import { maxEffectiveLeadMs, needsBackdatingReason, type RecordKind } from "@klokkylen/contracts/ledger";
 import { accounts, recordLines, records, stockMovements } from "../db/schema";
 import type { InventoryTransaction } from "../inventory/transaction";
@@ -14,8 +15,8 @@ export type LineToPost = { productId: string; note: string | null } & (
   | {
     /** The quantity the line states in the product's stock unit: units, or ml for liquor. */
     quantity: number;
-    /** Cost per unit, or per ml for liquor, excluding pant. */
-    unitCostMinor: number;
+    /** Cost per unit, or per ml for liquor, excluding pant. Null where the kind's rule derives the cost, as waste does. */
+    unitCostMinor: number | null;
     /** The liquor bottle the line acts on, such as the bottle Öppna or Töm is for. */
     bottleId?: string;
   }
@@ -34,6 +35,8 @@ export type RecordToPost = {
   note: string | null;
   accountId: string | null;
   supplierId?: string | null;
+  /** Required for waste records and only valid on them. */
+  wasteReason?: WasteReason | null;
   lines: LineToPost[];
 };
 
@@ -59,7 +62,7 @@ export type VoidedRecordRow = {
  * The database clock, read after the inventory lock and kept to milliseconds. As a recorded time it stays later than
  * every earlier record, so records with the same effective time post in the order they were saved.
  */
-async function databaseTime(tx: InventoryTransaction) {
+export async function databaseTime(tx: InventoryTransaction) {
   const [clock] = await tx.execute<{ ms: number }>(sql`
     select extract(epoch from greatest(
       date_trunc('milliseconds', clock_timestamp()),
@@ -105,6 +108,7 @@ export async function post(tx: InventoryTransaction, record: RecordToPost): Prom
 
   const [saved] = await tx.insert(records).values({
     kind: record.kind, effectiveAt, recordedAt, note: record.note, accountId: record.accountId, supplierId: record.supplierId,
+    wasteReason: record.wasteReason,
     backdatingReason: needsBackdatingReason(effectiveAt, recordedAt) ? record.backdatingReason : null,
   }).returning({ id: records.id });
   if (!saved) throw new Error("The record insert returned no row.");

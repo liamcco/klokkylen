@@ -10,4 +10,5 @@ export {
   balanceAt, bottleRemainingAt, currentBalance, currentBalances, productBottles, productMovements, recordMovements,
   type LedgerMovement,
 } from "./reads";
+export { savePrice, type PriceToSave } from "./prices";
 export type { Running } from "./running";

@@ -85,9 +85,9 @@ type Step = {
 
 /**
  * The stock rule from scratch: the saved records' lines in order of effective time, Töm after arrivals at the same
- * time, then saving order, then line. Unit arrivals average their cost into what is on hand. A liquor bottle
- * arrives full at its cost per ml and Töm takes it to 0 ml; a liquor product holds the sum of its bottles at the
- * average cost per ml of what remains. Voided records are left out.
+ * time, then saving order, then line. Unit arrivals average their cost into what is on hand and write-offs leave at
+ * that average. A liquor bottle arrives full at its cost per ml and Töm takes it to 0 ml; a liquor product holds the
+ * sum of its bottles at the average cost per ml of what remains. Voided records are left out.
  */
 function naiveReplay(accepted: Accepted[], productId: string, bottles: Map<string, Bottle>) {
   const steps = accepted
@@ -108,7 +108,10 @@ function naiveReplay(accepted: Accepted[], productId: string, bottles: Map<strin
   const movements = steps.map(({ recordId, kind, at, line, bottleId }): Expected => {
     if (bottleId === null) {
       if (!("quantity" in line)) throw new Error("A unit line states a quantity.");
-      const { quantity, unitCostMinor } = line;
+      // Waste and Representation take the stated quantity out at the average cost on hand.
+      const outgoing = kind !== "stock-purchase";
+      const quantity = outgoing ? -line.quantity : line.quantity;
+      const unitCostMinor = outgoing ? average : line.unitCostMinor!;
       if (quantity > 0) average = balance <= 0 ? unitCostMinor : (balance * average + quantity * unitCostMinor) / (balance + quantity);
       balance += quantity;
       return { recordId, quantity, unitCostMinor, balanceAfter: balance, averageCostAfterMinor: average, at, bottleId, bottleRemainingAfterMl: null };
@@ -214,23 +217,27 @@ propertyTest("posted, backdated and voided records leave the ledger as a naive r
           : start + (choice < 2 ? next(0, clock) : clock) * minuteMs);
         // Töm and Öppna act on any bottle ever created, including emptied ones and those of a voided Inköp.
         const known = [...bottles.keys()];
-        const action = known.length ? next(0, 5) : 0;
+        const action = next(0, known.length ? 5 : 3);
         let record: Omit<RecordToPost, "effectiveAt" | "backdatingReason">;
         if (action >= 4) {
           const bottleId = known[next(0, known.length - 1)]!;
           const line = { productId: bottles.get(bottleId)!.productId, quantity: 0, unitCostMinor: 0, bottleId, note: null };
           record = { kind: action === 4 ? "bottle-emptying" : "bottle-opening", note: null, accountId: null, lines: [line] };
         } else {
+          // Write-offs take unit drinks only.
+          const kind = (["stock-purchase", "stock-purchase", "waste", "representation"] as const)[action]!;
+          const choices = kind === "stock-purchase" ? productIds : productIds.filter((id) => !liquor.includes(id));
           const lines = Array.from({ length: next(1, 3) }, () => {
-            const productId = productIds[next(0, productIds.length - 1)]!;
+            const productId = choices[next(0, choices.length - 1)]!;
             if (liquor.includes(productId)) {
               const costMinor = next(0, 3) === 0 ? next(0, 50_000) / 3 : next(10_000, 40_000);
               return { productId, note: null, bottles: { count: next(1, 3), volumeMl: volumes.get(productId)!, costMinor } };
             }
             const quantity = next(1, 40);
-            return { productId, quantity, unitCostMinor: next(0, 3) === 0 ? next(0, 5000) / quantity : next(500, 1500), note: null };
+            const unitCostMinor = kind !== "stock-purchase" ? null : next(0, 3) === 0 ? next(0, 5000) / quantity : next(500, 1500);
+            return { productId, quantity, unitCostMinor, note: null };
           });
-          record = { kind: "stock-purchase", note: null, accountId: null, lines };
+          record = { kind, note: null, accountId: null, lines, wasteReason: kind === "waste" ? "broken" : null };
         }
         const age = Date.now() - effectiveAt.valueOf();
         const nearLimit = Math.abs(age - backdatingReasonAfterMs) < 2 * minuteMs;

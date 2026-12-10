@@ -1,7 +1,7 @@
 import type { BottleRunning, Running } from "./running";
 
 /** Record kinds that post stock movements. Later kinds add a rule here and nothing else in the re-posting loop. */
-export type PostingKind = "stock-purchase" | "bottle-emptying";
+export type PostingKind = "stock-purchase" | "waste" | "representation" | "bottle-emptying";
 
 /** What a record line states, as saved on the line. */
 export type StatedLine = { quantity: number; unitCostMinor: number | null };
@@ -28,6 +28,12 @@ function liquorBottle(bottle: BottleRunning | null) {
   return bottle;
 }
 
+/** Drinks leaving stock without a sale go out at the average cost on hand just before. */
+const writeOff: PostingRule = {
+  movement: ({ quantity }, before) => ({ quantity: -quantity, unitCostMinor: before.averageCostMinor }),
+  precedence: 0,
+};
+
 export const postingRules: Record<PostingKind, PostingRule> = {
   // A liquor bottle arrives full, at its own cost per ml.
   "stock-purchase": {
@@ -36,6 +42,8 @@ export const postingRules: Record<PostingKind, PostingRule> = {
       : { quantity, unitCostMinor: unitCostMinor ?? 0 },
     precedence: 0,
   },
+  waste: writeOff,
+  representation: writeOff,
   // Töm takes the bottle down to 0 ml whatever earlier history left in it.
   "bottle-emptying": {
     movement: (_line, _before, bottle) => {

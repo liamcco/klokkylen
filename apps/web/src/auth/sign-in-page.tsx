@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "~/shared/ui/card";
+import { Spinner } from "~/shared/ui/spinner";
 import { hubSignInHref, signInLocally, signInMethodsQuery } from "./api";
 
 export function SignInPage() {
@@ -32,7 +33,14 @@ export function SignInPage() {
   }, [autoSignIn, hubHref]);
 
   if (methods.isPending || autoSignIn) {
-    return <p role="status">{autoSignIn ? "Ansluter till CSK Hub…" : "Kontrollerar inloggningen…"}</p>;
+    return (
+      <div className="flex min-h-[60dvh] flex-col items-center justify-center gap-3 text-center">
+        <Spinner aria-hidden="true" className="size-6 text-muted-foreground" />
+        <p role="status" className="text-base font-medium">
+          {autoSignIn ? "Ansluter till CSK Hub…" : "Kontrollerar inloggningen…"}
+        </p>
+      </div>
+    );
   }
 
   return (

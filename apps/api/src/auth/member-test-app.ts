@@ -19,10 +19,10 @@ export function memberTestApp(client: ReturnType<typeof postgres>) {
     return {
       accountId: session.accountId,
       subject,
-      request(path: string, method = "GET", body?: unknown) {
+      request(path: string, method = "GET", body?: unknown, headers?: Record<string, string>) {
         return app.request("/api" + path, {
           method,
-          headers: { Cookie: `${sessionCookie(false)}=${session.token}`, "Content-Type": "application/json" },
+          headers: { Cookie: `${sessionCookie(false)}=${session.token}`, "Content-Type": "application/json", ...headers },
           body: body === undefined ? undefined : JSON.stringify(body),
         });
       },

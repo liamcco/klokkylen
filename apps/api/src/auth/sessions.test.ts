@@ -75,6 +75,61 @@ integrationTest("denies admin work when a due check fails, and retries on the ne
   expect(await (await t.sessions.resolveViewer(headers(token)))!.adminAccess()).toBe("granted");
 });
 
+integrationTest("concurrent requests share a due role check and observe the downgrade", async () => {
+  const entered = Promise.withResolvers<void>();
+  const claims = Promise.withResolvers<Record<string, unknown>>();
+  const t = setup(() => { entered.resolve(); return claims.promise; });
+  const { token } = await t.signIn(true);
+  t.advance(6 * minute);
+  const [first, second] = await Promise.all([
+    t.sessions.resolveViewer(headers(token)),
+    t.sessions.resolveViewer(headers(token)),
+  ]);
+
+  const checks = Promise.all([first!.adminAccess(), second!.adminAccess()]);
+  await entered.promise;
+  claims.resolve({});
+  expect(await checks).toEqual(["denied", "denied"]);
+  expect(t.calls).toHaveLength(1);
+});
+
+integrationTest("a late result cannot overwrite a newer role check from another process", async () => {
+  const entered = Promise.withResolvers<void>();
+  const claims = Promise.withResolvers<Record<string, unknown>>();
+  const earlier = setup(() => { entered.resolve(); return claims.promise; });
+  const later = setup(async () => ({}));
+  const { token } = await earlier.signIn(true);
+  earlier.advance(6 * minute);
+  later.advance(6 * minute + 1);
+
+  const pending = (await earlier.sessions.resolveViewer(headers(token)))!.adminAccess();
+  await entered.promise;
+  try {
+    expect(await (await later.sessions.resolveViewer(headers(token)))!.adminAccess()).toBe("denied");
+  } finally {
+    claims.resolve(adminClaims);
+  }
+  expect(await pending).toBe("denied");
+  expect(await (await later.sessions.resolveViewer(headers(token)))!.adminAccess()).toBe("denied");
+});
+
+integrationTest("sign-out during a due role check prevents the stale grant", async () => {
+  const entered = Promise.withResolvers<void>();
+  const claims = Promise.withResolvers<Record<string, unknown>>();
+  const t = setup(() => { entered.resolve(); return claims.promise; });
+  const { token } = await t.signIn(true);
+  t.advance(6 * minute);
+
+  const pending = (await t.sessions.resolveViewer(headers(token)))!.adminAccess();
+  await entered.promise;
+  try {
+    await t.sessions.end(headers(token));
+  } finally {
+    claims.resolve(adminClaims);
+  }
+  expect(await pending).toBe("denied");
+});
+
 integrationTest("asks for Hub renewal as soon as the Hub token expires", async () => {
   const t = setup(async () => adminClaims);
   const { token } = await t.signIn(true, 3 * minute);

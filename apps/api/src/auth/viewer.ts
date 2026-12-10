@@ -29,17 +29,14 @@ export function requireAccess(
     paths.some((entry) => (entry.endsWith("*") ? path.startsWith(entry.slice(0, -1)) : path === entry));
   return async (c, next) => {
     if (matches(publicPaths, c.req.path)) return next();
+    c.header("Cache-Control", "no-store");
     const viewer = await resolveViewer(c.req.raw.headers);
-    if (!viewer) {
-      c.header("Cache-Control", "no-store");
-      return c.json(signInRequired, 401);
-    }
+    if (!viewer) return c.json(signInRequired, 401);
     c.set("viewer", viewer);
     if (matches(memberPaths, c.req.path)) return next();
 
     const access = await viewer.adminAccess();
     if (access === "granted") return next();
-    c.header("Cache-Control", "no-store");
     return access === "renewal-required"
       ? c.json({ code: "HUB_RENEWAL_REQUIRED", error: "Renew your CSK Hub sign-in to continue admin work." }, 403)
       : c.json({ code: "ADMIN_REQUIRED", error: "Only Klokkylen admins can do this." }, 403);

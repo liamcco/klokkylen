@@ -16,7 +16,6 @@ import { localDateTime, readLocalDateTime, validateLocalDateTime } from "~/share
 import { formatPrice } from "~/catalogue/format";
 import { ProductScanner } from "~/catalogue/product-scanner";
 import { RegisterScannedProduct } from "~/catalogue/register-scanned-product";
-import { DraftRenewal } from "~/auth/draft-renewal";
 import { useDraftGuard } from "~/stock-records/use-draft-guard";
 import { saveStockPurchaseOptions } from "./mutations";
 import { amountText, applyStockPurchaseScan, draftLine, findStockPurchaseScan, minorAmount, receiptAmounts, receiptLine } from "./receipt-draft";
@@ -117,7 +116,6 @@ export function StockPurchaseForm({ catalogue, original, initialLiquorBarcode, o
   </div>;
 
   return <>
-    <DraftRenewal />
     {discardDialog}
     <div className="mb-4 grid gap-3">
       <div className="flex flex-wrap gap-2 rounded-xl bg-muted/65 p-2">

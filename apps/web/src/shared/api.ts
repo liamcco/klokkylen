@@ -1,9 +1,25 @@
-const accessCodes = new Set(["SIGN_IN_REQUIRED", "ADMIN_REQUIRED", "HUB_RENEWAL_REQUIRED"]);
-let accessLost = () => {};
+const accessMessages = {
+  SIGN_IN_REQUIRED: "Logga in med CSK Hub igen.",
+  ADMIN_REQUIRED: "Bara Klokkylens administratörer kan göra det här.",
+  HUB_RENEWAL_REQUIRED: "Din CSK Hub-inloggning har gått ut. Förnya den för att fortsätta.",
+} as const;
+type AccessCode = keyof typeof accessMessages;
 
-/** Called when the server refuses a request for lack of sign-in or admin access. */
-export function onAccessLost(handler: () => void) {
-  accessLost = handler;
+const accessListeners = new Set<(code: AccessCode) => void>();
+let activeRequests = new AbortController();
+
+export function subscribeToAccessRefusals(listener: (code: AccessCode) => void) {
+  accessListeners.add(listener);
+  return () => { accessListeners.delete(listener); };
+}
+
+export function cancelPrivateRequests() {
+  activeRequests.abort();
+  activeRequests = new AbortController();
+}
+
+function isAccessCode(code: unknown): code is AccessCode {
+  return typeof code === "string" && Object.hasOwn(accessMessages, code);
 }
 
 export class ApiError extends Error {
@@ -13,17 +29,22 @@ export class ApiError extends Error {
 }
 
 export async function apiRequest<T>(path: string, fallback: string, init?: RequestInit): Promise<T> {
-  const response = await fetch("/api" + path, init);
+  const signal = init?.signal ? AbortSignal.any([init.signal, activeRequests.signal]) : activeRequests.signal;
+  const response = await fetch("/api" + path, { ...init, signal, cache: "no-store" });
   if (!response.ok) {
     const body = await response.json().catch(() => null);
-    if (accessCodes.has(body?.code)) {
-      accessLost();
-      if (body.code === "HUB_RENEWAL_REQUIRED") throw new ApiError("Din CSK Hub-inloggning har gått ut. Förnya den för att fortsätta.", response.status, body.code);
-      throw new ApiError(body.code === "SIGN_IN_REQUIRED" ? "Logga in med CSK Hub igen." : "Bara Klokkylens administratörer kan göra det här.", response.status, body.code);
+    signal.throwIfAborted();
+    const code: unknown = body?.code;
+    if (isAccessCode(code)) {
+      for (const listener of accessListeners) listener(code);
+      throw new ApiError(accessMessages[code], response.status, code);
     }
-    throw new ApiError(body?.error ?? fallback, response.status, body?.code);
+    throw new ApiError(typeof body?.error === "string" ? body.error : fallback, response.status,
+      typeof code === "string" ? code : undefined);
   }
-  return response.json();
+  const data: T = await response.json();
+  signal.throwIfAborted();
+  return data;
 }
 
 export function jsonRequest(method: string, body: unknown): RequestInit {

@@ -1,9 +1,9 @@
 import { Dialog } from "@base-ui/react/dialog";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link, Outlet, useLocation, useRouter } from "@tanstack/react-router";
 import { Menu, X } from "lucide-react";
-import { useEffect, useState, type MouseEvent } from "react";
-import { hubSignInHref, sessionQuery, signOut } from "~/auth/api";
+import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
+import { hubSignInHref, sameSessionScope, sessionQuery, signOut } from "~/auth/api";
 import { SignInPage } from "~/auth/sign-in-page";
 import { readInventorySearch } from "~/inventory/search";
 import { pendingReportsQuery } from "~/reports/api";
@@ -26,7 +26,7 @@ const adminNavLinks = [
 ] as const;
 const navActiveOptions = { exact: true, includeSearch: false };
 
-function AdminMenu({ name }: { name: string | null }) {
+function AdminMenu({ accountActions }: { accountActions: ReactNode }) {
   const [open, setOpen] = useState(false);
   const reports = useQuery({ ...pendingReportsQuery, enabled: open, refetchInterval: false });
   const wishes = useQuery({ ...wishesQuery, enabled: open, refetchInterval: false });
@@ -68,7 +68,7 @@ function AdminMenu({ name }: { name: string | null }) {
             })}
           </nav>
           <div className="shrink-0 border-t px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
-            <AccountActions name={name} />
+            {accountActions}
           </div>
         </Dialog.Popup>
       </Dialog.Portal>
@@ -76,11 +76,21 @@ function AdminMenu({ name }: { name: string | null }) {
   );
 }
 
-function AccountActions({ name }: { name: string | null }) {
+function AccountActions({ name, pending, error, onSignOut }: {
+  name: string | null;
+  pending: boolean;
+  error: string | undefined;
+  onSignOut: () => void;
+}) {
   return (
-    <div className="flex min-w-0 items-center gap-2 text-sm">
-      {name && <span className="min-w-0 wrap-anywhere text-muted-foreground">{name}</span>}
-      <Button variant="ghost" className="ml-auto h-11" onClick={() => void signOutAndReturn()}>Logga ut</Button>
+    <div className="grid min-w-0 gap-1 text-sm">
+      <div className="flex min-w-0 items-center gap-2">
+        {name && <span className="min-w-0 wrap-anywhere text-muted-foreground">{name}</span>}
+        <Button variant="ghost" className="ml-auto h-11" disabled={pending} onClick={onSignOut}>
+          {pending ? "Loggar ut…" : "Logga ut"}
+        </Button>
+      </div>
+      {error && <p role="alert" className="text-destructive">{error}</p>}
     </div>
   );
 }
@@ -88,12 +98,16 @@ function AccountActions({ name }: { name: string | null }) {
 export function AppLayout() {
   const location = useLocation();
   const { data: session } = useQuery(sessionQuery);
+  const client = useQueryClient();
+  const logout = useMutation({
+    mutationFn: () => signOut(client),
+    onSuccess: () => window.location.replace("/?hub=signed-out"),
+  });
 
   const router = useRouter();
   const routeSession = rootRoute.useRouteContext({ select: (context) => context.session });
   const renewalHref = hubSignInHref(location.href);
-  const accessChanged = routeSession?.accountId !== session?.accountId
-    || Boolean(routeSession?.admin && session && !session.admin && !session.renewalRequired);
+  const accessChanged = !sameSessionScope(routeSession, session);
 
   useEffect(() => {
     if (accessChanged) void router.invalidate();
@@ -109,6 +123,9 @@ export function AppLayout() {
     );
   }
 
+  const accountActions = <AccountActions name={session.name} pending={logout.isPending}
+    error={logout.error?.message} onSignOut={() => logout.mutate()} />;
+
   return (
     <>
       <header className="sticky top-0 z-20 border-b bg-card">
@@ -117,7 +134,7 @@ export function AppLayout() {
             <Link to="/" className="truncate text-base font-semibold tracking-tight">Klokkylen</Link>
             <Badge variant="secondary">Beta</Badge>
           </div>
-          {session.admin ? <AdminMenu name={session.name} /> : <AccountActions name={session.name} />}
+          {session.admin ? <AdminMenu accountActions={accountActions} /> : accountActions}
         </div>
       </header>
       <main className="layout-width pt-6 pb-10 sm:pt-10">
@@ -136,9 +153,4 @@ export function AppLayout() {
       </main>
     </>
   );
-}
-
-async function signOutAndReturn() {
-  await signOut();
-  window.location.replace("/?hub=signed-out");
 }

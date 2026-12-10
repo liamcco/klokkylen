@@ -2,8 +2,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createRouter, RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { sessionQuery } from "~/auth/api";
-import { ApiError, onAccessLost } from "~/shared/api";
+import { watchSessionAccess } from "~/auth/api";
+import { ApiError } from "~/shared/api";
 import { RouteError, RoutePending } from "./route-status";
 import { routeTree } from "./routeTree.gen";
 import "./styles.css";
@@ -33,12 +33,8 @@ declare module "@tanstack/react-router" {
   }
 }
 
-onAccessLost(() => {
-  if (!queryClient.getQueryData(sessionQuery.queryKey)) return;
-  void queryClient.fetchQuery({ ...sessionQuery, staleTime: 0 }).catch(() => {
-    // The denied request already reports its error. Let a later session check retry.
-  });
-});
+const stopWatchingAccess = watchSessionAccess(queryClient);
+import.meta.hot?.dispose(stopWatchingAccess);
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

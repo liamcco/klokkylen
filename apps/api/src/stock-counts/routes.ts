@@ -12,11 +12,12 @@ import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { Hono } from "hono";
 import type { ViewerEnv } from "../auth/viewer";
 import { RequestError, readBody, readEventTime, recordId } from "../http-input";
+import { InventoryOperationConflict, inventoryOperation, withInventoryOperation } from "../inventory/operations";
 import { mountStockCountDraftRoutes } from "./draft-routes";
 import { StockCountError } from "./errors";
 import { readCorrection, readCountItems, readCountedAt } from "./input";
 import { listStockCounts, stockCountDetails, stockForZeroCheck } from "./queries";
-import { correctStockCount, saveStockCount } from "./save";
+import { correctStockCount, recordStockCount } from "./save";
 
 const commandStatus = {
   INVALID_INPUT: 400,
@@ -36,7 +37,7 @@ function failure(code: StockCountErrorCode, error: string): StockCountErrorBody 
   return { code, error };
 }
 
-function serializeCount({ id, countedAt, savedAt, accountId }: Pick<Awaited<ReturnType<typeof saveStockCount>>, "id" | "countedAt" | "savedAt" | "accountId">): SavedStockCount {
+function serializeCount({ id, countedAt, savedAt, accountId }: Pick<Awaited<ReturnType<typeof recordStockCount>>, "id" | "countedAt" | "savedAt" | "accountId">): SavedStockCount {
   return { id, countedAt: countedAt.toISOString(), savedAt: savedAt.toISOString(), accountId };
 }
 
@@ -66,6 +67,7 @@ export function stockCountRoutes(db: PostgresJsDatabase | undefined) {
   });
   if (!db) return routes.all("*", (c) => c.json(failure("STOCK_COUNTS_UNAVAILABLE", "Stock database is unavailable."), 503));
   routes.onError((error, c) => {
+    if (error instanceof InventoryOperationConflict) return c.json(failure(error.code, error.message), 409);
     if (error instanceof RequestError) {
       return c.json(failure(error.status === 404 ? "NOT_FOUND" : "INVALID_INPUT", error.message), error.status);
     }
@@ -82,8 +84,11 @@ export function stockCountRoutes(db: PostgresJsDatabase | undefined) {
     const body = await readBody(c);
     const countedAt = readCountedAt(body.countedAt);
     const items = readCountItems(body.items);
-    const count = await saveStockCount(db, items, c.get("viewer").accountId, countedAt);
-    return c.json(serializeCount(count), 201);
+    const { accountId } = c.get("viewer");
+    const operation = inventoryOperation(c.req.header("Idempotency-Key"), accountId, "stock-count", { countedAt, items });
+    const count = await withInventoryOperation(db, operation, async (tx) =>
+      serializeCount(await recordStockCount(tx, items, accountId, countedAt)));
+    return c.json(count, 201);
   });
 
   routes.get(stockCountPaths.zeroCheck, async (c) => {

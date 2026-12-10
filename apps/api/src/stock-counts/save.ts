@@ -39,11 +39,15 @@ export function saveStockCount(
   accountId: string | null,
   countedAt?: Date,
 ) {
-  return withInventoryTransaction(db, async (tx) => {
-    const count = await insertStockCount(tx, items, accountId, countedAt);
-    await supersedePendingReports(tx, items.map(({ productId }) => productId), { countId: count.id });
-    return count;
-  });
+  return withInventoryTransaction(db, (tx) => recordStockCount(tx, items, accountId, countedAt));
+}
+
+export async function recordStockCount(
+  tx: InventoryTransaction, items: (StockObservation & { productId: string })[], accountId: string | null, countedAt?: Date,
+) {
+  const count = await insertStockCount(tx, items, accountId, countedAt);
+  await supersedePendingReports(tx, items.map(({ productId }) => productId), { countId: count.id });
+  return count;
 }
 
 export async function correctStockCount(db: PostgresJsDatabase, {

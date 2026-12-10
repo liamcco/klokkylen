@@ -5,7 +5,7 @@ import { maxStockQuantity } from "@klokkylen/contracts/stock-counts";
 import { canPant, defaultCanPantMinor, stockPurchaseUnits } from "@klokkylen/contracts/stock-purchases";
 import { updatePurchasePriceDefaults } from "../catalogue/purchase-price-default";
 import { products, stockPurchaseAudit, stockPurchases } from "../db/schema";
-import { withInventoryTransaction } from "../inventory/transaction";
+import { withInventoryOperation, type InventoryOperation } from "../inventory/operations";
 import { supersedePendingReports, pendingReportStock } from "../reports/reports";
 import { StockPurchaseError } from "./errors";
 import { lineDetails, saveLines, type StockPurchaseLineDraft } from "./lines";
@@ -26,11 +26,12 @@ export function saveStockPurchase(
   { lines: submitted, ...header }: StockPurchaseDraft,
   accountId: string | null,
   correction?: { id: string; reason: string; revision?: number },
+  operation?: InventoryOperation,
 ) {
   const id = correction?.id;
   const reason = correction?.reason ?? "Stock purchase entered";
 
-  return withInventoryTransaction(db, async (tx) => {
+  return withInventoryOperation(db, operation, async (tx) => {
 
     const previousLines = id ? await readLines(tx, id) : [];
     const productIds = [...new Set([...submitted, ...previousLines].map((line) => line.productId))];

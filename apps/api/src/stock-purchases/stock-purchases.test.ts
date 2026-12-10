@@ -13,10 +13,10 @@ const app = createApp(client, signedInAsAdmin);
 const integrationTest = test.skipIf(!client);
 afterAll(async () => client?.end());
 
-function request(path: string, method = "GET", body?: unknown) {
+function request(path: string, method = "GET", body?: unknown, key?: string) {
   return app.request("/api" + path, {
     method,
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...(key && { "Idempotency-Key": key }) },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
 }
@@ -328,12 +328,19 @@ integrationTest("reads restored receipt revisions and round-trips a legacy pack'
   ]);
 });
 
-integrationTest("resubmitting a stock purchase after a lost response increases stock twice", async () => {
+integrationTest("concurrent stock purchase retries return one record and conflicting key reuse is rejected", async () => {
   const drink = await register();
   const arrivedAt = new Date(Date.now() - 3_600_000).toISOString();
   const receipt = { arrivedAt, lines: [{ productId: drink.id, quantity: 4, netAmountMinor: 1000 }] };
-  expect((await request("/stock-purchases", "POST", receipt)).status).toBe(201);
-  expect((await request("/stock-purchases", "POST", receipt)).status).toBe(201);
+  const key = crypto.randomUUID();
+  const retries = await Promise.all([
+    request("/stock-purchases", "POST", receipt, key), request("/stock-purchases", "POST", receipt, key),
+  ]);
+  expect(retries.map(({ status }) => status)).toEqual([201, 201]);
+  expect(await retries[0]!.json()).toEqual(await retries[1]!.json());
+  const conflict = await request("/stock-purchases", "POST", { ...receipt, receiptNote: "Different receipt" }, key);
+  expect(conflict.status).toBe(409);
+  expect(await conflict.json()).toMatchObject({ code: "OPERATION_KEY_CONFLICT" });
   const products = await request("/products?q=" + encodeURIComponent(drink.name));
-  expect(await products.json()).toMatchObject({ products: [{ id: drink.id, expectedStock: 8 }] });
+  expect(await products.json()).toMatchObject({ products: [{ id: drink.id, expectedStock: 4 }] });
 });

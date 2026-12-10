@@ -3,6 +3,7 @@ import type { LiquorBottle, LiquorProduct } from "@klokkylen/contracts/liquor";
 import { historyQueryKey } from "~/history/api";
 import { valuationQuery } from "~/valuation/api";
 import { apiRequest, jsonRequest } from "~/shared/api";
+import { submitInventoryOperation } from "~/shared/inventory-operation";
 
 export function liquorRequest<T>(path: string, init?: RequestInit) {
   return apiRequest<T>("/liquor" + path, "Det gick inte att nå spritlagret. Försök igen.", init);
@@ -28,7 +29,12 @@ export function liquorBottleHistoryQuery(productId: string) {
 export function useLiquorSave(path: string, onSave: () => void) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (body: () => object) => liquorRequest<{ id: string }>(path, jsonRequest("POST", body())),
+    mutationFn: (readBody: () => object) => {
+      const body = readBody();
+      return path.endsWith("/actions")
+        ? submitInventoryOperation("/liquor" + path, body, (request) => liquorRequest<{ id: string }>(path, request))
+        : liquorRequest<{ id: string }>(path, jsonRequest("POST", body));
+    },
     onSuccess: async () => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: liquorProductsQuery.queryKey }),

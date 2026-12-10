@@ -9,6 +9,7 @@ import { maxStockQuantity } from "@klokkylen/contracts/stock-counts";
 import { liquorBottleHistory, liquorBottles, liquorOpeningStock, products } from "../db/schema";
 import { RequestError, readBody, readEventTime, readText, recordId } from "../http-input";
 import { withInventoryTransaction } from "../inventory/transaction";
+import { InventoryOperationConflict, inventoryOperation, withInventoryOperation } from "../inventory/operations";
 import { serializeBottleHistory } from "./storage";
 import { updateBottle, type Bottle } from "./bottles";
 
@@ -53,6 +54,7 @@ export function liquorRoutes(db: PostgresJsDatabase | undefined) {
     await next();
   });
   routes.onError((error, c) => {
+    if (error instanceof InventoryOperationConflict) return c.json({ code: error.code, error: error.message }, 409);
     if (error instanceof RequestError) return c.json({ error: error.message }, error.status);
     console.error("Liquor request failed", error);
     return c.json({ error: "Could not complete the liquor request." }, 500);
@@ -161,10 +163,13 @@ export function liquorRoutes(db: PostgresJsDatabase | undefined) {
     const productId = recordId(c.req.param("productId"));
     const { action, emptiedAt } = await readBody(c);
     if (action !== "open" && action !== "empty") throw new RequestError("Choose Open or Empty.");
-    const id = await withInventoryTransaction(db, async (tx) => {
+    const requestedAt = action === "empty" && emptiedAt !== undefined ? readEventTime(emptiedAt, "emptying time") : undefined;
+    const { accountId } = c.get("viewer");
+    const operation = inventoryOperation(c.req.header("Idempotency-Key"), accountId, "liquor-action", { productId, action, requestedAt });
+    const result = await withInventoryOperation(db, operation, async (tx) => {
       await requireLiquor(tx, productId);
       const now = await inventoryTime(tx);
-      const at = action === "empty" && emptiedAt !== undefined ? readEventTime(emptiedAt, "emptying time") : now;
+      const at = requestedAt ?? now;
       if (at > now) throw new RequestError("Emptied at cannot be in the future.");
       const [bottle] = await tx.select().from(liquorBottles).where(and(
         eq(liquorBottles.productId, productId), present, lte(liquorBottles.arrivedAt, at),
@@ -172,10 +177,10 @@ export function liquorRoutes(db: PostgresJsDatabase | undefined) {
       )).orderBy(desc(isNotNull(liquorBottles.openedAt)), asc(liquorBottles.arrivedAt), asc(liquorBottles.id)).limit(1);
       if (!bottle) throw new RequestError(action === "open" ? "No unopened bottles are available." : "No bottles are available at that time.", 409);
       const changes = action === "open" ? { openedAt: now } : { emptiedAt: at };
-      await updateBottle(tx, bottle, changes, action, c.get("viewer").accountId);
-      return bottle.id;
+      await updateBottle(tx, bottle, changes, action, accountId);
+      return { id: bottle.id };
     });
-    return c.json({ id }, 201);
+    return c.json(result, 201);
   });
 
   routes.post("/bottles/:id/corrections", async (c) => {

@@ -13,10 +13,10 @@ const app = createApp(client, signedInAsAdmin);
 const integrationTest = test.skipIf(!client);
 afterAll(async () => client?.end());
 
-function request(path: string, method = "GET", body?: unknown) {
+function request(path: string, method = "GET", body?: unknown, key?: string) {
   return app.request("/api" + path, {
     method,
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...(key && { "Idempotency-Key": key }) },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
 }
@@ -191,12 +191,19 @@ integrationTest("orders counts with the same effective time and reconciles the l
   expect(zeroCheck.find(({ id }) => id === drink.id)?.expectedStock).toBe(2);
 });
 
-integrationTest("a lost create response followed by resubmission creates two count records", async () => {
+integrationTest("a stock count retry returns the saved record and a fresh key records a new count", async () => {
   const drink = await register();
   const body = { countedAt: new Date().toISOString(), items: [{ productId: drink.id, quantity: 2, note: "Retry fixture" }] };
-  const first = await request("/stock-counts", "POST", body);
-  expect(first.status).toBe(201); // Commit succeeds, but the caller gets no response body.
-  const second = await saveCount(body.items, body.countedAt);
+  const key = crypto.randomUUID();
+  const first = await request("/stock-counts", "POST", body, key);
+  const retry = await request("/stock-counts", "POST", body, key);
+  expect([first.status, retry.status]).toEqual([201, 201]);
+  const saved = await first.json() as StockCountSummary;
+  expect(await retry.json()).toEqual(saved);
+  const deliberate = await request("/stock-counts", "POST", body, crypto.randomUUID());
+  expect(deliberate.status).toBe(201);
+  const second = await deliberate.json() as StockCountSummary;
+  expect(second.id).not.toBe(saved.id);
   const list = await (await request("/stock-counts")).json() as StockCountSummary[];
   const candidates = list.filter(({ countedAt }) => countedAt === body.countedAt);
   const matches = (await Promise.all(candidates.map(({ id }) => countDetails(id))))

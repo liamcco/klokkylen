@@ -15,11 +15,13 @@ import {
   type ZeroCheckDrink,
 } from "@klokkylen/contracts/stock-counts";
 import { ApiError, apiRequest, jsonRequest } from "~/shared/api";
+import { submitInventoryOperation } from "~/shared/inventory-operation";
 import { pageQueryRefresh } from "~/shared/page-query";
 
 const fallback = "Det gick inte att nå inventeringarna. Försök igen.";
 
 const messages: ReadonlyMap<string, string> = new Map<StockCountErrorCode, string>([
+  ["OPERATION_KEY_CONFLICT", "Sparförsöket matchar en tidigare begäran. Kontrollera inventeringen innan du försöker igen."],
   ["INVALID_INPUT", "Kontrollera inventeringens uppgifter och försök igen."],
   ["NOT_FOUND", "Inventeringen eller drycken finns inte."],
   ["DRAFT_CHANGED", "Inventeringen har ändrats. Kontrollera de senaste uppgifterna."],
@@ -70,7 +72,7 @@ export function zeroCheckQuery(countedAt: string) {
 }
 
 export function saveStockCount(body: SaveStockCountBody) {
-  return stockCountRequest<SavedStockCount>("", jsonRequest("POST", body));
+  return submitInventoryOperation(stockCountPaths.base, body, (request) => stockCountRequest<SavedStockCount>("", request));
 }
 
 export function correctStockCount({ id, productId, body }: { id: string; productId: string; body: CorrectStockCountBody }) {
@@ -118,9 +120,9 @@ export function reviewStockCountDraft(id: string, editorId: string, partial: boo
 
 export function finishStockCountDraft(id: string, editorId: string, partial: boolean, review: StockCountDraftReview) {
   const { revision, purchaseToken } = review;
-  return stockCountRequest<SavedStockCount>(
-    draftPath(draftPaths.finish, id), jsonRequest("POST", { editorId, partial, revision, purchaseToken }),
-  );
+  const path = draftPath(draftPaths.finish, id);
+  return submitInventoryOperation(stockCountPaths.base + path, { editorId, partial, revision, purchaseToken },
+    (request) => stockCountRequest<SavedStockCount>(path, request));
 }
 
 export function undoStockCountDraft(id: string) {

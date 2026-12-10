@@ -3,6 +3,7 @@ import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type { Hono } from "hono";
 import type { ViewerEnv } from "../auth/viewer";
 import { RequestError, readBody, readText, recordId } from "../http-input";
+import { inventoryOperation } from "../inventory/operations";
 import { discardStockCountDraft, draftContext, draftSnapshot, editStockCountDraft, joinStockCountDraft } from "./draft";
 
 import { finishStockCountDraft, reviewStockCountDraft, undoStockCountDraft } from "./draft-finish";
@@ -67,10 +68,12 @@ export function mountStockCountDraftRoutes(routes: Hono<ViewerEnv>, db: Postgres
       throw new RequestError("Choose how to finish the stock count.");
     }
     const editor = { ...c.get("viewer"), id: uuid(body.editorId) };
-    const count = await finishStockCountDraft(db, uuid(c.req.param("draftId")), editor, {
-      revision: revision(body.revision), partial: body.partial, purchaseToken: body.purchaseToken ?? "",
+    const draftId = uuid(c.req.param("draftId"));
+    const details = { revision: revision(body.revision), partial: body.partial, purchaseToken: body.purchaseToken ?? "" };
+    const operation = inventoryOperation(c.req.header("Idempotency-Key"), editor.accountId, "stock-count-draft-finish", {
+      draftId, editorId: editor.id, ...details,
     });
-    return c.json({ id: count.id, countedAt: count.countedAt.toISOString(), savedAt: count.savedAt.toISOString(), accountId: count.accountId }, 201);
+    return c.json(await finishStockCountDraft(db, draftId, editor, details, operation), 201);
   });
 
   routes.post(paths.undo, async (c) => c.json(await undoStockCountDraft(db, uuid(c.req.param("draftId")))));

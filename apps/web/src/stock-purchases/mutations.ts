@@ -3,6 +3,7 @@ import { catalogueChangesQuery } from "~/catalogue/api";
 import { liquorProductsQuery } from "~/liquor/api";
 import { refreshInventory } from "~/inventory/cache";
 import { jsonRequest } from "~/shared/api";
+import { submitInventoryOperation } from "~/shared/inventory-operation";
 import type { receiptLine } from "./receipt-draft";
 import { stockPurchaseQuery, stockPurchaseRequest, stockPurchasesQuery } from "./api";
 
@@ -19,8 +20,9 @@ type StockPurchaseBody = {
 
 export function saveStockPurchaseOptions(queryClient: QueryClient, id?: string) {
   return mutationOptions({
-    mutationFn: (body: StockPurchaseBody) =>
-      stockPurchaseRequest<{ id: string }>(id ? `/${id}/corrections` : "", jsonRequest("POST", body)),
+    mutationFn: (body: StockPurchaseBody) => id
+      ? stockPurchaseRequest<{ id: string }>(`/${id}/corrections`, jsonRequest("POST", body))
+      : submitInventoryOperation("/stock-purchases", body, (request) => stockPurchaseRequest<{ id: string }>("", request)),
     onSuccess: async ({ id }, { lines }) => {
       const updatedPrices = new Set(lines.filter(({ purchasePriceMinor }) => purchasePriceMinor !== undefined)
         .map(({ productId }) => productId));

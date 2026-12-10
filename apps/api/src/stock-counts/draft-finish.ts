@@ -2,6 +2,7 @@ import { and, eq, gt, inArray, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { needsZeroCheck, type StockCountDraftReview } from "@klokkylen/contracts/stock-counts";
 import { stockCountDrafts, stockCounts, stockPurchaseAudit, stockPurchaseLines, stockPurchases } from "../db/schema";
+import { withInventoryOperation, type InventoryOperation } from "../inventory/operations";
 import { withInventoryTransaction, type InventoryTransaction } from "../inventory/transaction";
 import { supersedePendingReports } from "../reports/reports";
 import { activeDraft, draftContext, draftSnapshot, requireEditor, type DraftEditor } from "./draft";
@@ -52,8 +53,8 @@ export function reviewStockCountDraft(db: PostgresJsDatabase, id: string, editor
 
 export function finishStockCountDraft(db: PostgresJsDatabase, id: string, editor: DraftEditor, {
   revision, partial, purchaseToken,
-}: { revision: number; partial: boolean; purchaseToken: string }) {
-  return withInventoryTransaction(db, async (tx) => {
+}: { revision: number; partial: boolean; purchaseToken: string }, operation?: InventoryOperation) {
+  return withInventoryOperation(db, operation, async (tx) => {
     const { draft, now } = await draftContext(tx);
     const active = activeDraft(draft, id);
     requireEditor(active, now, editor);
@@ -68,7 +69,7 @@ export function finishStockCountDraft(db: PostgresJsDatabase, id: string, editor
     const count = await insertStockCount(tx, items, editor.accountId, now, now);
     await supersedePendingReports(tx, items.map(({ productId }) => productId), { countId: count.id });
     await tx.update(stockCountDrafts).set({ countId: count.id, editors: {} });
-    return count;
+    return { id: count.id, countedAt: count.countedAt.toISOString(), savedAt: count.savedAt.toISOString(), accountId: count.accountId };
   });
 }
 

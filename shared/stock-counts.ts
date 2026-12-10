@@ -86,6 +86,7 @@ export type StockCountDetail = StockCount & { accountId: string | null };
 export type StockCountCorrectionResult = { id: string };
 
 export type StockCountErrorCode =
+  | "OPERATION_KEY_CONFLICT"
   | "INVALID_INPUT"
   | "NOT_FOUND"
   | "STALE_REVISION"

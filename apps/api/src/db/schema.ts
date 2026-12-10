@@ -8,6 +8,13 @@ import type { StoredInventorySnapshot, StoredReceipt } from "../stock-purchases/
 
 export const klokkylen = pgSchema("klokkylen");
 
+export const inventoryOperations = klokkylen.table("inventory_operations", {
+  key: uuid().primaryKey(),
+  accountId: uuid("account_id"),
+  fingerprint: text().notNull(),
+  result: jsonb().notNull(),
+});
+
 export const productKind = klokkylen.enum("product_kind", productKinds);
 export const priceBasis = klokkylen.enum("price_basis", ["per-container", "per-equivalent-shot"]);
 export const bottleOrigin = klokkylen.enum("bottle_origin", ["stock-purchase", "opening-stock", "stock-count"]);

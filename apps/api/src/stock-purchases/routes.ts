@@ -4,6 +4,7 @@ import { Hono } from "hono";
 import type { ViewerEnv } from "../auth/viewer";
 import { stockPurchases } from "../db/schema";
 import { RequestError, readBody, readText, recordId } from "../http-input";
+import { InventoryOperationConflict, inventoryOperation } from "../inventory/operations";
 import { readStockPurchase } from "./input";
 import { stockPurchaseDetails } from "./queries";
 import { StockPurchaseError } from "./errors";
@@ -18,6 +19,7 @@ export function stockPurchaseRoutes(db: PostgresJsDatabase | undefined) {
     await next();
   });
   routes.onError((error, c) => {
+    if (error instanceof InventoryOperationConflict) return c.json({ code: error.code, error: error.message }, 409);
     if (error instanceof RequestError || error instanceof StockPurchaseError) return c.json({ error: error.message }, error.status);
     console.error("Stock purchase request failed", error);
     return c.json({ error: "Could not complete the stock purchase request." }, 500);
@@ -32,7 +34,12 @@ export function stockPurchaseRoutes(db: PostgresJsDatabase | undefined) {
     return c.json(await stockPurchaseDetails(db, id));
   });
 
-  routes.post("/", async (c) => c.json(await saveStockPurchase(db, readStockPurchase(await readBody(c)), c.get("viewer").accountId), 201));
+  routes.post("/", async (c) => {
+    const draft = readStockPurchase(await readBody(c));
+    const { accountId } = c.get("viewer");
+    const operation = inventoryOperation(c.req.header("Idempotency-Key"), accountId, "stock-purchase", draft);
+    return c.json(await saveStockPurchase(db, draft, accountId, undefined, operation), 201);
+  });
   routes.post("/:id/corrections", async (c) => {
     const body = await readBody(c);
     const stockPurchase = await saveStockPurchase(db, readStockPurchase(body), c.get("viewer").accountId, {

@@ -11,10 +11,10 @@ const app = createApp(client, signedInAsAdmin);
 const integrationTest = test.skipIf(!client);
 afterAll(async () => client?.end());
 
-function request(path: string, method = "GET", body?: object) {
+function request(path: string, method = "GET", body?: object, key?: string) {
   return app.request("/api" + path, {
     method,
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...(key && { "Idempotency-Key": key }) },
     body: body && JSON.stringify(body),
   });
 }
@@ -73,6 +73,21 @@ integrationTest("opening stock records individual known or unknown costs and sav
   const beer = await register("unit");
   expect((await request(`/liquor/${beer}/opening-stock`, "POST", { opened: 0, unopened: 1 })).status).toBe(404);
   expect(await counts(beer)).toBeUndefined();
+});
+
+integrationTest("a retried group action opens only its original bottle", async () => {
+  const productId = await register();
+  await post(`/liquor/${productId}/opening-stock`, { opened: 0, unopened: 2 });
+  const path = `/liquor/${productId}/actions`;
+  const key = crypto.randomUUID();
+  const first = await request(path, "POST", { action: "open" }, key);
+  const retry = await request(path, "POST", { action: "open" }, key);
+  expect([first.status, retry.status]).toEqual([201, 201]);
+  expect(await retry.json()).toEqual(await first.json());
+  expect(await counts(productId)).toMatchObject({ opened: 1, unopened: 1 });
+  expect((await request(path, "POST", { action: "empty" }, key)).status).toBe(409);
+  expect((await request(path, "POST", { action: "open" }, crypto.randomUUID())).status).toBe(201);
+  expect(await counts(productId)).toMatchObject({ opened: 2, unopened: 0 });
 });
 
 integrationTest("keeps bottle history visible after a purchased bottle is emptied", async () => {

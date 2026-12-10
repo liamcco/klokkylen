@@ -14,10 +14,10 @@ const integrationTest = test.skipIf(!client);
 afterAll(async () => client?.end());
 beforeEach(async () => { if (client) await client`delete from klokkylen.stock_count_draft`; });
 
-function request(path: string, method = "GET", body?: unknown, name = "Anna") {
+function request(path: string, method = "GET", body?: unknown, name = "Anna", key?: string) {
   return app.request("/api" + path, {
     method,
-    headers: { "Content-Type": "application/json", "X-Test-Admin": name },
+    headers: { "Content-Type": "application/json", "X-Test-Admin": name, ...(key && { "Idempotency-Key": key }) },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
 }
@@ -82,9 +82,14 @@ integrationTest("finish saves immediately at server time and undo reopens the sa
   const { items: [row] } = await (await request(itemPath, "POST", { action: "add", editorId })).json();
   const { revision } = await (await request(itemPath, "POST", { action: "update", revision: row.revision, quantity: 12, editorId })).json();
   const before = Date.now();
-  const result = await request(path + "/finish", "POST", { editorId, revision, partial: true });
+  const key = crypto.randomUUID();
+  const finish = { editorId, revision, partial: true };
+  const result = await request(path + "/finish", "POST", finish, "Anna", key);
   expect(result.status).toBe(201);
   const saved = await result.json();
+  const replay = await request(path + "/finish", "POST", finish, "Anna", key);
+  expect(replay.status).toBe(201);
+  expect(await replay.json()).toEqual(saved);
   expect(saved.countedAt).toBe(saved.savedAt);
   expect(Date.parse(saved.countedAt)).toBeGreaterThanOrEqual(before - 10);
   expect((await request("/stock-counts/" + saved.id)).status).toBe(200);

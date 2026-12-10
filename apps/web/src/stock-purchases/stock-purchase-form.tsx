@@ -1,10 +1,11 @@
 import { Plus, ScanBarcode, Trash2 } from "lucide-react";
 import { useForm, useStore } from "@tanstack/react-form";
 import { useRef, useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { maxStockQuantity } from "@klokkylen/contracts/stock-counts";
 import { defaultCanPantMinor, isStockPurchaseProduct, stockPurchaseUnits } from "@klokkylen/contracts/stock-purchases";
 import type { Product, ProductList } from "@klokkylen/contracts/catalogue";
+import { maxSupplierNameLength, supplierChoice } from "@klokkylen/contracts/suppliers";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
 import { DateTimeField } from "~/shared/ui/date-picker";
@@ -16,6 +17,7 @@ import { localDateTime, readLocalDateTime, validateLocalDateTime } from "~/share
 import { formatPrice } from "~/catalogue/format";
 import { ProductScanner } from "~/catalogue/product-scanner";
 import { RegisterScannedProduct } from "~/catalogue/register-scanned-product";
+import { suppliersQuery } from "~/suppliers/api";
 import { useDraftGuard } from "~/stock-records/use-draft-guard";
 import { saveStockPurchaseOptions } from "./mutations";
 import {
@@ -45,10 +47,12 @@ export function StockPurchaseForm({ catalogue, initialLiquorBarcode, onCancel, o
   const productsById = new Map(catalogue.products.map((product) => [product.id, product]));
   const stockPurchaseProducts = catalogue.products.filter(isStockPurchaseProduct);
   const save = useMutation(saveStockPurchaseOptions(queryClient));
+  const suppliers = useQuery(suppliersQuery);
   const form = useForm({
     defaultValues: {
       lines: [] as LineDraft[],
       arrival: localDateTime(initialArrival),
+      supplier: "",
       receiptTotal: "",
       receiptPant: "",
       returnedPant: "",
@@ -61,7 +65,7 @@ export function StockPurchaseForm({ catalogue, initialLiquorBarcode, onCancel, o
       const pantMinor = minorAmount(value.receiptPant);
       const lines = value.lines.map((line) => receiptLine(line, productsById.get(line.productId)?.container === "can", pantMinor).submitted);
       save.mutate({
-        effectiveAt, lines, receiptTotalMinor: minorAmount(value.receiptTotal, true), note: value.receiptNote || null,
+        effectiveAt, supplier: supplierChoice(value.supplier, suppliers.data ?? []), lines, receiptTotalMinor: minorAmount(value.receiptTotal, true), note: value.receiptNote || null,
         pantMinor, returnedPantMinor: minorAmount(value.returnedPant) ?? 0,
       }, { onSuccess: ({ id }) => { markSaved(); onSave(id); } });
     },
@@ -111,6 +115,18 @@ export function StockPurchaseForm({ catalogue, initialLiquorBarcode, onCancel, o
     <form.Field name="arrival" validators={{ onSubmit: ({ value }) => validateLocalDateTime(value, "ankomsttid", initialArrival) }}>
       {(field) => <DateTimeField field={field} label="Ankom" />}
     </form.Field>
+  </div>;
+
+  const supplierField = <div className="max-w-xs">
+    <form.Field name="supplier">
+      {(field) => <FormInput field={field} label="Leverantör (valfri)" control={{
+        list: "supplier-options", maxLength: maxSupplierNameLength, autoComplete: "off", className: "h-11",
+        placeholder: "Välj eller skriv en ny",
+      }} />}
+    </form.Field>
+    <datalist id="supplier-options">
+      {suppliers.data?.map(({ id, name }) => <option key={id} value={name} />)}
+    </datalist>
   </div>;
 
   return <>
@@ -283,6 +299,7 @@ export function StockPurchaseForm({ catalogue, initialLiquorBarcode, onCancel, o
             {(field) => <FormTextarea field={field} label="Kvittoanteckning (valfri)" control={{ maxLength: 1000 }} />}
           </form.Field>
         </fieldset>
+        {supplierField}
         {arrivalField}
         <div className="dialog-actions">
           {save.error && <Alert variant="destructive" className="w-full">

@@ -25,7 +25,7 @@ const recordTypes = {
 } as const;
 
 type RecordFilter = RecordKind | "all";
-type StockRecord = { id: string; at: Date } & ({ kind: "count"; fromReport: boolean } | { kind: "stock-purchase" });
+type StockRecord = { id: string; at: Date } & ({ kind: "count"; fromReport: boolean } | { kind: "stock-purchase"; supplier: string | null });
 
 const filters = [
   { value: "all", label: "Alla" },
@@ -42,7 +42,9 @@ const dateTime = new Intl.DateTimeFormat("sv-SE", { dateStyle: "medium", timeSty
 function recordsByMonth(counts: StockCountListItem[], stockPurchases: StockPurchaseSummary[], filter: RecordFilter) {
   const records: StockRecord[] = [
     ...counts.map(({ id, countedAt, fromReport }) => ({ id, kind: "count" as const, at: new Date(countedAt), fromReport })),
-    ...stockPurchases.map(({ id, effectiveAt }) => ({ id, kind: "stock-purchase" as const, at: new Date(effectiveAt) })),
+    ...stockPurchases.map(({ id, effectiveAt, supplier }) => ({
+      id, kind: "stock-purchase" as const, at: new Date(effectiveAt), supplier: supplier?.name ?? null,
+    })),
   ];
   records.sort((a, b) => b.at.valueOf() - a.at.valueOf());
   const months = new Map<string, StockRecord[]>();
@@ -213,6 +215,7 @@ export function StockRecordsPage() {
                       <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 font-semibold">
                         {name}
                         {entry.kind === "count" && entry.fromReport && <Badge variant="secondary">Från rapport</Badge>}
+                        {entry.kind === "stock-purchase" && entry.supplier && <span className="font-normal text-muted-foreground wrap-anywhere">{entry.supplier}</span>}
                       </span>
                       <span aria-hidden="true" className="ml-auto text-sm text-muted-foreground tabular-nums">{clock.format(at)}</span>
                       <ChevronRight aria-hidden="true" className="text-muted-foreground" />

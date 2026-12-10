@@ -1,4 +1,5 @@
 import { stockCountPaths } from "@klokkylen/contracts/stock-counts";
+import { suppliersPath } from "@klokkylen/contracts/suppliers";
 import { stockPurchasePaths } from "@klokkylen/contracts/stock-purchases";
 
 import { sql } from "drizzle-orm";
@@ -12,6 +13,7 @@ import { historyRoutes } from "./history/routes";
 import { liquorRoutes } from "./liquor/routes";
 import { reportRoutes } from "./reports/routes";
 import { stockPurchaseRoutes } from "./stock-purchases/routes";
+import { supplierRoutes } from "./suppliers/routes";
 import { stockCountRoutes } from "./stock-counts/routes";
 import { valuationRoutes } from "./valuation/routes";
 import { wishRoutes } from "./wishes/routes";
@@ -46,6 +48,7 @@ export function createApp(client: ReturnType<typeof postgres> | undefined, { res
   app.route("/reports", reportRoutes(db));
   app.route("/wishes", wishRoutes(db));
   app.route(stockPurchasePaths.base, stockPurchaseRoutes(db));
+  app.route(suppliersPath, supplierRoutes(db));
   app.route("/liquor", liquorRoutes(db));
   app.route("/valuation", valuationRoutes(db));
   app.route("/history", historyRoutes(db));

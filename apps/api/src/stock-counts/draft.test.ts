@@ -117,7 +117,7 @@ integrationTest("full finish checks uncounted drinks and asks for confirmation w
 
   await Bun.sleep(20);
   const purchase = await request("/stock-purchases", "POST", {
-    arrivedAt: past, lines: [{ productId: counted, quantity: 2, netAmountMinor: 100 }],
+    effectiveAt: past, lines: [{ productId: counted, quantity: 2, netAmountMinor: 100 }],
   });
   expect(purchase.status, await purchase.clone().text()).toBe(201);
   const partialReview = await (await request(path + "/review", "POST", { editorId, partial: true })).json();
@@ -150,6 +150,10 @@ integrationTest("undo restores an empty report and leaves backdated purchases in
   const member = await signIn({ name: "Reporter" });
   const productId = await beer();
   const past = new Date(Date.now() - 60_000).toISOString();
+  // A member can only report a drink the fridge shows, which reads the stock ledger.
+  expect((await request("/stock-purchases", "POST", {
+    effectiveAt: new Date(Date.now() - 120_000).toISOString(), lines: [{ productId, quantity: 6, netAmountMinor: 600 }],
+  })).status).toBe(201);
   expect((await request("/stock-counts", "POST", {
     countedAt: past, items: [{ productId, quantity: 6 }],
   })).status).toBe(201);
@@ -167,7 +171,7 @@ integrationTest("undo restores an empty report and leaves backdated purchases in
     revision: 1, quantity: 1,
   })).status).toBe(409);
   const purchase = await request("/stock-purchases", "POST", {
-    arrivedAt: past, lines: [{ productId, quantity: 2, netAmountMinor: 100 }],
+    effectiveAt: past, lines: [{ productId, quantity: 2, netAmountMinor: 100 }],
   });
   expect(purchase.status, await purchase.clone().text()).toBe(201);
   expect((await request(path + "/undo", "POST")).status).toBe(200);
@@ -188,12 +192,12 @@ integrationTest("undo ignores newer records for other drinks and is blocked by a
   const soon = new Date(Date.now() + 60_000).toISOString();
   expect((await request("/stock-counts", "POST", { items: [{ productId: otherId, quantity: 1 }] })).status).toBe(201);
   expect((await request("/stock-purchases", "POST", {
-    arrivedAt: soon, lines: [{ productId: otherId, quantity: 2, netAmountMinor: 100 }],
+    effectiveAt: soon, lines: [{ productId: otherId, quantity: 2, netAmountMinor: 100 }],
   })).status).toBe(201);
   expect(await (await request(draftPath)).json()).toMatchObject({ state: "finished", undoUntil: expect.any(String) });
 
   expect((await request("/stock-purchases", "POST", {
-    arrivedAt: soon, lines: [{ productId, quantity: 2, netAmountMinor: 100 }],
+    effectiveAt: soon, lines: [{ productId, quantity: 2, netAmountMinor: 100 }],
   })).status).toBe(201);
   expect(await (await request(draftPath)).json()).toMatchObject({ state: "finished", undoUntil: null });
   const undo = await request(path + "/undo", "POST");

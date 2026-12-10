@@ -2,11 +2,14 @@ import { sql } from "drizzle-orm";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { stockAvailability } from "@klokkylen/contracts/catalogue";
-import { recordedReceiptAmount } from "@klokkylen/contracts/stock-purchases";
+import type { StockPurchaseInput } from "@klokkylen/contracts/stock-purchase-wire";
+import { canPant, recordedReceiptAmount } from "@klokkylen/contracts/stock-purchases";
+import { withInventoryTransaction } from "../inventory/transaction";
+import { saveStockPurchase } from "../stock-purchases/save";
 import { demoCatalogue } from "./demo-catalogue";
 import {
-  liquorBottleHistory, liquorBottles, liquorOpeningStock, products, sellingPrices,
-  stockPurchaseAudit, stockPurchaseLines, stockPurchases, stockCountCorrections, stockCountItems, stockCounts,
+  liquorBottleHistory, liquorBottles, liquorOpeningStock, products, records, sellingPrices,
+  stockCountCorrections, stockCountItems, stockCounts,
 } from "./schema";
 
 const dayMs = 86_400_000;
@@ -42,9 +45,7 @@ function generateHistory(firstDay: number) {
   const counts: (typeof stockCounts.$inferInsert)[] = [];
   const items: (typeof stockCountItems.$inferInsert)[] = [];
   const countCorrections: (typeof stockCountCorrections.$inferInsert)[] = [];
-  const deliveries: (typeof stockPurchases.$inferInsert)[] = [];
-  const lines: (typeof stockPurchaseLines.$inferInsert)[] = [];
-  const audits: (typeof stockPurchaseAudit.$inferInsert)[] = [];
+  const deliveries: StockPurchaseInput[] = [];
   const bottles: (typeof liquorBottles.$inferSelect)[] = [];
   const bottleHistory: (typeof liquorBottleHistory.$inferInsert)[] = [];
   const poursRemaining = new Map<string, number>();
@@ -99,41 +100,29 @@ function generateHistory(firstDay: number) {
   }
 
   function receiveStockPurchase(arrivedAt: Date, lowStock: typeof catalogue) {
-    const id = crypto.randomUUID();
-    const newLines: (typeof stockPurchaseLines.$inferInsert & { id: string; pantMinor: number | null })[] = [];
-    const values = [];
+    const newLines: StockPurchaseInput["lines"] = [];
     for (const drink of lowStock) {
       const quantity = drink.targetStock - drink.onHand;
-
-      const line = {
-        id: crypto.randomUUID(), stockPurchaseId: id, position: newLines.length,
-        productId: drink.id, quantity, netAmountMinor: quantity * drink.costMinor,
-        pantMinor: drink.pantPerCanMinor === null ? null : quantity * drink.pantPerCanMinor,
-      };
-      newLines.push(line);
+      // Liquor bottles are not on the stock ledger yet, so they arrive outside the Inköp.
       if (drink.kind === "liquor") {
-        addBottles(drink, quantity, arrivedAt, id, line.id);
-      } else {
-        values.push({
-          productId: drink.id, at: arrivedAt.toISOString(), quantity: drink.expectedStock,
-          purchaseValueMinor: drink.expectedStock * drink.costMinor,
-          sellingValueMinor: drink.expectedStock * drink.sellingPriceMinor,
-        });
-        drink.onHand += quantity;
-        drink.expectedStock += quantity;
+        addBottles(drink, quantity, arrivedAt);
+        continue;
       }
+      newLines.push({
+        productId: drink.id, quantity, unitsPerPack: null, netAmountMinor: quantity * drink.costMinor,
+        purchasePriceMinor: null, pantPerCanMinor: drink.pantPerCanMinor, note: null,
+      });
+      drink.onHand += quantity;
+      drink.expectedStock += quantity;
     }
+    if (!newLines.length) return;
+    const pant = newLines.map((line) => ({ ...line, pantMinor: line.pantPerCanMinor === null ? null : canPant(line, line.pantPerCanMinor) }));
     deliveries.push({
-      id, arrivedAt, savedAt: arrivedAt,
-      pantMinor: newLines.reduce((total, line) => total + (line.pantMinor ?? 0), 0),
+      effectiveAt: arrivedAt, lines: newLines,
+      pantMinor: null,
       returnedPantMinor: refundablePant,
-      receiptTotalMinor: recordedReceiptAmount({ lines: newLines }),
-      receiptNote: "Restock for drinks running low. Retail listings are linked on the receipt lines.",
-    });
-    lines.push(...newLines);
-    audits.push({
-      stockPurchaseId: id, revision: 1, reason: "Stock purchase entered", recordedAt: arrivedAt,
-      previousInventory: { values, counts: [] },
+      receiptTotalMinor: recordedReceiptAmount({ lines: pant }),
+      note: "Restock for drinks running low. Retail listings are linked on the receipt lines.",
     });
     refundablePant = 0;
   }
@@ -234,7 +223,7 @@ function generateHistory(firstDay: number) {
   }
 
   return {
-    catalogue, canPrices, counts, items, countCorrections, deliveries, lines, audits, bottles, bottleHistory,
+    catalogue, canPrices, counts, items, countCorrections, deliveries, bottles, bottleHistory,
     liquorOpening: liquors.map((drink) => ({ productId: drink.id, recordedAt: openingAt })),
     inferredCanSales,
   };
@@ -242,11 +231,11 @@ function generateHistory(firstDay: number) {
 
 async function seedDemo(db: PostgresJsDatabase, firstDay: number) {
   const data = generateHistory(firstDay);
-  await db.transaction(async (tx) => {
-    await tx.execute(sql`lock table ${products}, ${stockCounts}, ${stockPurchases} in share row exclusive mode`);
+  await withInventoryTransaction(db, async (tx) => {
+    await tx.execute(sql`lock table ${products}, ${stockCounts}, ${records} in share row exclusive mode`);
     const [result] = await tx.execute<{ hasInventory: boolean }>(sql`
       select exists (select 1 from ${products}) or exists (select 1 from ${stockCounts})
-        or exists (select 1 from ${stockPurchases}) as "hasInventory"
+        or exists (select 1 from ${records}) as "hasInventory"
     `);
     if (result?.hasInventory) throw new Error("Demo seed requires an empty Klokkylen database.");
 
@@ -256,11 +245,7 @@ async function seedDemo(db: PostgresJsDatabase, firstDay: number) {
     await tx.insert(stockCounts).values(data.counts);
     await tx.insert(stockCountItems).values(data.items);
     if (data.countCorrections.length) await tx.insert(stockCountCorrections).values(data.countCorrections);
-    if (data.deliveries.length) {
-      await tx.insert(stockPurchases).values(data.deliveries);
-      await tx.insert(stockPurchaseLines).values(data.lines);
-      await tx.insert(stockPurchaseAudit).values(data.audits);
-    }
+    for (const delivery of data.deliveries) await saveStockPurchase(tx, delivery, null);
     await tx.insert(liquorOpeningStock).values(data.liquorOpening);
     await tx.insert(liquorBottles).values(data.bottles);
     if (data.bottleHistory.length) await tx.insert(liquorBottleHistory).values(data.bottleHistory);

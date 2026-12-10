@@ -11,6 +11,7 @@
     "dev": "docker compose -f deploy/compose.dev.yaml up -d --wait && env -u DATABASE_URL bun run db:migrate && env -u DATABASE_URL bun --env-file=.env run --parallel --workspaces dev",
     "build": "bun run --workspaces build",
     "typecheck": "tsc --noEmit && bun run --workspaces typecheck",
+    "test:db": "bun scripts/test-db.ts",
     "db:generate": "bun run --cwd apps/api db:generate",
     "check:generated": "bun scripts/check-generated.ts && bun run db:check",
     "db:check": "bun run --cwd apps/api db:check",

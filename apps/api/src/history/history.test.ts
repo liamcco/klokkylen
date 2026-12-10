@@ -33,14 +33,7 @@ test.skipIf(!client)("shows recorded corrections beside the restated effective t
 
   const drink = testDrink();
   const { id: productId } = await write("/products", { ...drink, initialPrice: { amountMinor: 2500, effectiveDate: enteredPriceDate } });
-  const { id: otherProductId } = await write("/products", testDrink());
-  const replacement = { productId: otherProductId, quantity: 1, netAmountMinor: 1000 };
-  const { id: purchaseId } = await write("/stock-purchases", {
-    arrivedAt, lines: [{ productId, quantity: 5, netAmountMinor: 3201 }, replacement],
-  });
-  await write(`/stock-purchases/${purchaseId}/corrections`, {
-    arrivedAt, revision: 1, lines: [replacement], reason: "Wrong receipt product",
-  }, editor.request);
+  await write("/stock-purchases", { effectiveAt: arrivedAt, lines: [{ productId, quantity: 5, netAmountMinor: 3201 }] });
 
   const { id: countId } = await write("/stock-counts", { countedAt, items: [{ productId, quantity: 4 }] });
   await write(`/stock-counts/${countId}/items/${productId}/corrections`, { revision: 1, quantity: 3 }, editor.request);
@@ -62,17 +55,9 @@ test.skipIf(!client)("shows recorded corrections beside the restated effective t
     { kind: "bottle-cost-corrected", id: bottle.id, actorName: "History editor" },
     { kind: "price-correction", id: price.id, actorName: "History editor" },
     { kind: "stock-count-correction", id: countId, actorName: "History editor" },
-    { kind: "stock-purchase-correction", id: purchaseId, actorName: "History editor" },
   ]);
   expect(events.every(({ at, recordedAt }) => at === recordedAt)).toBe(true);
   expect(new Date(events[2]!.effectiveAt!).toISOString()).toBe(countedAt);
-  expect(new Date(events[3]!.effectiveAt!).toISOString()).toBe(arrivedAt);
-  const search = new URLSearchParams({ kind: "stock-purchase-correction", productId, q: drink.name });
-  expect(await read(`/history/events?${search}`)).toMatchObject({ events: [{ id: purchaseId }] });
-
-  expect(await read(`/stock-purchases/${purchaseId}`)).toMatchObject({
-    audit: [{ previousReceipt: { lines: [{ productId, netAmountMinor: 3201 }, replacement] } }, expect.any(Object)],
-  });
   expect(await read(`/stock-counts/${countId}`)).toMatchObject({ items: [{ quantity: 3, corrections: [{ previousQuantity: 4 }] }] });
   expect(await read(`/products/${productId}/prices`)).toMatchObject([
     { amountMinor: 2600, corrections: [{ previousEffectiveDate: enteredPriceDate, previousAmountMinor: 2500 }] },
@@ -160,12 +145,11 @@ test.skipIf(!client)("filters events by liquor and catalogue tags before paginat
     values ('history lager', 'History Lager'), ('history sprit', 'History Sprit')`;
   await client!`insert into klokkylen.product_tags (product_id, tag_key)
     values (${beer!.id}, 'history lager'), (${liquor!.id}, 'history sprit')`;
-  const [mixed, beerOnly] = await client!`insert into klokkylen.stock_purchases (arrived_at, returned_pant_minor)
-    values (${at}, 0), (${at}, 0) returning id`;
-  const [line] = await client!`insert into klokkylen.stock_purchase_lines
-    (stock_purchase_id, position, product_id, quantity, net_amount_minor)
-    values (${mixed!.id}, 0, ${liquor!.id}, 1, 1000),
-      (${mixed!.id}, 1, ${beer!.id}, 1, 1000), (${beerOnly!.id}, 0, ${beer!.id}, 1, 1000) returning id`;
+  const [mixed, beerOnly] = await client!`insert into klokkylen.records (kind, effective_at, recorded_at)
+    values ('stock-purchase', ${at}, ${at}), ('stock-purchase', ${at}, ${at}) returning id`;
+  const [line] = await client!`insert into klokkylen.record_lines (record_id, position, product_id, quantity)
+    values (${mixed!.id}, 0, ${liquor!.id}, 1), (${mixed!.id}, 1, ${beer!.id}, 1), (${beerOnly!.id}, 0, ${beer!.id}, 1)
+    returning id`;
   const [bottle] = await client!`insert into klokkylen.liquor_bottles
     (product_id, stock_purchase_id, stock_purchase_line_id, arrived_at, opened_at, emptied_at)
     values (${liquor!.id}, ${mixed!.id}, ${line!.id}, ${at}, ${openedAt}, ${emptiedAt}) returning id`;
@@ -243,8 +227,8 @@ test.skipIf(!client)("searches and filters the entire event log before calculati
     values (${first}, ${actor}) returning id`;
   await client!`insert into klokkylen.stock_counts (counted_at, actor_name)
     values ('2026-03-28T22:59:59Z', ${actor}), ('2026-03-29T22:00:00Z', ${actor}), (${first}, 'Historiktest 100x')`;
-  await client!`insert into klokkylen.stock_purchases (arrived_at, returned_pant_minor, actor_name)
-    values (${last}, 0, ${actor})`;
+  await client!`insert into klokkylen.records (kind, effective_at, recorded_at, actor_name)
+    values ('stock-purchase', ${last}, ${last}, ${actor})`;
 
   async function events(filters: Record<string, string> = {}) {
     const params = new URLSearchParams({ range: "all", kind: "stock-count", from, through: from, q: "100%", ...filters });

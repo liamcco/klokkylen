@@ -42,7 +42,7 @@ const dateTime = new Intl.DateTimeFormat("sv-SE", { dateStyle: "medium", timeSty
 function recordsByMonth(counts: StockCountListItem[], stockPurchases: StockPurchaseSummary[], filter: RecordFilter) {
   const records: StockRecord[] = [
     ...counts.map(({ id, countedAt, fromReport }) => ({ id, kind: "count" as const, at: new Date(countedAt), fromReport })),
-    ...stockPurchases.map(({ id, arrivedAt }) => ({ id, kind: "stock-purchase" as const, at: new Date(arrivedAt) })),
+    ...stockPurchases.map(({ id, effectiveAt }) => ({ id, kind: "stock-purchase" as const, at: new Date(effectiveAt) })),
   ];
   records.sort((a, b) => b.at.valueOf() - a.at.valueOf());
   const months = new Map<string, StockRecord[]>();
@@ -246,8 +246,7 @@ export function StockRecordsPage() {
             : <p role="status">Läser in produktkatalogen…</p>}
         </>}
         {kind === "stock-purchase" && catalogue.data && (record
-          ? <StockPurchaseDetails id={record.id} catalogue={catalogue.data}
-              onSave={(id) => showSavedRecord("stock-purchase", id)} />
+          ? <StockPurchaseDetails id={record.id} catalogue={catalogue.data} />
           : <StockPurchaseForm catalogue={catalogue.data} initialLiquorBarcode={liquorBarcode} onCancel={close}
               onSave={(id) => showSavedRecord("stock-purchase", id)} />)}
       </AppDialog>

@@ -1,66 +1,75 @@
 import type { ProductDetails } from "./catalogue";
+import type { LedgerErrorCode, RecordStatus, StockMovement } from "./ledger";
 
+export const stockPurchasePaths = {
+  base: "/stock-purchases",
+  detail: "/:id",
+} as const;
+
+/** Drinks an Inköp can record. Liquor bottles are not on the stock ledger yet. */
 export function isStockPurchaseProduct({ kind }: Pick<ProductDetails, "kind">) {
-  return kind === "unit" || kind === "liquor";
+  return kind === "unit";
 }
 
 export type StockPurchaseLine = {
-  id?: string;
   productId: string;
+  /** Packs, or units when the line has no pack size. */
   quantity: number;
   unitsPerPack: number | null;
+  /** The line amount excluding pant. */
   netAmountMinor: number;
   pantMinor: number | null;
   note: string | null;
 };
 
+export type SaveStockPurchaseBody = {
+  effectiveAt: string;
+  lines: (Pick<StockPurchaseLine, "productId" | "quantity" | "netAmountMinor"> & {
+    unitsPerPack?: number | null;
+    /** The entered price per unit, saved as the drink's Förvalt inköpspris. */
+    purchasePriceMinor?: number;
+    /** Pant per can. Omit it to use the default rate. */
+    pantPerCanMinor?: number | null;
+    note?: string | null;
+  })[];
+  receiptTotalMinor?: number | null;
+  /** Pant entered for the whole receipt instead of per line. */
+  pantMinor?: number | null;
+  returnedPantMinor?: number;
+  note?: string | null;
+};
+
 export type StockPurchaseReceipt = {
-  arrivedAt: string;
   receiptTotalMinor: number | null;
-  receiptNote: string | null;
-  legacyPantMinor?: number;
-  legacyReturnedPantMinor?: number;
+  pantMinor: number | null;
+  returnedPantMinor: number;
+  note: string | null;
   lines: StockPurchaseLine[];
 };
 
 export type StockPurchaseSummary = {
   id: string;
-  arrivedAt: string;
-  savedAt: string;
-  revision: number;
+  status: RecordStatus;
+  effectiveAt: string;
+  recordedAt: string;
 };
 
-export type StockPurchase = StockPurchaseReceipt & StockPurchaseSummary & {
+export type StockPurchase = StockPurchaseSummary & StockPurchaseReceipt & {
+  accountId: string | null;
   savedBy: string | null;
   lines: (StockPurchaseLine & { id: string })[];
-  inventoryAtArrival: InventoryValue[];
-  audit: {
-    revision: number;
-    reason: string;
-    recordedAt: string;
-    recordedBy: string | null;
-    previousReceipt: StockPurchaseReceipt | null;
-    previousInventory: {
-      values: InventoryValue[];
-      counts: {
-        countId: string;
-        productId: string;
-        countedAt: string;
-        expectedQuantity: number | null;
-        inferredSales: number;
-        stockAdjustment: number;
-      }[];
-    };
-  }[];
+  movements: StockMovement[];
 };
 
-export type InventoryValue = {
-  productId: string;
-  at: string;
-  quantity: number;
-  purchaseValueMinor: number | null;
-  sellingValueMinor: number | null;
-};
+export type StockPurchaseErrorCode =
+  | "OPERATION_KEY_CONFLICT"
+  | "INVALID_INPUT"
+  | "NOT_FOUND"
+  | LedgerErrorCode
+  | "STOCK_PURCHASES_UNAVAILABLE"
+  | "STOCK_PURCHASE_REQUEST_FAILED";
+
+export type StockPurchaseErrorBody = { code: StockPurchaseErrorCode; error: string };
 
 export function stockPurchaseUnits(line: Pick<StockPurchaseLine, "quantity" | "unitsPerPack">) {
   return line.quantity * (line.unitsPerPack ?? 1);

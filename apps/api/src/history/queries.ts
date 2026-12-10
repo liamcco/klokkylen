@@ -85,8 +85,8 @@ export async function historyEvents(db: PostgresJsDatabase, range: HistoryRange,
     select 1 from (
       select event.product_id where event.product_id is not null
       union all
-      select line.product_id from klokkylen.stock_purchase_lines line
-      where event.kind in ('stock-purchase', 'stock-purchase-correction') and line.stock_purchase_id = event.id
+      select line.product_id from klokkylen.record_lines line
+      where event.kind = 'stock-purchase' and line.record_id = event.id
       union all
       select (line->>'productId')::uuid from jsonb_array_elements(event.previous_lines) line
       union all
@@ -140,10 +140,10 @@ export async function historyEvents(db: PostgresJsDatabase, range: HistoryRange,
           join klokkylen.products product on product.id = item.product_id
           where item.count_id = event.id and strpos(lower(product.name), lower(${q})) > 0
         ))
-        or (event.kind in ('stock-purchase', 'stock-purchase-correction') and exists (
+        or (event.kind = 'stock-purchase' and exists (
           select 1 from klokkylen.products product
           where strpos(lower(product.name), lower(${q})) > 0 and product.id in (
-            select line.product_id from klokkylen.stock_purchase_lines line where line.stock_purchase_id = event.id
+            select line.product_id from klokkylen.record_lines line where line.record_id = event.id
             union all
             select (line->>'productId')::uuid from jsonb_array_elements(event.previous_lines) line
           )

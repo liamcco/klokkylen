@@ -1,6 +1,9 @@
 import { sql, type SQL, type SQLWrapper } from "drizzle-orm";
 
-const units = sql`line.quantity::bigint * coalesce(line.units_per_pack, 1)`;
+// Arrivals are the lines of saved Inköp records on the stock ledger, in units.
+const arrivals = sql`klokkylen.record_lines line
+    join klokkylen.records purchase on purchase.id = line.record_id
+      and purchase.kind = 'stock-purchase' and purchase.status = 'saved'`;
 
 type CountOrder = Record<"countedAt" | "savedAt" | "id", SQLWrapper>;
 
@@ -16,12 +19,11 @@ const observationOrder = countChronology({
 
 function unitsArrived(productId: SQLWrapper, after: SQLWrapper, through: SQLWrapper) {
   return sql<number>`(
-    select coalesce(sum(${units}), 0)::double precision
-    from klokkylen.stock_purchase_lines line
-    join klokkylen.stock_purchases purchase on purchase.id = line.stock_purchase_id
+    select coalesce(sum(line.quantity), 0)::double precision
+    from ${arrivals}
     where line.product_id = ${productId}
-      and (${after} is null or purchase.arrived_at > ${after})
-      and purchase.arrived_at <= ${through}
+      and (${after} is null or purchase.effective_at > ${after})
+      and purchase.effective_at <= ${through}
   )`;
 }
 
@@ -109,12 +111,11 @@ export function reconciledCounts(productIds: SQLWrapper, from: SQLWrapper, throu
 
 export function purchaseCostAt(productId: SQLWrapper, through: SQLWrapper) {
   return sql`coalesce((
-    select sum(line.net_amount_minor)::numeric / sum(${units})
-    from klokkylen.stock_purchase_lines line
-    join klokkylen.stock_purchases purchase on purchase.id = line.stock_purchase_id
-    where line.product_id = ${productId} and purchase.arrived_at <= ${through}
+    select sum(line.quantity * line.unit_cost_minor) / sum(line.quantity)
+    from ${arrivals}
+    where line.product_id = ${productId} and purchase.effective_at <= ${through}
     group by purchase.id
-    order by purchase.arrived_at desc, purchase.saved_at desc, purchase.id desc
+    order by purchase.effective_at desc, purchase.recorded_at desc, purchase.id desc
     limit 1
   ), (
     select item.opening_unit_cost_minor

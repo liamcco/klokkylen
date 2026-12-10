@@ -22,6 +22,14 @@ async function post(path: string, body: object) {
   return (await response.json() as { id: string }).id;
 }
 
+// Liquor bottles are not on the stock ledger yet and an Inköp records unit drinks only, so tests add bottles directly.
+async function addBottles(productId: string, arrivedAt: string, costsMinor: number[]) {
+  for (const costMinor of costsMinor) {
+    await client!`insert into klokkylen.liquor_bottles (product_id, arrived_at, cost_minor)
+      values (${productId}, ${arrivedAt}, ${costMinor})`;
+  }
+}
+
 function register(amountMinor: number, kind: "unit" | "liquor" = "unit") {
   return post("/products", {
     name: "Valuation test " + crypto.randomUUID(), kind, barcodes: [],
@@ -89,10 +97,8 @@ integrationTest("values past stock using net costs, and effective selling prices
     { productId: drink, quantity: 2, unitsPerPack: 3, netAmountMinor: 601, pantPerCanMinor: 10 },
     { productId: drink, quantity: 2, netAmountMinor: 203, pantPerCanMinor: 10 },
   ];
-  const stockPurchase = await post("/stock-purchases", { arrivedAt, lines });
-  await post("/stock-purchases", {
-    arrivedAt, lines: [{ productId: liquor, quantity: 2, netAmountMinor: 15501 }],
-  });
+  await post("/stock-purchases", { effectiveAt: arrivedAt, lines });
+  await addBottles(liquor, arrivedAt, [7750.5, 7750.5]);
   await post(`/liquor/${liquor}/actions`, { action: "empty", emptiedAt: emptyAt });
 
   expect(await valuation(openingAt)).toEqual(opening);
@@ -115,12 +121,6 @@ integrationTest("values past stock using net costs, and effective selling prices
   });
   expect((await valuation(priceChangeAt)).sellingValueMinor).toBe(priceBaseline.sellingValueMinor + 4600);
   expect((await valuation(arrivedAt)).sellingValueMinor).toBe(arrivalBaseline.sellingValueMinor + 4000);
-
-  await post(`/stock-purchases/${stockPurchase}/corrections`, {
-    arrivedAt, lines: [{ ...lines[0], netAmountMinor: 685 }, lines[1]],
-    revision: 1, reason: "Corrected the receipt",
-  });
-  expect((await valuation(arrivedAt)).knownPurchaseValueMinor).toBe(arrivalBaseline.knownPurchaseValueMinor + 16833);
 
   await post(`/stock-counts/${count}/items/${drink}/corrections`, {
     quantity: 4, openingUnitCostMinor: 0, revision: 2, reason: "Opening stock was donated",
@@ -206,9 +206,7 @@ integrationTest("values cans and glass bottles together and estimates their prof
     countedAt: closedAt,
     items: [{ productId: can, quantity: 3 }, { productId: glassBottle, quantity: 3 }],
   });
-  await post("/stock-purchases", {
-    arrivedAt: openedAt, lines: [{ productId: liquor, quantity: 2, netAmountMinor: 20000 }],
-  });
+  await addBottles(liquor, openedAt, [10000, 10000]);
   await post(`/liquor/${liquor}/actions`, { action: "empty", emptiedAt: closedAt });
 
   const after = await valuation();

@@ -6,6 +6,10 @@ import { stockPurchaseQuery } from "./stock-purchases/api";
 
 const admin = { accountId: "test-admin", name: "Test admin", admin: true, renewalRequired: false };
 const testRecordId = "b5706cbc-475d-441b-8a8c-a8fc296078d6";
+const testStockPurchase = {
+  id: testRecordId, status: "saved", effectiveAt: "2026-12-09T09:00:00.000Z", recordedAt: "2026-12-09T09:00:00.000Z",
+  accountId: null, savedBy: null, receiptTotalMinor: null, pantMinor: null, returnedPantMinor: 0, note: null, lines: [], movements: [],
+};
 
 function navigation(path: string, session = admin) {
   const requests: string[] = [];
@@ -17,7 +21,7 @@ function navigation(path: string, session = admin) {
     async (input: RequestInfo | URL) => {
       const path = String(input);
       requests.push(path);
-      return Response.json(path === "/api/auth/session" ? session : []);
+      return Response.json(path === "/api/auth/session" ? session : path === `/api/stock-purchases/${testRecordId}` ? testStockPurchase : []);
     },
     { preconnect: globalThis.fetch.preconnect },
   ));

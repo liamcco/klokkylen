@@ -1,7 +1,6 @@
 import { afterAll, expect, test } from "bun:test";
 import postgres from "postgres";
 import type { LiquorBottle, LiquorProduct } from "@klokkylen/contracts/liquor";
-import type { StockPurchase } from "@klokkylen/contracts/stock-purchases";
 import { createApp } from "../app";
 import { signedInAsAdmin } from "../auth/test-access";
 
@@ -43,6 +42,12 @@ async function bottles(id: string) {
   const response = await request(`/liquor/${id}`);
   expect(response.status).toBe(200);
   return (await response.json() as { bottles: LiquorBottle[] }).bottles;
+}
+
+// An Inköp records unit drinks only until liquor bottles are on the stock ledger, so tests add bottles directly.
+async function addBottle(productId: string, arrivedAt: string, costMinor = 10000) {
+  await client!`insert into klokkylen.liquor_bottles (product_id, arrived_at, cost_minor)
+    values (${productId}, ${arrivedAt}, ${costMinor})`;
 }
 
 function correct(bottle: LiquorBottle, action: LiquorBottle["history"][number]["action"], reason: string, fields = {}) {
@@ -93,10 +98,7 @@ integrationTest("a retried group action opens only its original bottle", async (
 integrationTest("keeps bottle history visible after a purchased bottle is emptied", async () => {
   const productId = await register();
   expect(await counts(productId)).toMatchObject({ hasBottleHistory: false, hasPastStock: false });
-  await post("/stock-purchases", {
-    arrivedAt: "2025-01-02T14:00:00.000Z",
-    lines: [{ productId, quantity: 1, netAmountMinor: 10000 }],
-  });
+  await addBottle(productId, "2025-01-02T14:00:00.000Z");
   await post(`/liquor/${productId}/actions`, { action: "open" });
   await post(`/liquor/${productId}/actions`, { action: "empty" });
 
@@ -107,10 +109,7 @@ integrationTest("keeps bottle history visible after a purchased bottle is emptie
   expect(await counts(productId)).toMatchObject({ opened: 0, unopened: 0, hasPastStock: true });
 
   const scheduledProductId = await register();
-  await post("/stock-purchases", {
-    arrivedAt: "2099-02-03T14:00:00Z",
-    lines: [{ productId: scheduledProductId, quantity: 1, netAmountMinor: 10000 }],
-  });
+  await addBottle(scheduledProductId, "2099-02-03T14:00:00Z");
   expect(await counts(scheduledProductId)).toMatchObject({
     opened: 0, unopened: 0, hasBottleHistory: true, hasPastStock: false,
   });
@@ -118,10 +117,7 @@ integrationTest("keeps bottle history visible after a purchased bottle is emptie
 
 integrationTest("counts found bottles after stock runs out and rejects a concurrent second count", async () => {
   const productId = await register();
-  await post("/stock-purchases", {
-    arrivedAt: "2025-01-02T14:00:00.000Z",
-    lines: [{ productId, quantity: 1, netAmountMinor: 10000 }],
-  });
+  await addBottle(productId, "2025-01-02T14:00:00.000Z");
   await post(`/liquor/${productId}/actions`, { action: "empty" });
   const path = `/liquor/${productId}/stock-count`;
   expect((await request(path, "POST", { opened: 0, unopened: 0 })).status).toBe(400);
@@ -139,11 +135,9 @@ integrationTest("counts found bottles after stock runs out and rejects a concurr
 integrationTest("group actions use arrival order, and corrections keep their prior values", async () => {
   const productId = await register();
   const actions = `/liquor/${productId}/actions`;
-  const line = { productId, quantity: 1, netAmountMinor: 10000 };
-  const arrival = "2025-01-02T14:00:00.000Z";
-  await post("/stock-purchases", { arrivedAt: "2025-02-03T14:00:00Z", lines: [line] });
-  await post("/stock-purchases", { arrivedAt: arrival, lines: [line] });
-  await post("/stock-purchases", { arrivedAt: "2099-02-03T14:00:00Z", lines: [line] });
+  await addBottle(productId, "2025-02-03T14:00:00Z");
+  await addBottle(productId, "2025-01-02T14:00:00.000Z");
+  await addBottle(productId, "2099-02-03T14:00:00Z");
   const [oldest, newer] = await bottles(productId);
   expect(await counts(productId)).toMatchObject({ opened: 0, unopened: 2 });
 
@@ -180,64 +174,11 @@ integrationTest("group actions use arrival order, and corrections keep their pri
   expect(await counts(productId)).toMatchObject({ opened: 0, unopened: 1 });
 });
 
-integrationTest("stock purchase reductions preserve opened bottles, then remove them only after their activity is resolved", async () => {
-  const productId = await register();
-  const beer = await register("unit");
-  const line = { productId, quantity: 3, netAmountMinor: 30000 };
-  const extraLine = { productId, quantity: 3, netAmountMinor: 60000 };
-  const beerLine = { productId: beer, quantity: 1, netAmountMinor: 1000, pantPerCanMinor: 100 };
-  const arrivedAt = new Date(Date.now() - 2 * 86_400_000).toISOString();
-  const key = await post("/stock-purchases", { arrivedAt, lines: [line, extraLine, beerLine] });
-  const path = `/stock-purchases/${key}`;
-  const readStockPurchase = async () => (await (await request(path)).json()) as StockPurchase;
-  const [first, second, third] = (await readStockPurchase()).lines;
-  const openedId = await post(`/liquor/${productId}/actions`, { action: "open" });
-  const initial = await bottles(productId);
-  const opened = initial.find(({ id }) => id === openedId)!;
-  await expect(client!`update klokkylen.liquor_bottles set stock_purchase_line_id = ${third!.id}
-    where id = ${opened.id}`).rejects.toMatchObject({ constraint_name: "liquor_bottles_matching_stock_purchase_line" });
-  const activeLine = opened.stockPurchaseLineId === first!.id ? first! : second!;
-  const otherLine = activeLine.id === first!.id ? second! : first!;
-
-  const reduced = { ...activeLine, quantity: 1, netAmountMinor: 12345 };
-  const correctStockPurchase = (revision: number, lines: StockPurchase["lines"]) => ({ arrivedAt, revision, lines, reason: "Corrected receipt quantities" });
-  const idless = { arrivedAt, revision: 1, reason: "Ambiguous legacy edit", lines: [
-    beerLine, { productId, quantity: 1, netAmountMinor: 12345 },
-  ] };
-  expect((await request(`${path}/corrections`, "POST", idless)).status).toBe(409);
-  await post(`${path}/corrections`, correctStockPurchase(1, [third!, otherLine, reduced]));
-  const surviving = await bottles(productId);
-  expect(surviving.filter(({ stockPurchaseLineId }) => stockPurchaseLineId === activeLine.id)).toMatchObject([
-    { id: openedId, costMinor: 12345, openedAt: opened.openedAt },
-  ]);
-  expect(surviving.filter(({ stockPurchaseLineId }) => stockPurchaseLineId === otherLine.id))
-    .toEqual(initial.filter(({ stockPurchaseLineId }) => stockPurchaseLineId === otherLine.id));
-
-  const removal = correctStockPurchase(2, [third!, otherLine]);
-  expect((await request(`${path}/corrections`, "POST", removal)).status).toBe(409);
-  expect((await readStockPurchase()).revision).toBe(2);
-  expect(await bottles(productId)).toEqual(surviving);
-
-  await correct(opened, "reverse-opening", "Opening was recorded in error");
-  await post(`${path}/corrections`, removal);
-  const removed = (await bottles(productId)).find(({ id }) => id === openedId);
-  expect(removed).toMatchObject({
-    removedAt: expect.any(String), stockPurchaseId: key, stockPurchaseLineId: null,
-    removedStockPurchaseLineId: activeLine.id, origin: "stock-purchase", history: [
-    expect.objectContaining({ action: "remove", reason: removal.reason }),
-    expect.objectContaining({ action: "reverse-opening" }),
-    expect.objectContaining({ action: "open" }),
-  ] });
-  expect(await counts(productId)).toMatchObject({ opened: 0, unopened: otherLine.quantity });
-});
-
-
 integrationTest("backdated emptying uses eligible bottles and reversing a mistaken opening preserves a real emptying", async () => {
   const productId = await register();
   const actions = `/liquor/${productId}/actions`;
-  const line = { productId, quantity: 1, netAmountMinor: 10000 };
-  await post("/stock-purchases", { arrivedAt: "2025-01-02T14:00:00Z", lines: [line] });
-  await post("/stock-purchases", { arrivedAt: "2025-02-03T14:00:00Z", lines: [line] });
+  await addBottle(productId, "2025-01-02T14:00:00Z");
+  await addBottle(productId, "2025-02-03T14:00:00Z");
   const [older, newer] = await bottles(productId);
   expect(await post(actions, { action: "open" })).toBe(older!.id);
   expect(await post(actions, { action: "empty", emptiedAt: "2025-03-04T14:00:00Z" })).toBe(newer!.id);

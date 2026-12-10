@@ -2,7 +2,8 @@ import { sql } from "drizzle-orm";
 import { cataloguePriceBasis } from "../catalogue/pricing";
 
 export const effectiveEvents = sql`
-  select arrived_at as at, 'stock-purchase' as kind, id, null::uuid as product_id from klokkylen.stock_purchases
+  select effective_at as at, 'stock-purchase' as kind, id, null::uuid as product_id from klokkylen.records
+  where kind = 'stock-purchase' and status = 'saved'
   union all
   select counted_at, 'stock-count', id, null from klokkylen.stock_counts where withdrawn_at is null
   union all
@@ -22,13 +23,13 @@ export const effectiveEvents = sql`
 
 export const loggedEvents = sql`
   select event.*, ''::text as audit_key,
-    coalesce(purchase.saved_at, count.saved_at, price.created_at, opening.recorded_at, audit.recorded_at) as recorded_at,
+    coalesce(purchase.recorded_at, count.saved_at, price.created_at, opening.recorded_at, audit.recorded_at) as recorded_at,
     null::timestamptz as effective_at,
     coalesce(purchase.account_id, count.account_id, price.account_id, bottle.account_id, audit.account_id) as account_id,
     coalesce(purchase.actor_name, count.actor_name, price.actor_name, bottle.actor_name, audit.actor_name) as actor_name,
     null::jsonb as report, null::jsonb as previous_lines
   from (${effectiveEvents}) event
-  left join klokkylen.stock_purchases purchase on event.kind = 'stock-purchase' and purchase.id = event.id
+  left join klokkylen.records purchase on event.kind = 'stock-purchase' and purchase.id = event.id
   left join klokkylen.stock_counts count on event.kind = 'stock-count' and count.id = event.id
   left join klokkylen.selling_prices price on event.kind = 'price' and price.id = event.id
   left join klokkylen.liquor_bottles bottle on event.kind = 'bottle-arrival' and bottle.id = event.id
@@ -42,11 +43,6 @@ export const loggedEvents = sql`
     end
     order by audit.revision desc limit 1
   ) audit on true
-  union all
-  select audit.recorded_at, 'stock-purchase-correction', audit.stock_purchase_id, null,
-    audit.revision::text, audit.recorded_at, (audit.previous_receipt->>'arrivedAt')::timestamptz,
-    audit.account_id, coalesce(audit.actor_name, audit.recorded_by), null, audit.previous_receipt->'lines'
-  from klokkylen.stock_purchase_audit audit where audit.revision > 1
   union all
   select audit.corrected_at, 'stock-count-correction', audit.count_id, audit.product_id,
     concat(audit.revision, ':', audit.product_id), audit.corrected_at, count.counted_at,
@@ -76,8 +72,8 @@ export const loggedEvents = sql`
   union all
   select report.superseded_at, 'report-superseded', report.id, report.product_id,
     '', report.superseded_at, null,
-    coalesce(count.account_id, case when purchase.revision = 1 then purchase.account_id end),
-    coalesce(count.actor_name, case when purchase.revision = 1 then purchase.actor_name end),
+    coalesce(count.account_id, purchase.account_id),
+    coalesce(count.actor_name, purchase.actor_name),
     jsonb_build_object('reportedAt', report.reported_at, 'reportedBy', report.actor_name,
       'source', jsonb_build_object(
         'kind', case when report.superseded_by_count_id is not null then 'count' else 'stock-purchase' end,
@@ -86,6 +82,6 @@ export const loggedEvents = sql`
       )), null
   from klokkylen.empty_reports report
   left join klokkylen.stock_counts count on count.id = report.superseded_by_count_id
-  left join klokkylen.stock_purchases purchase on purchase.id = report.superseded_by_stock_purchase_id
+  left join klokkylen.records purchase on purchase.id = report.superseded_by_stock_purchase_id
   where report.superseded_at is not null
 `;

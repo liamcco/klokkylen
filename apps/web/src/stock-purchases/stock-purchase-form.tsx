@@ -3,7 +3,7 @@ import { useForm, useStore } from "@tanstack/react-form";
 import { useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { maxStockQuantity } from "@klokkylen/contracts/stock-counts";
-import { defaultCanPantMinor, isStockPurchaseProduct, stockPurchaseUnits, type StockPurchase } from "@klokkylen/contracts/stock-purchases";
+import { defaultCanPantMinor, isStockPurchaseProduct, stockPurchaseUnits } from "@klokkylen/contracts/stock-purchases";
 import type { Product, ProductList } from "@klokkylen/contracts/catalogue";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
@@ -11,28 +11,28 @@ import { DateTimeField } from "~/shared/ui/date-picker";
 import { AppDialog } from "~/shared/ui/dialog";
 import { Form } from "~/shared/ui/form";
 import { FormInput, FormTextarea } from "~/shared/ui/form-field";
-import { decimal, requiredText, wholeNumber } from "~/shared/form-validation";
+import { decimal, wholeNumber } from "~/shared/form-validation";
 import { localDateTime, readLocalDateTime, validateLocalDateTime } from "~/shared/date-time";
 import { formatPrice } from "~/catalogue/format";
 import { ProductScanner } from "~/catalogue/product-scanner";
 import { RegisterScannedProduct } from "~/catalogue/register-scanned-product";
 import { useDraftGuard } from "~/stock-records/use-draft-guard";
 import { saveStockPurchaseOptions } from "./mutations";
-import { amountText, applyStockPurchaseScan, draftLine, findStockPurchaseScan, minorAmount, receiptAmounts, receiptLine } from "./receipt-draft";
+import {
+  amountText, applyStockPurchaseScan, draftLine, findStockPurchaseScan, minorAmount, receiptAmounts, receiptLine, type LineDraft,
+} from "./receipt-draft";
 import { ProductPicker } from "~/catalogue/product-picker";
 import { PurchaseLineEntry, purchasePriceError } from "./purchase-line-entry";
 
-export function StockPurchaseForm({ catalogue, original, initialLiquorBarcode, onCancel, onSave }: {
+export function StockPurchaseForm({ catalogue, initialLiquorBarcode, onCancel, onSave }: {
   catalogue: ProductList;
-  original?: StockPurchase;
   initialLiquorBarcode?: string;
   onCancel: () => void;
-  onSave: (id: string, arrivedAt: string) => void;
+  onSave: (id: string) => void;
 }) {
   const queryClient = useQueryClient();
   const { markDirty, markSaved, discardDialog } = useDraftGuard();
-  const [initialArrival] = useState(() => original ? new Date(original.arrivedAt) : new Date());
-  const [initialLines] = useState(() => original?.lines.map(draftLine) ?? []);
+  const [initialArrival] = useState(() => new Date());
   const addButton = useRef<HTMLButtonElement>(null);
   const [adding, setAdding] = useState(false);
   const [scanning, setScanning] = useState(false);
@@ -44,28 +44,26 @@ export function StockPurchaseForm({ catalogue, original, initialLiquorBarcode, o
 
   const productsById = new Map(catalogue.products.map((product) => [product.id, product]));
   const stockPurchaseProducts = catalogue.products.filter(isStockPurchaseProduct);
-  const save = useMutation(saveStockPurchaseOptions(queryClient, original?.id));
+  const save = useMutation(saveStockPurchaseOptions(queryClient));
   const form = useForm({
     defaultValues: {
-      lines: initialLines,
+      lines: [] as LineDraft[],
       arrival: localDateTime(initialArrival),
-      receiptTotal: amountText(original?.receiptTotalMinor),
-      receiptPant: amountText(original?.legacyPantMinor),
-      returnedPant: amountText(original?.legacyReturnedPantMinor),
-      receiptNote: original?.receiptNote ?? "",
-      reason: "",
+      receiptTotal: "",
+      receiptPant: "",
+      returnedPant: "",
+      receiptNote: "",
     },
     listeners: { onChange: markDirty },
     onSubmit: ({ value }) => {
       if (adding || !value.lines.length) return;
-      const arrivedAt = readLocalDateTime(value.arrival, "ankomsttid", initialArrival).toISOString();
+      const effectiveAt = readLocalDateTime(value.arrival, "ankomsttid", initialArrival).toISOString();
       const pantMinor = minorAmount(value.receiptPant);
       const lines = value.lines.map((line) => receiptLine(line, productsById.get(line.productId)?.container === "can", pantMinor).submitted);
       save.mutate({
-        arrivedAt, lines, receiptTotalMinor: minorAmount(value.receiptTotal, true), receiptNote: value.receiptNote,
+        effectiveAt, lines, receiptTotalMinor: minorAmount(value.receiptTotal, true), note: value.receiptNote || null,
         pantMinor, returnedPantMinor: minorAmount(value.returnedPant) ?? 0,
-        revision: original?.revision, reason: value.reason,
-      }, { onSuccess: ({ id }) => { markSaved(); onSave(id, arrivedAt); } });
+      }, { onSuccess: ({ id }) => { markSaved(); onSave(id); } });
     },
     onSubmitInvalid: ({ formApi, value }) => {
       value.lines.forEach((line, index) => {
@@ -150,8 +148,7 @@ export function StockPurchaseForm({ catalogue, original, initialLiquorBarcode, o
               const net = submitted.netAmountMinor;
               const product = productsById.get(line.productId);
               const unit = product?.container === "can" ? "burk" : product ? "flaska" : "enhet";
-              const options = product && product.id === line.original?.productId && !isStockPurchaseProduct(product)
-                ? [...stockPurchaseProducts, product] : stockPurchaseProducts;
+              const options = stockPurchaseProducts;
               return (
                 <fieldset key={line.key} className="min-w-0">
                   <legend className="sr-only">Kvittorad {index + 1}</legend>
@@ -229,8 +226,7 @@ export function StockPurchaseForm({ catalogue, original, initialLiquorBarcode, o
                             },
                             }}>
                               {(field) => <FormInput field={field} label="Pant per burk (SEK)" control={{
-                                inputMode: "decimal", className: "h-11", placeholder: line.original?.productId === line.productId &&
-                                  line.original.pantMinor === null ? "Okänd" : amountText(headerPant === null ? defaultCanPantMinor : 0),
+                                inputMode: "decimal", className: "h-11", placeholder: amountText(headerPant === null ? defaultCanPantMinor : 0),
                               }} />}
                             </form.Field>}
                             <form.Field name={`lines[${index}].note`}>
@@ -252,7 +248,6 @@ export function StockPurchaseForm({ catalogue, original, initialLiquorBarcode, o
             })}
           </div>
         </fieldset>
-        {original && arrivalField}
         <fieldset className="grid min-w-0 gap-3">
           <legend className="mb-2 text-lg font-semibold tracking-tight">Kvittosumma</legend>
           <div className="grid gap-3 sm:grid-cols-3">
@@ -288,10 +283,7 @@ export function StockPurchaseForm({ catalogue, original, initialLiquorBarcode, o
             {(field) => <FormTextarea field={field} label="Kvittoanteckning (valfri)" control={{ maxLength: 1000 }} />}
           </form.Field>
         </fieldset>
-        {!original && arrivalField}
-        {original && <form.Field name="reason" validators={{ onSubmit: ({ value }) => requiredText(value, "Ange en orsak till korrigeringen.") }}>
-          {(field) => <FormTextarea field={field} label="Orsak till korrigering" control={{ "aria-required": true, maxLength: 1000 }} />}
-        </form.Field>}
+        {arrivalField}
         <div className="dialog-actions">
           {save.error && <Alert variant="destructive" className="w-full">
             <AlertTitle>{save.error.message}</AlertTitle>
@@ -301,7 +293,7 @@ export function StockPurchaseForm({ catalogue, original, initialLiquorBarcode, o
             <strong>{Number.isFinite(receiptAmount) ? formatPrice(receiptAmount) : "—"}</strong>
           </div>
           <Button type="button" variant="outline" className="h-11" onClick={onCancel}>Avbryt</Button>
-          <Button type="submit" className="h-11" disabled={!lines.length}>{save.isPending ? "Sparar…" : original ? "Spara korrigering" : "Spara inköp"}</Button>
+          <Button type="submit" className="h-11" disabled={!lines.length}>{save.isPending ? "Sparar…" : "Spara inköp"}</Button>
         </div>
       </fieldset>
     </Form>

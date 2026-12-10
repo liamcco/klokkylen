@@ -1,10 +1,9 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, date, foreignKey, index, integer, jsonb, numeric, pgSchema, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, date, foreignKey, index, integer, jsonb, numeric, pgSchema, primaryKey, smallint, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { containers, productKinds, shelves } from "@klokkylen/contracts/catalogue";
 
 import type { StockCountDraftItem } from "@klokkylen/contracts/stock-counts";
 import type { StoredBottleAction, StoredBottleState } from "../liquor/storage";
-import type { StoredInventorySnapshot, StoredReceipt } from "../stock-purchases/storage";
 
 export const klokkylen = pgSchema("klokkylen");
 
@@ -155,56 +154,6 @@ export const stockCountCorrections = klokkylen.table("stock_count_corrections", 
   }),
 ]);
 
-export const stockPurchases = klokkylen.table("stock_purchases", {
-  id: uuid().defaultRandom().primaryKey(),
-  arrivedAt: timestamp("arrived_at", { withTimezone: true }).notNull(),
-  accountId: uuid("account_id").references(() => accounts.id),
-  actorName: text("actor_name"),
-  savedAt: timestamp("saved_at", { withTimezone: true }).notNull().defaultNow(),
-  pantMinor: integer("pant_minor"),
-  returnedPantMinor: integer("returned_pant_minor").notNull(),
-  receiptTotalMinor: integer("receipt_total_minor"),
-  receiptNote: text("receipt_note"),
-  revision: integer().notNull().default(1),
-}, (table) => [
-  index("stock_purchases_arrived_idx").on(table.arrivedAt),
-  check("stock_purchases_pant_nonnegative", sql`${table.pantMinor} >= 0 and ${table.returnedPantMinor} >= 0`),
-]);
-
-export const stockPurchaseLines = klokkylen.table("stock_purchase_lines", {
-  id: uuid().defaultRandom().primaryKey(),
-  stockPurchaseId: uuid("stock_purchase_id").notNull().references(() => stockPurchases.id),
-  position: integer().notNull(),
-  productId: uuid("product_id").notNull().references(() => products.id),
-  quantity: integer().notNull(),
-  unitsPerPack: integer("units_per_pack"),
-  netAmountMinor: integer("net_amount_minor").notNull(),
-  pantMinor: integer("pant_minor"),
-  note: text(),
-}, (table) => [
-  unique("stock_purchase_lines_bottle_source").on(table.id, table.stockPurchaseId, table.productId),
-  unique("stock_purchase_lines_position").on(table.stockPurchaseId, table.position),
-  index("stock_purchase_lines_product_idx").on(table.productId),
-  check("stock_purchase_lines_positive_quantity", sql`${table.quantity} > 0 and ${table.unitsPerPack} > 0 and ${table.quantity}::bigint * coalesce(${table.unitsPerPack}, 1) <= 2147483647`),
-  check("stock_purchase_lines_nonnegative_amounts", sql`${table.netAmountMinor} >= 0 and ${table.pantMinor} >= 0`),
-]);
-
-export const stockPurchaseAudit = klokkylen.table("stock_purchase_audit", {
-  stockPurchaseId: uuid("stock_purchase_id").notNull().references(() => stockPurchases.id),
-  revision: integer().notNull(),
-  reason: text().notNull(),
-  recordedAt: timestamp("recorded_at", { withTimezone: true }).notNull().defaultNow(),
-  recordedBy: text("recorded_by"),
-  accountId: uuid("account_id").references(() => accounts.id),
-  actorName: text("actor_name"),
-  payloadVersion: integer("payload_version").$type<1>().notNull().default(1),
-  previousReceipt: jsonb("previous_receipt").$type<StoredReceipt>(),
-  previousInventory: jsonb("previous_inventory").$type<StoredInventorySnapshot>().notNull(),
-}, (table) => [
-  primaryKey({ columns: [table.stockPurchaseId, table.revision] }),
-  check("stock_purchase_audit_payload_version", sql`${table.payloadVersion} = 1`),
-]);
-
 export const liquorOpeningStock = klokkylen.table("liquor_opening_stock", {
   productId: uuid("product_id").primaryKey().references(() => products.id),
   accountId: uuid("account_id").references(() => accounts.id),
@@ -215,12 +164,13 @@ export const liquorOpeningStock = klokkylen.table("liquor_opening_stock", {
 export const liquorBottles = klokkylen.table("liquor_bottles", {
   id: uuid().defaultRandom().primaryKey(),
   productId: uuid("product_id").notNull().references(() => products.id),
-  stockPurchaseId: uuid("stock_purchase_id").references(() => stockPurchases.id),
+  // Purchased bottles move to the stock ledger. Until then no bottle is created by an Inköp.
+  stockPurchaseId: uuid("stock_purchase_id"),
   accountId: uuid("account_id").references(() => accounts.id),
   actorName: text("actor_name"),
   origin: bottleOrigin().notNull(),
   removedStockPurchaseLineId: uuid("removed_stock_purchase_line_id"),
-  stockPurchaseLineId: uuid("stock_purchase_line_id").references(() => stockPurchaseLines.id, { onDelete: "set null" }),
+  stockPurchaseLineId: uuid("stock_purchase_line_id"),
   arrivedAt: timestamp("arrived_at", { withTimezone: true }).notNull(),
   openedAt: timestamp("opened_at", { withTimezone: true }),
   emptiedAt: timestamp("emptied_at", { withTimezone: true }),
@@ -228,11 +178,6 @@ export const liquorBottles = klokkylen.table("liquor_bottles", {
   removedAt: timestamp("removed_at", { withTimezone: true }),
   revision: integer().notNull().default(0),
 }, (table) => [
-  foreignKey({
-    name: "liquor_bottles_matching_stock_purchase_line",
-    columns: [table.stockPurchaseLineId, table.stockPurchaseId, table.productId],
-    foreignColumns: [stockPurchaseLines.id, stockPurchaseLines.stockPurchaseId, stockPurchaseLines.productId],
-  }),
   check("liquor_bottles_origin", sql`(${table.origin} = 'stock-purchase') = (${table.stockPurchaseId} is not null)
     and (${table.stockPurchaseLineId} is null or ${table.stockPurchaseId} is not null)
     and (${table.removedStockPurchaseLineId} is null or (${table.stockPurchaseId} is not null and ${table.stockPurchaseLineId} is null))`),
@@ -293,7 +238,7 @@ export const emptyReports = klokkylen.table("empty_reports", {
   foreignKey({
     name: "empty_reports_superseding_stock_purchase",
     columns: [table.supersededByStockPurchaseId],
-    foreignColumns: [stockPurchases.id],
+    foreignColumns: [records.id],
   }),
   uniqueIndex("empty_reports_pending_product_idx").on(table.productId)
     .where(sql`${table.countId} is null and ${table.supersededAt} is null`),
@@ -343,3 +288,100 @@ export const drinkWishes = klokkylen.table("drink_wishes", {
   groupId: uuid("group_id").notNull().references(() => wishGroups.id),
   accountId: uuid("account_id").notNull().references(() => accounts.id),
 }, (table) => [primaryKey({ columns: [table.groupId, table.accountId] })]);
+
+// Stock ledger (ADR 0003). Only apps/api/src/ledger writes records, record lines, movements and balances.
+
+export const recordKind = klokkylen.enum("record_kind", [
+  "stock-purchase", "stock-count", "waste", "representation", "bottle-opening", "price", "sale",
+]);
+export const recordStatus = klokkylen.enum("record_status", ["saved", "void"]);
+
+export const records = klokkylen.table("records", {
+  id: uuid().defaultRandom().primaryKey(),
+  kind: recordKind().notNull(),
+  status: recordStatus().notNull().default("saved"),
+  effectiveAt: timestamp("effective_at", { withTimezone: true }).notNull(),
+  recordedAt: timestamp("recorded_at", { withTimezone: true }).notNull(),
+  note: text(),
+  accountId: uuid("account_id").references(() => accounts.id),
+  actorName: text("actor_name"),
+  voidedAt: timestamp("voided_at", { withTimezone: true }),
+  voidedBy: uuid("voided_by").references(() => accounts.id),
+  voidedByName: text("voided_by_name"),
+  voidReason: text("void_reason"),
+}, (table) => [
+  index("records_effective_idx").on(table.effectiveAt, table.recordedAt, table.id),
+  index("records_kind_idx").on(table.kind, table.effectiveAt),
+  index("records_recorded_idx").on(table.recordedAt),
+  check("records_void", sql`(${table.status} = 'void') = (${table.voidedAt} is not null)
+    and (${table.voidedAt} is null or ${table.voidReason} is not null)`),
+  check("records_effective_not_after_recorded", sql`${table.effectiveAt} <= ${table.recordedAt}`),
+]);
+
+export const recordLines = klokkylen.table("record_lines", {
+  id: uuid().defaultRandom().primaryKey(),
+  recordId: uuid("record_id").notNull().references(() => records.id),
+  position: integer().notNull(),
+  productId: uuid("product_id").notNull().references(() => products.id),
+  /** The quantity the line states, in the product's stock unit. */
+  quantity: integer().notNull(),
+  unitCostMinor: numeric("unit_cost_minor", { mode: "number" }),
+  note: text(),
+}, (table) => [
+  unique("record_lines_position").on(table.recordId, table.position),
+  index("record_lines_product_idx").on(table.productId),
+  check("record_lines_nonnegative", sql`${table.quantity} >= 0 and ${table.unitCostMinor} >= 0`),
+]);
+
+/**
+ * One product's change in stock from a record line, with the running balance and average cost after it.
+ * Movements are ordered by effective time, precedence, recorded time, record ID and sequence.
+ */
+export const stockMovements = klokkylen.table("stock_movements", {
+  id: uuid().defaultRandom().primaryKey(),
+  recordId: uuid("record_id").notNull().references(() => records.id),
+  recordLineId: uuid("record_line_id").notNull().references(() => recordLines.id),
+  productId: uuid("product_id").notNull().references(() => products.id),
+  effectiveAt: timestamp("effective_at", { withTimezone: true }).notNull(),
+  /** At the same effective time a movement with higher precedence posts later, so a count overrides arrivals. */
+  precedence: smallint().notNull().default(0),
+  recordedAt: timestamp("recorded_at", { withTimezone: true }).notNull(),
+  sequence: integer().notNull(),
+  quantity: integer().notNull(),
+  unitCostMinor: numeric("unit_cost_minor", { mode: "number" }).notNull(),
+  balanceAfter: integer("balance_after").notNull(),
+  averageCostAfterMinor: numeric("average_cost_after_minor", { mode: "number" }).notNull(),
+}, (table) => [
+  unique("stock_movements_sequence").on(table.recordId, table.sequence),
+  index("stock_movements_product_order_idx").on(
+    table.productId, table.effectiveAt, table.precedence, table.recordedAt, table.recordId, table.sequence,
+  ),
+  index("stock_movements_record_line_idx").on(table.recordLineId),
+]);
+
+export const productBalances = klokkylen.table("product_balances", {
+  productId: uuid("product_id").primaryKey().references(() => products.id),
+  quantity: integer().notNull(),
+  averageCostMinor: numeric("average_cost_minor", { mode: "number" }).notNull(),
+});
+
+/** Receipt details of a stock purchase record. */
+export const purchaseReceipts = klokkylen.table("purchase_receipts", {
+  recordId: uuid("record_id").primaryKey().references(() => records.id),
+  receiptTotalMinor: integer("receipt_total_minor"),
+  pantMinor: integer("pant_minor"),
+  returnedPantMinor: integer("returned_pant_minor").notNull().default(0),
+}, (table) => [
+  check("purchase_receipts_pant_nonnegative", sql`${table.pantMinor} >= 0 and ${table.returnedPantMinor} >= 0`),
+]);
+
+export const purchaseReceiptLines = klokkylen.table("purchase_receipt_lines", {
+  recordLineId: uuid("record_line_id").primaryKey().references(() => recordLines.id),
+  packs: integer().notNull(),
+  unitsPerPack: integer("units_per_pack"),
+  netAmountMinor: integer("net_amount_minor").notNull(),
+  pantMinor: integer("pant_minor"),
+}, (table) => [
+  check("purchase_receipt_lines_positive_quantity", sql`${table.packs} > 0 and ${table.unitsPerPack} > 0`),
+  check("purchase_receipt_lines_nonnegative_amounts", sql`${table.netAmountMinor} >= 0 and ${table.pantMinor} >= 0`),
+]);

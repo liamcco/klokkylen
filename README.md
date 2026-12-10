@@ -32,13 +32,13 @@ Update `apps/api/src/db/schema.ts` and run `bun run db:generate --name=<migratio
 
 Open **Produktkatalog** from the home page or go to `/admin/products`. Price corrections record the prior amount and date, the reason, who made the correction, and the save time.
 
-Open **Inventeringar och inköp** from the home page or go to `/admin/stock-records`. Choose **Ny inventering** to record a count or **Registrera inköp** to record drinks CSK bought for stock at Klok. Admins who choose **Ny inventering** or **Gå med i inventering** at the same time share one draft. After finishing it, any admin can choose **Ångra slutförande** within two minutes to reopen the draft. Open any record to see the details and make corrections within the 30-day window.
+Open **Inventeringar och inköp** from the home page or go to `/admin/stock-records`. Choose **Ny inventering** to record a count or **Registrera inköp** to record drinks CSK bought for stock at Klok. Admins who choose **Ny inventering** or **Gå med i inventering** at the same time share one draft. After finishing it, any admin can choose **Ångra slutförande** within two minutes to reopen the draft. Open any record to see the details. Stock counts can be corrected within the 30-day window. An Inköp records unit drinks and changes fridge availability as soon as it is saved; its arrival time can be at most five minutes ahead.
 
 Open **Lager** from the home page or go to `/admin/inventory` to see **Aktuellt lagervärde** and **Historik**.
 
-Open **Sprit** from the home page or go to `/admin/liquor`. Register **Ingångslager** and use **Öppna** and **Töm** from the grouped bottle counts. Open a bottle event in **Händelselogg** to see bottle history and make corrections such as **Ångra öppning** or **Ångra tömning**. Stock purchases create unopened liquor bottles automatically.
+Open **Sprit** from the home page or go to `/admin/liquor`. Register **Ingångslager** and use **Öppna** and **Töm** from the grouped bottle counts. Open a bottle event in **Händelselogg** to see bottle history and make corrections such as **Ångra öppning** or **Ångra tömning**.
 
-To run the inventory integration tests, apply the migrations to a disposable PostgreSQL database with `DATABASE_URL` pointing at it, then run `CATALOGUE_TEST_DATABASE_URL=<test-database-url> bun test`. The tests write sample inventory records.
+To run the inventory integration tests, apply the migrations to a disposable PostgreSQL database with `DATABASE_URL` pointing at it, then run `CATALOGUE_TEST_DATABASE_URL=<test-database-url> bun run test:db`. It refuses to run without the database URL. The tests write sample inventory records.
 
 ### Demo inventory
 

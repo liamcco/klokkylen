@@ -30,20 +30,13 @@ test.skipIf(!available)("a concurrent count correction and stock purchase are re
 
   const [purchase, correction] = await Promise.all([
     post("/stock-purchases", {
-      arrivedAt: past(2), lines: [{ productId, quantity: 5, netAmountMinor: 500 }],
+      effectiveAt: past(2), lines: [{ productId, quantity: 5, netAmountMinor: 500 }],
     }),
     post(`/stock-counts/${openingId}/items/${productId}/corrections`, { quantity: 7, revision: 1 }),
   ]);
   expect([purchase.status, correction.status]).toEqual([201, 201]);
-  const { id: purchaseId } = await purchase.json() as StockPurchase;
-  const receipt = await (await app.request(`/api/stock-purchases/${purchaseId}`)).json() as StockPurchase;
-  const snapshot = receipt.audit[0]?.previousInventory.counts.find(({ countId }) => countId === closingId);
-  // The purchase can go first or second. Its values and count discrepancies must use that same starting state.
-  expect([7, 10]).toContain(snapshot?.expectedQuantity ?? 0);
-  expect(snapshot?.inferredSales).toBe(snapshot!.expectedQuantity! - 3);
-  expect(receipt.audit[0]?.previousInventory.values).toContainEqual(expect.objectContaining({
-    quantity: snapshot!.expectedQuantity, at: expect.stringContaining(past(2).slice(0, 10)),
-  }));
+  const { movements } = await purchase.json() as StockPurchase;
+  expect(movements).toMatchObject([{ productId, quantity: 5, balanceBefore: 0, balanceAfter: 5 }]);
   const count = await (await app.request(`/api/stock-counts/${closingId}`)).json() as StockCount;
   expect(count.items).toMatchObject([{ productId, quantity: 3, expectedQuantity: 12, inferredSales: 9 }]);
 });

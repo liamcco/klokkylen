@@ -8,6 +8,7 @@ import {
   type StockCountItem,
   type StockObservation,
 } from "./stock-counts";
+import { arrayOf, hasFields, isString, isTimestamp, nullable, type Check, type FieldChecks } from "./wire-checks";
 
 type InvalidInput = { error: string; status?: 404 };
 type Parsed<T> = { value: T } | InvalidInput;
@@ -50,23 +51,6 @@ export function parseStockCountBody(body: Record<string, unknown>): Parsed<Count
   return { value: { countedAt, items } };
 }
 
-type Check<T> = (value: unknown) => value is T;
-type FieldChecks<T> = { [K in keyof T]-?: Check<T[K]> };
-
-function hasFields<T>(value: unknown, checks: FieldChecks<T>): value is T {
-  return isJsonObject(value) && Object.entries<Check<unknown>>(checks).every(([key, check]) => check(value[key]));
-}
-
-function nullable<T>(check: Check<T>): Check<T | null> {
-  return (value): value is T | null => value === null || check(value);
-}
-
-function arrayOf<T>(check: Check<T>): Check<T[]> {
-  return (value): value is T[] => Array.isArray(value) && value.every(check);
-}
-
-const isString: Check<string> = (value): value is string => typeof value === "string";
-const isTimestamp: Check<string> = (value): value is string => parseEventTime(value) !== null;
 const isRevision: Check<number> = (value): value is number => isStockQuantity(value) && value > 0;
 const isReportDecision: Check<"confirmed" | "denied"> = (value): value is "confirmed" | "denied" =>
   value === "confirmed" || value === "denied";

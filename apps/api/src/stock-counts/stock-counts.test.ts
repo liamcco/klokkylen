@@ -4,7 +4,7 @@ import postgres from "postgres";
 import { createApp } from "../app";
 import { signedInAsAdmin } from "../auth/test-access";
 import { correctStockCount, saveStockCount } from "./save";
-import type { FridgeDrink, ProductList } from "@klokkylen/contracts/catalogue";
+import type { ProductList } from "@klokkylen/contracts/catalogue";
 import type { StockCount, StockCountSummary, ZeroCheckDrink } from "@klokkylen/contracts/stock-counts";
 
 const databaseUrl = process.env.CATALOGUE_TEST_DATABASE_URL;
@@ -103,7 +103,7 @@ integrationTest("reconciles partial and backdated counts using each drink's own 
   ]));
 });
 
-integrationTest("audits corrections and recalculates inferred sales and member availability", async () => {
+integrationTest("audits corrections and recalculates inferred sales and expected stock", async () => {
   const drink = await register();
   const now = Date.now();
   const opening = await saveCount([{ productId: drink.id, quantity: 10, note: "First tally" }], new Date(now - 2 * 86_400_000).toISOString());
@@ -124,12 +124,9 @@ integrationTest("audits corrections and recalculates inferred sales and member a
   }]);
   expect((await countDetails(closing.id)).items).toMatchObject([{ quantity: 3, expectedQuantity: 6, inferredSales: 3 }]);
 
-  const search = await request("/products?q=" + encodeURIComponent(drink.name));
-  expect(await search.json() as ProductList).toMatchObject({ products: [{ id: drink.id, expectedStock: 3 }] });
-  expect((await request(`/products/${drink.id}/status`, "PATCH", { active: false })).status).toBe(200);
-  const fridge = async () => (await (await request("/products/fridge")).json() as FridgeDrink[])
-    .find(({ id }) => id === drink.id);
-  expect(await fridge()).toMatchObject({ availability: "Low stock" });
+  const expectedStock = async () => (await (await request("/products?q=" + encodeURIComponent(drink.name))).json() as ProductList)
+    .products[0]?.expectedStock;
+  expect(await expectedStock()).toBe(3);
 
   const closingPath = correctionPath(closing.id, drink.id);
   expect((await request(closingPath, "POST", { quantity: 4, revision: 1 })).status).toBe(201);
@@ -137,11 +134,9 @@ integrationTest("audits corrections and recalculates inferred sales and member a
   expect((await countDetails(opening.id)).items).toMatchObject([{
     quantity: 5, note: "Rechecked tally", corrections: [{ reason: null }, { reason: "Duplicate tray" }],
   }]);
-  expect(await fridge()).toMatchObject({ availability: "In stock" });
+  expect(await expectedStock()).toBe(4);
   expect((await request(closingPath, "POST", { quantity: 0, revision: 2, reason: "Corrected tally" })).status).toBe(201);
-  expect(await fridge()).toBeUndefined();
-  expect((await request(`/products/${drink.id}/status`, "PATCH", { active: true })).status).toBe(200);
-  expect(await fridge()).toMatchObject({ availability: "Sold out" });
+  expect(await expectedStock()).toBe(0);
 });
 
 integrationTest("keeps stock counts older than 30 days readable and rejects corrections", async () => {

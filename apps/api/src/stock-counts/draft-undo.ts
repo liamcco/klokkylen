@@ -20,9 +20,9 @@ export async function draftUndoDeadline(db: PostgresJsDatabase, countId: string)
       )`,
       sql`not exists (
         select 1 from klokkylen.stock_count_items counted
-        join klokkylen.stock_purchase_lines line on line.product_id = counted.product_id
-        join klokkylen.stock_purchases purchase on purchase.id = line.stock_purchase_id
-        where counted.count_id = ${stockCounts.id} and purchase.arrived_at > ${stockCounts.countedAt}
+        join klokkylen.record_lines line on line.product_id = counted.product_id
+        join klokkylen.records purchase on purchase.id = line.record_id and purchase.kind = 'stock-purchase'
+        where counted.count_id = ${stockCounts.id} and purchase.effective_at > ${stockCounts.countedAt}
       )`,
     ));
   return count ? new Date(count.savedAt.valueOf() + 120_000).toISOString() : null;

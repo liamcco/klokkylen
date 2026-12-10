@@ -29,7 +29,9 @@ test.skipIf(!client)("keeps one reversible heart per member and shows each membe
   expect(await read(first)).toMatchObject({ hearted: true, heartCount: 1 });
   expect(await read(second)).toMatchObject({ hearted: false, heartCount: 1 });
   expect((await second.request(heart, "PUT", { hearted: true, accountId: first.accountId })).status).toBe(200);
-  expect((await admin.request("/stock-counts", "POST", { items: [{ productId: id, quantity: 10 }] })).status).toBe(201);
+  expect((await admin.request("/stock-purchases", "POST", {
+    effectiveAt: new Date().toISOString(), lines: [{ productId: id, quantity: 10, netAmountMinor: 10000 }],
+  })).status).toBe(201);
   expect(await read(first)).toMatchObject({ availability: "In stock", hearted: true, heartCount: 2 });
   expect((await first.request(heart, "PUT", { hearted: false })).status).toBe(200);
   expect(await read(first)).toMatchObject({ hearted: false, heartCount: 1 });

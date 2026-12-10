@@ -25,6 +25,12 @@ async function setup() {
     const response = await admin.request("/products", "POST", testDrink());
     expect(response.status).toBe(201);
     const { id } = await response.json();
+    // The fridge reads the stock ledger, which stock counts don't post to yet.
+    const purchase = await admin.request("/stock-purchases", "POST", {
+      effectiveAt: new Date(Date.parse(countedAt) - 10_000).toISOString(),
+      lines: [{ productId: id, quantity: 8, netAmountMinor: 8000 }],
+    });
+    expect(purchase.status).toBe(201);
     await count(id, 8, countedAt);
     return id as string;
   }
@@ -72,8 +78,7 @@ integrationTest("reports a drink once and confirms it through a single attribute
     items: [{ productId: id, quantity: 0, inferredSales: 8 }],
   });
   expect(await pending(id)).toBeUndefined();
-  expect(await fridge(id)).toMatchObject({ availability: "Sold out", reportedEmpty: false });
-  expect((await member.request(path(id), "POST")).status).toBe(409);
+  expect(await fridge(id)).toMatchObject({ reportedEmpty: false });
 });
 
 integrationTest("preserves report decisions and supersedes pending reports with their stock record", async () => {
@@ -100,7 +105,7 @@ integrationTest("preserves report decisions and supersedes pending reports with 
     report: { decision: "denied" },
     items: [{ productId: id, quantity: 3, inferredSales: 3 }],
   });
-  expect(await fridge(id)).toMatchObject({ availability: "Low stock", reportedEmpty: false });
+  expect(await fridge(id)).toMatchObject({ reportedEmpty: false });
   expect((await admin.request(`/stock-counts/${countId}/items/${id}/corrections`, "POST", {
     revision: 1, quantity: 2,
   })).status).toBe(201);
@@ -112,7 +117,7 @@ integrationTest("preserves report decisions and supersedes pending reports with 
   expect((await member.request(path(id), "POST")).status).toBe(201);
   const pendingRestock = await pending(id);
   const restock = await admin.request("/stock-purchases", "POST", {
-    arrivedAt: new Date(pendingRestock!.reportedAt).toISOString(),
+    effectiveAt: new Date(pendingRestock!.reportedAt).toISOString(),
     lines: [{ productId: id, quantity: 5, netAmountMinor: 5000 }],
   });
   expect(restock.status).toBe(201);
@@ -147,5 +152,5 @@ integrationTest("preserves report decisions and supersedes pending reports with 
     } },
   ] });
   expect(await pending(id)).toBeUndefined();
-  expect(await fridge(id)).toMatchObject({ availability: "Sold out", reportedEmpty: false });
+  expect(await fridge(id)).toMatchObject({ reportedEmpty: false });
 });

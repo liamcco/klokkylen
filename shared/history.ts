@@ -14,7 +14,7 @@ export const historyRangeLabels: Record<HistoryRange, string> = {
 
 export const historyEventKinds = [
   "stock-purchase", "stock-count", "price", "bottle-arrival", "bottle-open", "bottle-empty",
-  "stock-purchase-correction", "stock-count-correction", "price-correction", "report-superseded",
+  "stock-count-correction", "price-correction", "report-superseded",
   "bottle-open-reversed", "bottle-empty-restored", "bottle-empty-corrected", "bottle-cost-corrected", "bottle-removed",
 ] as const;
 
@@ -29,7 +29,6 @@ export const historyEventLabels: Record<HistoryEventKind, string> = {
   "bottle-empty": "Flaska tömd",
   "bottle-open-reversed": "Öppning ångrad",
   "bottle-empty-restored": "Tömning ångrad",
-  "stock-purchase-correction": "Inköp korrigerat",
   "stock-count-correction": "Inventering korrigerad",
   "price-correction": "Prisändring korrigerad",
   "report-superseded": "Slutrapport ersatt",
@@ -85,7 +84,7 @@ export type HistoryEventFilters = {
 };
 
 export type HistoryEvent =
-  | { kind: "stock-purchase" | "stock-count" | "stock-purchase-correction"; id: string }
+  | { kind: "stock-purchase" | "stock-count"; id: string }
   | {
     kind: "report-superseded";
     id: string;
@@ -98,7 +97,7 @@ export type HistoryEvent =
     };
   }
   | {
-    kind: Exclude<HistoryEventKind, "stock-purchase" | "stock-count" | "stock-purchase-correction" | "report-superseded">;
+    kind: Exclude<HistoryEventKind, "stock-purchase" | "stock-count" | "report-superseded">;
     id: string;
     productId: string;
     productName: string;

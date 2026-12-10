@@ -3,7 +3,7 @@ import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { Hono } from "hono";
 import { auditActorName } from "../auth/audit-actor-name";
 import type { ViewerEnv } from "../auth/viewer";
-import { catalogueChanges, liquorBottles, liquorOpeningStock, products, productBarcodes, productTags, tags, sellingPrices, priceCorrections, stockPurchaseLines, stockCountItems } from "../db/schema";
+import { catalogueChanges, liquorBottles, liquorOpeningStock, products, productBarcodes, productTags, tags, sellingPrices, priceCorrections, recordLines, stockCountItems } from "../db/schema";
 import { RequestError, readBody, readObject, readText, recordId } from "../http-input";
 import { currentStock } from "../inventory/stock";
 import { withInventoryTransaction } from "../inventory/transaction";
@@ -118,7 +118,7 @@ export function catalogueRoutes(db: PostgresJsDatabase | undefined) {
       if (product.kind !== details.kind) {
         const [history] = await tx.execute<{ recorded: boolean }>(sql`
           select exists (select 1 from ${liquorOpeningStock} where ${liquorOpeningStock.productId} = ${id})
-            or exists (select 1 from ${stockPurchaseLines} where ${stockPurchaseLines.productId} = ${id})
+            or exists (select 1 from ${recordLines} where ${recordLines.productId} = ${id})
             or exists (select 1 from ${liquorBottles} where ${liquorBottles.productId} = ${id})
             or (${product.kind === "unit"} and
               exists (select 1 from ${stockCountItems} where ${stockCountItems.productId} = ${id}))

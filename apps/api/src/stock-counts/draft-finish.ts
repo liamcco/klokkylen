@@ -1,7 +1,7 @@
 import { and, eq, gt, inArray, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { needsZeroCheck, type StockCountDraftReview } from "@klokkylen/contracts/stock-counts";
-import { stockCountDrafts, stockCounts, stockPurchaseAudit, stockPurchaseLines, stockPurchases } from "../db/schema";
+import { recordLines, records, stockCountDrafts, stockCounts } from "../db/schema";
 import { withInventoryOperation, type InventoryOperation } from "../inventory/operations";
 import { withInventoryTransaction, type InventoryTransaction } from "../inventory/transaction";
 import { supersedePendingReports } from "../reports/reports";
@@ -20,25 +20,20 @@ async function reviewDraft(tx: InventoryTransaction, draft: Draft, now: Date, pa
   if (!counted.size) return { revision: draft.revision, zeroCheck, purchaseProducts: [], purchaseToken: "" };
 
   const earliest = new Date([...counted.values()].sort()[0]!);
-  const changedAt = sql<Date>`greatest(${stockPurchases.savedAt}, (
-    select max(${stockPurchaseAudit.recordedAt}) from ${stockPurchaseAudit}
-    where ${stockPurchaseAudit.stockPurchaseId} = ${stockPurchases.id}
-  ))`;
   const purchases = await tx.selectDistinct({
-    productId: stockPurchaseLines.productId,
-    purchaseId: stockPurchases.id,
-    revision: stockPurchases.revision,
-    changedAt: changedAt.mapWith(stockPurchases.savedAt),
-  }).from(stockPurchaseLines)
-    .innerJoin(stockPurchases, eq(stockPurchases.id, stockPurchaseLines.stockPurchaseId))
-    .where(and(inArray(stockPurchaseLines.productId, [...counted.keys()]), gt(changedAt, earliest)))
-    .orderBy(stockPurchaseLines.productId, stockPurchases.id);
+    productId: recordLines.productId,
+    purchaseId: records.id,
+    changedAt: records.recordedAt,
+  }).from(recordLines)
+    .innerJoin(records, and(eq(records.id, recordLines.recordId), eq(records.kind, "stock-purchase")))
+    .where(and(inArray(recordLines.productId, [...counted.keys()]), gt(records.recordedAt, earliest)))
+    .orderBy(recordLines.productId, records.id);
   const relevant = purchases.filter(({ productId, changedAt }) => changedAt.toISOString() > counted.get(productId)!);
   return {
     revision: draft.revision,
     zeroCheck,
     purchaseProducts: [...new Set(relevant.map(({ productId }) => productId))],
-    purchaseToken: relevant.map(({ productId, purchaseId, revision }) => [productId, purchaseId, revision].join(":")).join(","),
+    purchaseToken: relevant.map(({ productId, purchaseId }) => [productId, purchaseId].join(":")).join(","),
   };
 }
 

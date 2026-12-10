@@ -23,6 +23,7 @@ import { Route as AdminStockCountsRouteImport } from "./routes/admin.stock-count
 import { Route as AdminStockPurchasesRouteImport } from "./routes/admin.stock-purchases";
 import { Route as AdminStockRecordsRouteImport } from "./routes/admin.stock-records";
 import { Route as AdminValuationRouteImport } from "./routes/admin.valuation";
+import { Route as AdminWriteOffsRouteImport } from "./routes/admin.write-offs";
 import { Route as AdminHistoryEventsRouteImport } from "./routes/admin.history_.events";
 
 const IndexRoute = IndexRouteImport.update({
@@ -95,6 +96,11 @@ const AdminValuationRoute = AdminValuationRouteImport.update({
   path: "/valuation",
   getParentRoute: () => AdminRoute,
 } as any);
+const AdminWriteOffsRoute = AdminWriteOffsRouteImport.update({
+  id: "/write-offs",
+  path: "/write-offs",
+  getParentRoute: () => AdminRoute,
+} as any);
 const AdminHistoryEventsRoute = AdminHistoryEventsRouteImport.update({
   id: "/history_/events",
   path: "/history/events",
@@ -116,6 +122,7 @@ export interface FileRoutesByFullPath {
   "/admin/stock-purchases": typeof AdminStockPurchasesRoute;
   "/admin/stock-records": typeof AdminStockRecordsRoute;
   "/admin/valuation": typeof AdminValuationRoute;
+  "/admin/write-offs": typeof AdminWriteOffsRoute;
   "/admin/history/events": typeof AdminHistoryEventsRoute;
 }
 export interface FileRoutesByTo {
@@ -133,6 +140,7 @@ export interface FileRoutesByTo {
   "/admin/stock-purchases": typeof AdminStockPurchasesRoute;
   "/admin/stock-records": typeof AdminStockRecordsRoute;
   "/admin/valuation": typeof AdminValuationRoute;
+  "/admin/write-offs": typeof AdminWriteOffsRoute;
   "/admin/history/events": typeof AdminHistoryEventsRoute;
 }
 export interface FileRoutesById {
@@ -151,6 +159,7 @@ export interface FileRoutesById {
   "/admin/stock-purchases": typeof AdminStockPurchasesRoute;
   "/admin/stock-records": typeof AdminStockRecordsRoute;
   "/admin/valuation": typeof AdminValuationRoute;
+  "/admin/write-offs": typeof AdminWriteOffsRoute;
   "/admin/history_/events": typeof AdminHistoryEventsRoute;
 }
 export interface FileRouteTypes {
@@ -170,6 +179,7 @@ export interface FileRouteTypes {
     | "/admin/stock-purchases"
     | "/admin/stock-records"
     | "/admin/valuation"
+    | "/admin/write-offs"
     | "/admin/history/events";
   fileRoutesByTo: FileRoutesByTo;
   to:
@@ -187,6 +197,7 @@ export interface FileRouteTypes {
     | "/admin/stock-purchases"
     | "/admin/stock-records"
     | "/admin/valuation"
+    | "/admin/write-offs"
     | "/admin/history/events";
   id:
     | "__root__"
@@ -204,6 +215,7 @@ export interface FileRouteTypes {
     | "/admin/stock-purchases"
     | "/admin/stock-records"
     | "/admin/valuation"
+    | "/admin/write-offs"
     | "/admin/history_/events";
   fileRoutesById: FileRoutesById;
 }
@@ -312,6 +324,13 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof AdminValuationRouteImport;
       parentRoute: typeof AdminRoute;
     };
+    "/admin/write-offs": {
+      id: "/admin/write-offs";
+      path: "/write-offs";
+      fullPath: "/admin/write-offs";
+      preLoaderRoute: typeof AdminWriteOffsRouteImport;
+      parentRoute: typeof AdminRoute;
+    };
     "/admin/history_/events": {
       id: "/admin/history_/events";
       path: "/history/events";
@@ -335,6 +354,7 @@ interface AdminRouteChildren {
   AdminStockPurchasesRoute: typeof AdminStockPurchasesRoute;
   AdminStockRecordsRoute: typeof AdminStockRecordsRoute;
   AdminValuationRoute: typeof AdminValuationRoute;
+  AdminWriteOffsRoute: typeof AdminWriteOffsRoute;
   AdminHistoryEventsRoute: typeof AdminHistoryEventsRoute;
 }
 
@@ -351,6 +371,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminStockPurchasesRoute: AdminStockPurchasesRoute,
   AdminStockRecordsRoute: AdminStockRecordsRoute,
   AdminValuationRoute: AdminValuationRoute,
+  AdminWriteOffsRoute: AdminWriteOffsRoute,
   AdminHistoryEventsRoute: AdminHistoryEventsRoute,
 };
 

@@ -300,6 +300,7 @@ export const recordKind = klokkylen.enum("record_kind", [
   "stock-purchase", "stock-count", "waste", "representation", "bottle-opening", "price", "sale",
 ]);
 export const recordStatus = klokkylen.enum("record_status", ["saved", "void"]);
+export const wasteReason = klokkylen.enum("waste_reason", ["broken", "expired", "spilt"]);
 
 /** A place Inköp are bought from, such as Systembolaget or Coop. Names are unique ignoring case. */
 export const suppliers = klokkylen.table("suppliers", {
@@ -322,6 +323,8 @@ export const records = klokkylen.table("records", {
   backdatingReason: text("backdating_reason"),
   accountId: uuid("account_id").references(() => accounts.id),
   actorName: text("actor_name"),
+  /** Why the drinks were written off. Set on, and required for, waste records. */
+  wasteReason: wasteReason("waste_reason"),
   /** Set on stock purchases. */
   supplierId: uuid("supplier_id").references(() => suppliers.id),
   voidedAt: timestamp("voided_at", { withTimezone: true }),
@@ -334,6 +337,7 @@ export const records = klokkylen.table("records", {
   index("records_recorded_idx").on(table.recordedAt),
   check("records_void", sql`(${table.status} = 'void') = (${table.voidedAt} is not null)
     and (${table.voidedAt} is null or ${table.voidReason} is not null)`),
+  check("records_waste_reason", sql`(${table.kind} = 'waste') = (${table.wasteReason} is not null)`),
   check("records_effective_not_after_recorded", sql`${table.effectiveAt} <= ${table.recordedAt}`),
   check("records_backdating_reason", sql`${table.effectiveAt} >= ${table.recordedAt} - interval '168 hours'
     or ${table.backdatingReason} is not null`),

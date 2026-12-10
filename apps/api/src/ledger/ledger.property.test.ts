@@ -80,13 +80,17 @@ function naiveReplay(accepted: Accepted[], productId: string): Expected[] {
   const movements = accepted
     .filter(({ voided }) => !voided)
     .flatMap(({ order, id, record }) => record.lines.map((line, sequence) => ({
-      ...line, recordId: id, order, sequence, at: record.effectiveAt.valueOf(),
+      ...line, kind: record.kind, recordId: id, order, sequence, at: record.effectiveAt.valueOf(),
     })))
     .filter((line) => line.productId === productId)
     .sort((a, b) => a.at - b.at || a.order - b.order || a.sequence - b.sequence);
   let balance = 0;
   let average = 0;
-  return movements.map(({ recordId, quantity, unitCostMinor, at }) => {
+  return movements.map(({ kind, recordId, quantity: stated, unitCostMinor: statedCost, at }) => {
+    // Waste and Representation take the stated quantity out at the average cost on hand.
+    const outgoing = kind !== "stock-purchase";
+    const quantity = outgoing ? -stated : stated;
+    const unitCostMinor = outgoing ? average : statedCost!;
     if (quantity > 0) average = balance <= 0 ? unitCostMinor : (balance * average + quantity * unitCostMinor) / (balance + quantity);
     balance += quantity;
     return { recordId, quantity, unitCostMinor, balanceAfter: balance, averageCostAfterMinor: average, at };
@@ -157,19 +161,22 @@ propertyTest("posted, backdated and voided records leave the ledger as a naive r
         const effectiveAt = new Date(choice === 2 && accepted.length
           ? accepted[next(0, accepted.length - 1)]!.record.effectiveAt.valueOf()
           : start + (choice < 2 ? next(0, clock) : clock) * minuteMs);
+        const kind = (["stock-purchase", "stock-purchase", "waste", "representation"] as const)[next(0, 3)]!;
         const lines = Array.from({ length: next(1, 3) }, () => {
           const quantity = next(1, 40);
           return {
             productId: productIds[next(0, productsPerSequence - 1)]!,
             quantity,
-            unitCostMinor: next(0, 3) === 0 ? next(0, 5000) / quantity : next(500, 1500),
+            unitCostMinor: kind !== "stock-purchase" ? null : next(0, 3) === 0 ? next(0, 5000) / quantity : next(500, 1500),
             note: null,
           };
         });
         const age = Date.now() - effectiveAt.valueOf();
         const nearLimit = Math.abs(age - backdatingReasonAfterMs) < 2 * minuteMs;
         const backdatingReason = nearLimit || next(0, 1) === 0 ? "Property test backdating" : null;
-        const record: RecordToPost = { kind: "stock-purchase", effectiveAt, backdatingReason, note: null, accountId: null, lines };
+        const record: RecordToPost = {
+          kind, effectiveAt, backdatingReason, note: null, accountId: null, lines, wasteReason: kind === "waste" ? "broken" : null,
+        };
 
         const result = await attempt((savepoint) => post(savepoint, record));
         if (age > backdatingReasonAfterMs && !backdatingReason) {

@@ -56,7 +56,7 @@ function AdminMenu({ accountActions }: { accountActions: ReactNode }) {
               const count = link.to === "/admin/reports" ? reports.data?.length
                 : link.to === "/admin/wishlist" ? wishes.data?.length : undefined;
               return (
-                <Link key={link.to} {...link} preload="render" activeOptions={navActiveOptions}
+                <Link key={link.to} {...link} activeOptions={navActiveOptions}
                   className="nav-link gap-2" onClick={closeOnLinkClick}>
                   {label}
                   {Boolean(count) && <>

@@ -59,6 +59,7 @@ function recordsByMonth(counts: StockCountListItem[], stockPurchases: StockPurch
 export function StockRecordsPage() {
   const navigate = route.useNavigate();
   const { liquorBarcode, record, draft } = route.useSearch();
+  const kind = record?.kind ?? (liquorBarcode ? "stock-purchase" : draft);
   const queryClient = useQueryClient();
   const [editorId] = useState(() => crypto.randomUUID());
   const [editingDraftId, setEditingDraftId] = useState<string | null>(null);
@@ -70,11 +71,10 @@ export function StockRecordsPage() {
   const finishedDraft = currentDraft?.state === "finished" ? currentDraft : null;
   const canUndo = Boolean(finishedDraft?.undoUntil && Date.parse(finishedDraft.undoUntil) > Date.now());
   const [filter, setFilter] = useState<RecordFilter>("all");
-  const catalogue = useQuery(productsQuery);
+  const catalogue = useQuery({ ...productsQuery, enabled: kind === "stock-purchase" });
   const counts = useQuery(stockCountsQuery);
   const stockPurchases = useQuery(stockPurchasesQuery);
   const months = recordsByMonth(counts.data ?? [], stockPurchases.data ?? [], filter);
-  const kind = record?.kind ?? (liquorBarcode ? "stock-purchase" : draft);
   const type = kind && recordTypes[kind];
 
   function close() {
@@ -162,7 +162,7 @@ export function StockRecordsPage() {
                 <Plus aria-hidden="true" /> {currentDraft?.state === "active" ? "Gå med i inventering" : "Ny inventering"}
               </Button>}
           <Button type="button" size="lg" className="h-11 px-2 sm:px-4" aria-haspopup="dialog"
-            disabled={!catalogue.data} onClick={() => void navigate({ search: { draft: "stock-purchase" }, resetScroll: false })}>
+            onClick={() => void navigate({ search: { draft: "stock-purchase" }, resetScroll: false })}>
             <Plus aria-hidden="true" /> Registrera inköp
           </Button>
         </div>
@@ -183,7 +183,6 @@ export function StockRecordsPage() {
       </div>
 
       <div className="grid gap-5">
-        {catalogue.isError && <RecordsError message={catalogue.error.message} retry={() => void catalogue.refetch()} />}
         {(counts.isPending || stockPurchases.isPending) && <p role="status" className="text-sm text-muted-foreground">Läser in inventeringar och inköp…</p>}
         {counts.isError && <RecordsError message={counts.error.message} retry={() => void counts.refetch()} />}
         {stockPurchases.isError && <RecordsError message={stockPurchases.error.message} retry={() => void stockPurchases.refetch()} />}

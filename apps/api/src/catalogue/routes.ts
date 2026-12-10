@@ -146,7 +146,7 @@ export function catalogueRoutes(db: PostgresJsDatabase | undefined) {
     const id = recordId(c.req.param("id"));
     const { active } = await readBody(c);
     if (typeof active !== "boolean") throw new RequestError("Choose an active status.");
-    await db.transaction(async (tx) => {
+    await withInventoryTransaction(db, async (tx) => {
       const [product] = await tx.update(products).set({ active }).where(eq(products.id, id)).returning();
       if (!product) throw new RequestError("Product not found.", 404);
       await tx.insert(catalogueChanges).values({

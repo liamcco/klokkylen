@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type { StockObservation } from "@klokkylen/contracts/stock-counts";
 import { products, stockCountCorrections, stockCountItems, stockCounts } from "../db/schema";
@@ -23,7 +23,11 @@ export async function insertStockCount(
   if (availableProducts.length !== items.length) {
     throw new StockCountError("INVALID_INPUT", "Stock counts only accept registered drinks sold by the can or bottle.");
   }
-  const [count] = await db.insert(stockCounts).values({ countedAt, savedAt, accountId }).returning();
+  // The transaction can already be old by the time it acquires the inventory lock.
+  const recordedAt = sql`statement_timestamp()`;
+  const [count] = await db.insert(stockCounts).values({
+    countedAt: countedAt ?? recordedAt, savedAt: savedAt ?? recordedAt, accountId,
+  }).returning();
   if (!count) throw new Error("Stock count insert returned no record.");
   await db.insert(stockCountItems).values(items.map((item) => ({ ...item, countId: count.id })));
   return count;

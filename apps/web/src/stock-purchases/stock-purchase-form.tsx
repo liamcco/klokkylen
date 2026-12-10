@@ -3,7 +3,7 @@ import { useForm, useStore } from "@tanstack/react-form";
 import { useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { maxStockQuantity } from "@klokkylen/contracts/stock-counts";
-import { defaultCanPantMinor, isStockPurchaseProduct, type StockPurchase } from "@klokkylen/contracts/stock-purchases";
+import { defaultCanPantMinor, isStockPurchaseProduct, stockPurchaseUnits, type StockPurchase } from "@klokkylen/contracts/stock-purchases";
 import type { Product, ProductList } from "@klokkylen/contracts/catalogue";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
@@ -19,7 +19,7 @@ import { RegisterScannedProduct } from "~/catalogue/register-scanned-product";
 import { DraftRenewal } from "~/auth/draft-renewal";
 import { useDraftGuard } from "~/stock-records/use-draft-guard";
 import { saveStockPurchaseOptions } from "./mutations";
-import { amountText, applyStockPurchaseScan, draftLine, findStockPurchaseScan, receiptAmounts, receiptLine } from "./receipt-draft";
+import { amountText, applyStockPurchaseScan, draftLine, findStockPurchaseScan, minorAmount, receiptAmounts, receiptLine } from "./receipt-draft";
 import { ProductPicker } from "~/catalogue/product-picker";
 import { PurchaseLineEntry, purchasePriceError } from "./purchase-line-entry";
 
@@ -45,12 +45,14 @@ export function StockPurchaseForm({ catalogue, original, initialLiquorBarcode, o
 
   const productsById = new Map(catalogue.products.map((product) => [product.id, product]));
   const stockPurchaseProducts = catalogue.products.filter(isStockPurchaseProduct);
-  const originalTotal = original?.receiptTotalMinor ?? null;
   const save = useMutation(saveStockPurchaseOptions(queryClient, original?.id));
   const form = useForm({
     defaultValues: {
       lines: initialLines,
       arrival: localDateTime(initialArrival),
+      receiptTotal: amountText(original?.receiptTotalMinor),
+      receiptPant: amountText(original?.legacyPantMinor),
+      returnedPant: amountText(original?.legacyReturnedPantMinor),
       receiptNote: original?.receiptNote ?? "",
       reason: "",
     },
@@ -58,25 +60,32 @@ export function StockPurchaseForm({ catalogue, original, initialLiquorBarcode, o
     onSubmit: ({ value }) => {
       if (adding || !value.lines.length) return;
       const arrivedAt = readLocalDateTime(value.arrival, "ankomsttid", initialArrival).toISOString();
-      const lines = value.lines.map((line) => receiptLine(line, productsById.get(line.productId)?.container === "can").submitted);
+      const pantMinor = minorAmount(value.receiptPant);
+      const lines = value.lines.map((line) => receiptLine(line, productsById.get(line.productId)?.container === "can", pantMinor).submitted);
       save.mutate({
-        arrivedAt, lines, receiptTotalMinor: originalTotal, receiptNote: value.receiptNote,
+        arrivedAt, lines, receiptTotalMinor: minorAmount(value.receiptTotal, true), receiptNote: value.receiptNote,
+        pantMinor, returnedPantMinor: minorAmount(value.returnedPant) ?? 0,
         revision: original?.revision, reason: value.reason,
       }, { onSuccess: ({ id }) => { markSaved(); onSave(id, arrivedAt); } });
     },
     onSubmitInvalid: ({ formApi, value }) => {
       value.lines.forEach((line, index) => {
-        if (formApi.getFieldMeta(`lines[${index}].pantPerCan`)?.errors.length) {
-          const details = document.getElementById(`pant-${line.key}`);
+        if ((["pantPerCan", "unitsPerPack", "exactNet"] as const).some((field) =>
+          formApi.getFieldMeta(`lines[${index}].${field}`)?.errors.length)) {
+          const details = document.getElementById(`receipt-line-${line.key}`);
           if (details instanceof HTMLDetailsElement) details.open = true;
         }
       });
     },
   });
-  const lines = useStore(form.store, (state) => state.values.lines);
+  const { lines, receiptTotal, receiptPant, returnedPant } = useStore(form.store, (state) => state.values);
+  const total = minorAmount(receiptTotal, true);
+  const headerPant = minorAmount(receiptPant);
+  const pantCredit = minorAmount(returnedPant) ?? 0;
   const { amounts, totalPant, recorded } = receiptAmounts(lines.map((draft) => ({
     draft, isCan: productsById.get(draft.productId)?.container === "can",
-  })));
+  })), headerPant);
+  const receiptAmount = recorded + (headerPant ?? 0) - pantCredit;
 
   function closeEntry() {
     setAdding(false);
@@ -91,8 +100,8 @@ export function StockPurchaseForm({ catalogue, original, initialLiquorBarcode, o
     }
     const line = lines.find((draft) => draft.productId === product.id);
     return <PurchaseLineEntry product={product} line={line} atLimit={!line && lines.length >= 100}
-      onEdit={markDirty} onCancel={close} onSave={(product, quantity, unitPrice) => {
-        const updated = applyStockPurchaseScan(form.state.values.lines, product.id, quantity, unitPrice);
+      onEdit={markDirty} onCancel={close} onSave={(product, quantity, unitPrice, exactNet) => {
+        const updated = applyStockPurchaseScan(form.state.values.lines, product.id, quantity, unitPrice, exactNet);
         if (updated) {
           markDirty();
           form.setFieldValue("lines", updated);
@@ -123,10 +132,10 @@ export function StockPurchaseForm({ catalogue, original, initialLiquorBarcode, o
         </Button>
       </div>
       {adding && <PurchaseLineEntry products={stockPurchaseProducts} onCancel={closeEntry}
-        onSave={(product, quantity, unitPrice) => {
+        onSave={(product, quantity, unitPrice, exactNet) => {
           if (form.state.values.lines.length >= 100) return;
           markDirty();
-          form.pushFieldValue("lines", { ...draftLine(), productId: product.id, quantity, unitPrice });
+          form.pushFieldValue("lines", { ...draftLine(), productId: product.id, quantity, unitPrice, exactNet });
           closeEntry();
         }} />}
     </div>
@@ -166,40 +175,74 @@ export function StockPurchaseForm({ catalogue, original, initialLiquorBarcode, o
                         validators={{ onSubmit: ({ value }) => options.some(({ id }) => id === value) ? undefined : "Välj en produkt." }}>
                         {(field) => <ProductPicker registerMissing id={`product-${line.key}`} products={options} field={field}
                           disabled={save.isPending} onChange={(product) => {
-                            field.handleChange(product?.id ?? "");
+                            const productId = product?.id ?? "";
+                            if (productId === field.state.value) return;
+                            field.handleChange(productId);
                             form.setFieldValue(`lines[${index}].unitPrice`, amountText(product?.purchasePriceMinor));
+                            form.setFieldValue(`lines[${index}].exactNet`, "");
                             form.setFieldValue(`lines[${index}].pantPerCan`, "");
+                            form.setFieldValue(`lines[${index}].note`, "");
                           }} />}
                       </form.Field>
                       <div className="grid grid-cols-[minmax(5rem,1fr)_minmax(0,2fr)] items-start gap-3 sm:grid-cols-[8rem_minmax(0,1fr)]">
                         <form.Field name={`lines[${index}].quantity`} validators={{ onSubmit: ({ value }) => wholeNumber(value, 1, maxStockQuantity) }}>
-                          {(field) => <FormInput field={field} label="Antal" control={{ className: "h-11 tabular-nums", inputMode: "numeric", "aria-required": true }} />}
+                          {(field) => <FormInput field={field} label={line.unitsPerPack ? "Antal förpackningar" : "Antal"}
+                            control={{ className: "h-11 tabular-nums", inputMode: "numeric", "aria-required": true }} />}
                         </form.Field>
-                        <form.Field name={`lines[${index}].unitPrice`} validators={{ onSubmit: ({ value, fieldApi }) => {
+                        {!line.exactNet.trim() && <form.Field name={`lines[${index}].unitPrice`} validators={{ onSubmit: ({ value, fieldApi }) => {
                           const currentLine = fieldApi.form.state.values.lines[index]!;
                           return purchasePriceError(value, currentLine.quantity, currentLine);
                         } }}>
                           {(field) => <FormInput field={field} label={`Inköpspris per ${unit} (SEK)`}
                             control={{ inputMode: "decimal", className: "h-11 tabular-nums", "aria-required": true }} />}
-                        </form.Field>
+                        </form.Field>}
                       </div>
                       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                        {product?.container === "can" && <details id={`pant-${line.key}`} className="min-w-36 flex-1 text-sm open:basis-full">
+                        <details id={`receipt-line-${line.key}`} className="min-w-36 flex-1 text-sm open:basis-full">
                           <summary className="w-fit cursor-pointer font-medium text-primary">
-                            Pant
+                            Raddetaljer
                           </summary>
                           <div className="mt-2 grid gap-3 sm:grid-cols-2">
-                            <form.Field name={`lines[${index}].pantPerCan`} validators={{ onSubmit: ({ value }) =>
-                              decimal(value, { label: "pant per burk", max: maxStockQuantity / 100 }),
+                            <form.Field name={`lines[${index}].unitsPerPack`} validators={{ onSubmit: ({ value, fieldApi }) => {
+                              const error = wholeNumber(value, 1, maxStockQuantity, false);
+                              const draft = fieldApi.form.state.values.lines[index]!;
+                              if (error) return error;
+                              if (stockPurchaseUnits({ quantity: Number(draft.quantity), unitsPerPack: Number(value) || null }) > maxStockQuantity) {
+                                return "Antalet enheter på raden är för högt.";
+                              }
+                            } }}>
+                              {(field) => <FormInput field={field} label="Enheter per förpackning" control={{
+                                inputMode: "numeric", className: "h-11", placeholder: "Lämna tomt för styck",
+                              }} />}
+                            </form.Field>
+                            <form.Field name={`lines[${index}].exactNet`} validators={{ onSubmit: ({ value }) =>
+                              decimal(value, { label: "ett radbelopp", max: maxStockQuantity / 100 }),
+                            }}>
+                              {(field) => <FormInput field={field} label="Exakt radbelopp exkl. pant (SEK)" control={{
+                                inputMode: "decimal", className: "h-11", placeholder: "Använd inköpspriset",
+                              }} />}
+                            </form.Field>
+                            {product?.container === "can" && <form.Field name={`lines[${index}].pantPerCan`} validators={{ onSubmit: ({ value, fieldApi }) => {
+                              const error = decimal(value, { label: "pant per burk", max: maxStockQuantity / 100 });
+                              if (error) return error;
+                              const draft = fieldApi.form.state.values.lines[index]!;
+                              const { pantMinor } = receiptLine(draft, true, minorAmount(fieldApi.form.state.values.receiptPant));
+                              if (pantMinor !== null && pantMinor > maxStockQuantity) return "Pantbeloppet på raden är för högt.";
+                            },
                             }}>
                               {(field) => <FormInput field={field} label="Pant per burk (SEK)" control={{
                                 inputMode: "decimal", className: "h-11", placeholder: line.original?.productId === line.productId &&
-                                  line.original.pantMinor === null ? "Okänd" : amountText(defaultCanPantMinor),
+                                  line.original.pantMinor === null ? "Okänd" : amountText(headerPant === null ? defaultCanPantMinor : 0),
                               }} />}
+                            </form.Field>}
+                            <form.Field name={`lines[${index}].note`}>
+                              {(field) => <FormInput field={field} label="Radanteckning (valfri)" control={{ maxLength: 1000 }} />}
                             </form.Field>
                           </div>
-                        </details>}
+                        </details>
                         <div className="flex flex-wrap gap-x-3 text-xs text-muted-foreground tabular-nums">
+                          {submitted.unitsPerPack !== null && Number.isFinite(stockPurchaseUnits(submitted)) &&
+                            <span>{stockPurchaseUnits(submitted)} enheter</span>}
                           {Number.isFinite(net) && <span>{formatPrice(net)} exkl. pant</span>}
                           {pantMinor !== null && Number.isFinite(pantMinor) && <span>Pant {formatPrice(pantMinor)}</span>}
                         </div>
@@ -214,12 +257,33 @@ export function StockPurchaseForm({ catalogue, original, initialLiquorBarcode, o
         {original && arrivalField}
         <fieldset className="grid min-w-0 gap-3">
           <legend className="mb-2 text-lg font-semibold tracking-tight">Kvittosumma</legend>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <form.Field name="receiptTotal" validators={{ onSubmit: ({ value }) => {
+              const minor = minorAmount(value, true);
+              if (minor !== null && (!Number.isFinite(minor) || minor < -maxStockQuantity - 1 || minor > maxStockQuantity)) {
+                return "Ange en giltig kvittosumma med högst två decimaler.";
+              }
+            } }}>
+              {(field) => <FormInput field={field} label="Angiven kvittosumma (SEK)" control={{ className: "h-11" }} />}
+            </form.Field>
+            <form.Field name="receiptPant" validators={{ onSubmit: ({ value }) =>
+              decimal(value, { label: "separat pant", max: maxStockQuantity / 100 }),
+            }}>
+              {(field) => <FormInput field={field} label="Separat pant (SEK)"
+                control={{ inputMode: "decimal", className: "h-11" }} />}
+            </form.Field>
+            <form.Field name="returnedPant" validators={{ onSubmit: ({ value }) =>
+              decimal(value, { label: "returpant", max: maxStockQuantity / 100 }),
+            }}>
+              {(field) => <FormInput field={field} label="Returpant (SEK)"
+                control={{ inputMode: "decimal", className: "h-11" }} />}
+            </form.Field>
+          </div>
           <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 rounded-lg bg-muted/55 p-3 text-sm tabular-nums sm:max-w-md" aria-live="polite">
             <dt>Inköp exkl. pant</dt><dd className="text-right">{Number.isFinite(recorded) ? formatPrice(recorded - totalPant) : "—"}</dd>
-            <dt>Pant</dt><dd className="text-right">{Number.isFinite(totalPant) ? formatPrice(totalPant) : "—"}</dd>
-            {originalTotal !== null && <>
-              <dt>Tidigare angiven kvittosumma</dt><dd className="text-right">{formatPrice(originalTotal)}</dd>
-              <dt>Skillnad mot kvittot</dt><dd className="text-right">{Number.isFinite(recorded) ? formatPrice(originalTotal - recorded) : "—"}</dd>
+            <dt>Pant på raderna</dt><dd className="text-right">{Number.isFinite(totalPant) ? formatPrice(totalPant) : "—"}</dd>
+            {total !== null && Number.isFinite(total) && <>
+              <dt>Skillnad mot kvittot</dt><dd className="text-right">{Number.isFinite(receiptAmount) ? formatPrice(total - receiptAmount) : "—"}</dd>
             </>}
           </dl>
           <form.Field name="receiptNote">
@@ -236,7 +300,7 @@ export function StockPurchaseForm({ catalogue, original, initialLiquorBarcode, o
           </Alert>}
           <div className="mr-auto text-sm leading-tight tabular-nums max-[479px]:w-full" role="status">
             <span className="mr-2 text-muted-foreground sm:block">Beräknad kvittosumma</span>
-            <strong>{Number.isFinite(recorded) ? formatPrice(recorded) : "—"}</strong>
+            <strong>{Number.isFinite(receiptAmount) ? formatPrice(receiptAmount) : "—"}</strong>
           </div>
           <Button type="button" variant="outline" className="h-11" onClick={onCancel}>Avbryt</Button>
           <Button type="submit" className="h-11" disabled={!lines.length}>{save.isPending ? "Sparar…" : original ? "Spara korrigering" : "Spara inköp"}</Button>

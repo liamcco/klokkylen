@@ -36,6 +36,7 @@ function ProductLink({ href, productName }: { href: string; productName: string 
 
 function Receipt({ receipt, catalogue }: { receipt: StockPurchaseReceipt; catalogue: ProductList }) {
   const recorded = recordedReceiptAmount(receipt);
+  const receiptAmount = recorded + (receipt.legacyPantMinor ?? 0) - (receipt.legacyReturnedPantMinor ?? 0);
   return (
     <div className="grid gap-2">
       <ul className="divide-y border-y">
@@ -51,6 +52,7 @@ function Receipt({ receipt, catalogue }: { receipt: StockPurchaseReceipt; catalo
                 {" · "}{formatPrice(line.netAmountMinor / units)} per styck
                 {line.pantMinor !== null && ` · Pant ${formatPrice(line.pantMinor)}`}
               </p>
+              {line.note && <p className="whitespace-pre-wrap wrap-anywhere">{line.note}</p>}
               {product?.productUrl && <ProductLink href={product.productUrl} productName={productName} />}
             </li>
           );
@@ -59,14 +61,14 @@ function Receipt({ receipt, catalogue }: { receipt: StockPurchaseReceipt; catalo
       <dl className="grid w-fit grid-cols-[1fr_auto] gap-x-5 gap-y-1 tabular-nums">
         <dt>Summa kvittorader</dt><dd>{formatPrice(recorded)}</dd>
         {receipt.legacyPantMinor !== undefined && <>
-          <dt>Tidigare angiven pant</dt><dd>{formatPrice(receipt.legacyPantMinor)}</dd>
+          <dt>Separat pant</dt><dd>{formatPrice(receipt.legacyPantMinor)}</dd>
         </>}
         {receipt.legacyReturnedPantMinor !== undefined && <>
-          <dt>Tidigare angiven returpant</dt><dd>{formatPrice(receipt.legacyReturnedPantMinor)}</dd>
+          <dt>Returpant</dt><dd>{formatPrice(receipt.legacyReturnedPantMinor)}</dd>
         </>}
         {receipt.receiptTotalMinor !== null && <>
-          <dt>Tidigare angiven kvittosumma</dt><dd>{formatPrice(receipt.receiptTotalMinor)}</dd>
-          <dt>Skillnad mot radernas summa</dt><dd>{formatPrice(receipt.receiptTotalMinor - recorded)}</dd>
+          <dt>Angiven kvittosumma</dt><dd>{formatPrice(receipt.receiptTotalMinor)}</dd>
+          <dt>Skillnad mot kvittot</dt><dd>{formatPrice(receipt.receiptTotalMinor - receiptAmount)}</dd>
         </>}
       </dl>
       {receipt.receiptNote && <p className="whitespace-pre-wrap wrap-anywhere">{receipt.receiptNote}</p>}

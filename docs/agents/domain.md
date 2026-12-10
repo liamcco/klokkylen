@@ -14,7 +14,7 @@ Acquire the inventory transaction lock before taking row locks or reading facts 
 
 [Catalogue pricing](../../apps/api/src/catalogue/pricing.ts) selects the latest applicable selling price by calendar date in Oslo. The catalogue's **Förvalt inköpspris** is a per-unit default for receipt entry, excluding pant. Actual acquisition costs come from the latest applicable Stock purchase, with an opening-cost fallback for unit drinks, or the individual bottle cost for Liquor. The [Fridge](../../apps/api/src/fridge/drinks.ts) combines expected stock with a pending Empty report to show member availability. Resolving the report records a Stock count.
 
-[Inventory valuation](../../apps/api/src/valuation/queries.ts) and [Inventory history](../../apps/api/src/history/queries.ts) recalculate from current records at each effective time. Overall unit-drink totals cover both cans and bottles, and the Cans breakdown covers cans. Liquor value uses the acquisition cost and full equivalent-shot volume of each present bottle, including opened bottles. The selling price is the applicable catalogue price per equivalent shot and defaults to 20 SEK. The top-level selling value covers unit drinks. [Estimated profit](../../apps/api/src/history/profit.ts) uses inferred sales of cans and values the full equivalent-shot volume of a liquor bottle at the price in effect when it was emptied. The Event log pages by effective timestamp, event kind, and ID.
+[Inventory valuation](../../apps/api/src/valuation/queries.ts) and [Inventory history](../../apps/api/src/history/queries.ts) recalculate from current records at each effective time. The **Burkar och flaskor** view covers drinks sold by the can or bottle. Liquor value uses the acquisition cost and full equivalent-shot volume of each present bottle, including opened bottles. The selling price is the applicable catalogue price per equivalent shot and defaults to 20 SEK. The top-level selling value covers unit drinks. [Estimated profit](../../apps/api/src/history/profit.ts) uses inferred sales of unit drinks and values the full equivalent-shot volume of a liquor bottle at the price in effect when it was emptied. The Event log uses a stable order and includes recorded-time corrections alongside effective-time events.
 
 ## Change map
 
@@ -31,4 +31,4 @@ Use `@klokkylen/contracts/<feature>` across workspaces. Use short relative impor
 
 The Drizzle check regenerates against a temporary copy of the migrations. TanStack Router generates the route tree from `apps/web/src/routes` during dev, build, and type checking. Commit the regenerated `apps/web/src/routeTree.gen.ts` with route changes. The web workflow checks it for drift.
 
-See [inventory verification](inventory-verification.md) for reproduced behaviour that needs a product decision.
+See [inventory verification](inventory-verification.md) for retry behaviour and the open effective-time rule for ahead-of-server devices.

@@ -85,23 +85,23 @@ integrationTest("voiding an Inköp reverses its effect on balances and average c
 integrationTest("the record log shows movements, filters by drink, and retains voided records", async () => {
   const beer = await register();
   const other = await register();
-  const saved = await savePurchase(beer, minutesAgo(5), 4, 4000);
+  const saved = await savePurchase(beer, minutesAgo(5), 4, 4000, { supplier: { name: "Record log supplier" } });
   await savePurchase(other, minutesAgo(4), 2, 2000);
   const list = await request(`/records?productId=${beer}&kind=stock-purchase&status=saved`);
   expect(list.status).toBe(200);
   const listed = await list.json();
   expect(isRecordList(listed)).toBe(true);
-  expect(listed).toMatchObject([{ id: saved.id, kind: "stock-purchase", status: "saved", effectiveAt: saved.effectiveAt, recordedAt: saved.recordedAt }]);
+  expect(listed).toMatchObject([{ id: saved.id, kind: "stock-purchase", status: "saved", effectiveAt: saved.effectiveAt, recordedAt: saved.recordedAt, supplierName: "Record log supplier" }]);
   const detail = await request(`/records/${saved.id}`);
   expect(detail.status).toBe(200);
   const data = await detail.json();
   expect(isRecordDetail(data)).toBe(true);
-  expect(data).toMatchObject({ id: saved.id, movements: [{ productId: beer, quantity: 4, balanceBefore: 0, balanceAfter: 4 }] });
+  expect(data).toMatchObject({ id: saved.id, supplierName: "Record log supplier", movements: [{ productId: beer, quantity: 4, balanceBefore: 0, balanceAfter: 4 }] });
   expect((await voidRecord(saved.id, { reason: "Duplicate" })).status).toBe(200);
   const voidDetail = await request(`/records/${saved.id}`);
   expect(await voidDetail.json()).toMatchObject({ movements: [{ productId: beer, quantity: 4, balanceBefore: 0, balanceAfter: 4 }] });
   const voided = await request(`/records?productId=${beer}&status=void`);
-  expect(await voided.json()).toMatchObject([{ id: saved.id, status: "void", voidReason: "Duplicate" }]);
+  expect(await voided.json()).toMatchObject([{ id: saved.id, status: "void", voidReason: "Duplicate", supplierName: "Record log supplier" }]);
 });
 
 integrationTest("a backdated Inköp recalculates the later running balances and costs of the drinks it touches", async () => {
@@ -184,4 +184,17 @@ integrationTest("the log includes all record kinds and the removed event endpoin
   }
   expect((await request("/history/events")).status).toBe(404);
   expect((await request("/history/events/actors")).status).toBe(404);
+});
+
+integrationTest("price records display the Oslo effective day independently of when they are recorded", async () => {
+  const product = await register();
+  const response = await request(`/products/${product}/prices`, "POST", { effectiveDate: "2099-07-01", amountMinor: 3500 });
+  expect(response.status).toBe(201);
+  const { id } = await response.json();
+  const detail = await (await request(`/records/${id}`)).json();
+  expect(isRecordDetail(detail)).toBe(true);
+  expect(new Date(detail.effectiveAt).toISOString()).toBe("2099-06-30T22:00:00.000Z");
+  expect(Date.parse(detail.recordedAt)).toBeLessThan(Date.parse(detail.effectiveAt));
+  const listed = await (await request("/records?kind=price")).json();
+  expect(listed.find((record: { id: string }) => record.id === id)).toMatchObject({ effectiveAt: detail.effectiveAt });
 });

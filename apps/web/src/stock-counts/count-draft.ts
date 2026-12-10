@@ -138,9 +138,9 @@ export function stockCountDraftFrom(count: StockCount): StockCountDraft {
     foundBottles: count.bottles.filter(({ found }) => found).map(({ bottleId, productId, remainingMl }) => ({
       key: bottleId, productId, remainingMl,
     })),
-    items: count.items.map(({ productId, quantity, note, openingStock, unitCostMinor, unknownCost }) => ({
+    items: count.items.map(({ productId, quantity, note, openingStock, unitCostMinor, unknownCost, fallbackCostMinor }) => ({
       productId, quantity: String(quantity), note: note ?? "",
-      openingCost: openingStock && !unknownCost ? amountText(unitCostMinor) : "",
+      openingCost: fallbackCostMinor != null ? amountText(fallbackCostMinor) : openingStock && !unknownCost ? amountText(unitCostMinor) : "",
     })),
   };
 }

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { eq, lte, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { inventoryOperations } from "../db/schema";
 import { RequestError, recordId } from "../http-input";
@@ -31,6 +31,7 @@ export function withInventoryOperation<T extends { id: string }>(
 ) {
   return withInventoryTransaction(db, async (tx) => {
     if (!operation) return command(tx);
+    await tx.delete(inventoryOperations).where(lte(inventoryOperations.expiresAt, sql`statement_timestamp()`));
     const [previous] = await tx.select().from(inventoryOperations).where(eq(inventoryOperations.key, operation.key));
     if (previous) {
       if (previous.accountId !== operation.accountId || previous.fingerprint !== operation.fingerprint) {

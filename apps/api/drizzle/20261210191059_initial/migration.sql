@@ -62,7 +62,8 @@ CREATE TABLE "klokkylen"."inventory_operations" (
 	"key" uuid PRIMARY KEY,
 	"account_id" uuid,
 	"fingerprint" text NOT NULL,
-	"result" jsonb NOT NULL
+	"result" jsonb NOT NULL,
+	"expires_at" timestamp with time zone DEFAULT clock_timestamp() + interval '24 hours' NOT NULL
 );
 --> statement-breakpoint
 CREATE TABLE "klokkylen"."liquor_bottles" (
@@ -88,7 +89,8 @@ CREATE TABLE "klokkylen"."price_records" (
 CREATE TABLE "klokkylen"."product_balances" (
 	"product_id" uuid PRIMARY KEY,
 	"quantity" integer NOT NULL,
-	"average_cost_minor" numeric NOT NULL
+	"average_cost_minor" numeric NOT NULL,
+	"average_cost_known" boolean NOT NULL
 );
 --> statement-breakpoint
 CREATE TABLE "klokkylen"."product_barcodes" (
@@ -119,8 +121,7 @@ CREATE TABLE "klokkylen"."products" (
 	"pour_ml" integer,
 	"active" boolean DEFAULT true NOT NULL,
 	CONSTRAINT "products_nonnegative_min_level" CHECK ("min_level" >= 0),
-	CONSTRAINT "products_par_level_above_min" CHECK ("par_level" > coalesce("min_level", 0)),
-	CONSTRAINT "products_levels_on_units" CHECK (("min_level" is null and "par_level" is null) or "kind" = 'unit'),
+	CONSTRAINT "products_nonnegative_par_level" CHECK ("par_level" >= 0),
 	CONSTRAINT "products_pour_ml_on_liquor" CHECK ("pour_ml" is null or ("kind" = 'liquor' and "pour_ml" > 0)),
 	CONSTRAINT "products_shelf_matches_kind" CHECK (("kind" = 'unit') = ("shelf" is not null)),
 	CONSTRAINT "products_container_matches_kind" CHECK (("kind" = 'unit') = ("container" is not null)),
@@ -181,8 +182,8 @@ CREATE TABLE "klokkylen"."records" (
 	CONSTRAINT "records_void" CHECK (("status" = 'void') = ("voided_at" is not null)
     and ("voided_at" is null or "void_reason" is not null)),
 	CONSTRAINT "records_waste_reason" CHECK (("kind" = 'waste') = ("waste_reason" is not null)),
-	CONSTRAINT "records_effective_not_after_recorded" CHECK ("effective_at" <= "recorded_at"),
-	CONSTRAINT "records_backdating_reason" CHECK ("effective_at" >= "recorded_at" - interval '168 hours'
+	CONSTRAINT "records_effective_not_after_recorded" CHECK ("kind" = 'price' or "effective_at" <= "recorded_at"),
+	CONSTRAINT "records_backdating_reason" CHECK ("kind" = 'price' or "effective_at" >= "recorded_at" - interval '168 hours'
     or "backdating_reason" is not null)
 );
 --> statement-breakpoint
@@ -216,6 +217,7 @@ CREATE TABLE "klokkylen"."stock_movements" (
 	"average_cost_after_minor" numeric NOT NULL,
 	"bottle_id" uuid,
 	"bottle_remaining_after_ml" integer,
+	"average_cost_known_after" boolean NOT NULL,
 	CONSTRAINT "stock_movements_sequence" UNIQUE("record_id","sequence"),
 	CONSTRAINT "stock_movements_bottle_remaining" CHECK (("bottle_id" is null) = ("bottle_remaining_after_ml" is null))
 );
@@ -245,6 +247,7 @@ CREATE TABLE "klokkylen"."wish_groups" (
 --> statement-breakpoint
 CREATE INDEX "catalogue_changes_product_idx" ON "klokkylen"."catalogue_changes" ("product_id","recorded_at");--> statement-breakpoint
 CREATE UNIQUE INDEX "empty_reports_pending_product_idx" ON "klokkylen"."empty_reports" ("product_id") WHERE "count_id" is null and "superseded_at" is null;--> statement-breakpoint
+CREATE INDEX "inventory_operations_expires_idx" ON "klokkylen"."inventory_operations" ("expires_at");--> statement-breakpoint
 CREATE INDEX "liquor_bottles_product_idx" ON "klokkylen"."liquor_bottles" ("product_id");--> statement-breakpoint
 CREATE INDEX "liquor_bottles_record_line_idx" ON "klokkylen"."liquor_bottles" ("record_line_id");--> statement-breakpoint
 CREATE INDEX "price_records_product_idx" ON "klokkylen"."price_records" ("product_id","effective_date");--> statement-breakpoint

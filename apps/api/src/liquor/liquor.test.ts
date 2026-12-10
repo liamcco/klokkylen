@@ -155,3 +155,16 @@ integrationTest("Sprit lists liquor only and refuses actions on unknown bottles"
   expect((await request(`/liquor/bottles/${crypto.randomUUID()}/opening`, "POST", {})).status).toBe(404);
   expect((await request(`/liquor/bottles/${crypto.randomUUID()}/emptying`, "POST", { effectiveAt: "yesterday" })).status).toBe(400);
 });
+
+integrationTest("bottle actions validate and clamp the effective time before checking the bottle", async () => {
+  const gin = await register();
+  await buy(gin, 1, 20000);
+  const [bottle] = await bottles(gin);
+  const opened = await act(bottle!, "opening", { effectiveAt: minutesAgo(-4) });
+  expect(opened.status).toBe(201);
+  const record = await (await request(`/records/${opened.result.id}`)).json();
+  expect(record.effectiveAt).toBe(record.recordedAt);
+  expect(new Date(opened.result.bottle.openedAt!).toISOString()).toBe(new Date(record.recordedAt).toISOString());
+  expect(await act(bottle!, "opening", { effectiveAt: minutesAgo(-6) }))
+    .toMatchObject({ status: 400, result: { code: "FUTURE_EFFECTIVE_TIME" } });
+});

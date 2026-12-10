@@ -1,3 +1,4 @@
+import { parseEventTime } from "@klokkylen/contracts/http-values";
 import { defaultCanPantMinor, stockPurchaseUnits, type StockPurchase } from "@klokkylen/contracts/stock-purchases";
 import { localDateTime } from "~/shared/date-time";
 import { amountText, draftLine, type LineDraft } from "./receipt-draft";
@@ -6,6 +7,7 @@ import { amountText, draftLine, type LineDraft } from "./receipt-draft";
 export type StockPurchaseDraft = {
   lines: LineDraft[];
   arrival: string;
+  originalEffectiveAt?: string;
   /** The supplier's name as typed; an existing supplier is picked by name when the Inköp is saved. */
   supplier: string;
   receiptTotal: string;
@@ -42,7 +44,9 @@ export function readStockPurchaseDraft(storage: DeviceStorage | undefined): Stoc
     if (!hasStrings(stored, draftFields) || !("lines" in stored) || !Array.isArray(stored.lines)) return null;
     const lines: unknown[] = stored.lines;
     if (!lines.every((line) => hasStrings(line, lineFields))) return null;
+    const original = "originalEffectiveAt" in stored ? parseEventTime(stored.originalEffectiveAt) : null;
     return {
+      ...(original && { originalEffectiveAt: original.toISOString() }),
       ...Object.fromEntries(draftFields.map((field) => [field, stored[field]])) as Omit<StockPurchaseDraft, "lines">,
       lines: lines.map((line) => Object.fromEntries(lineFields.map((field) => [field, line[field]])) as LineDraft),
     };
@@ -87,6 +91,7 @@ export function stockPurchaseDraftFrom(purchase: StockPurchase): StockPurchaseDr
       };
     }),
     arrival: localDateTime(new Date(purchase.effectiveAt)),
+    originalEffectiveAt: purchase.effectiveAt,
     supplier: purchase.supplier?.name ?? "",
     receiptTotal: amountText(purchase.receiptTotalMinor),
     receiptPant: amountText(purchase.pantMinor),

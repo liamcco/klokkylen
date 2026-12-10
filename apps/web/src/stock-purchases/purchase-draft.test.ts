@@ -49,7 +49,7 @@ test("a damaged or unavailable device store gives an empty form instead of faili
 });
 
 test("Makulera och gör om prefills a form that saves the same receipt again", () => {
-  const time = "2026-11-20T17:45:00.000Z";
+  const time = "2026-11-20T17:45:01.234Z";
   const voided: StockPurchase = {
     id: crypto.randomUUID(), status: "void", effectiveAt: time, recordedAt: time, accountId: null, savedBy: "Admin",
     supplier: { id: crypto.randomUUID(), name: "Systembolaget" },
@@ -66,7 +66,7 @@ test("Makulera och gör om prefills a form that saves the same receipt again", (
   const draft = stockPurchaseDraftFrom(voided);
 
   expect(draft).toMatchObject({
-    arrival: localDateTime(new Date(time)), supplier: "Systembolaget", receiptTotal: "-1,50", receiptPant: "", returnedPant: "5,00",
+    arrival: localDateTime(new Date(time)), originalEffectiveAt: time, supplier: "Systembolaget", receiptTotal: "-1,50", receiptPant: "", returnedPant: "5,00",
     receiptNote: "Includes snacks", backdatingReason: "",
     lines: [
       { productId: "pack", quantity: "2", unitsPerPack: "6", unitPrice: "10,00", exactNet: "", pantPerCan: "", note: "Discount" },

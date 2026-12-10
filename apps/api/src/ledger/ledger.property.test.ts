@@ -82,7 +82,7 @@ type Step = {
 };
 
 /**
- * The stock rule from scratch: the saved records' lines in order of effective time, Töm after arrivals at the same
+ * The stock rule from scratch: the saved records' lines in order of effective time, arrivals first at the same
  * time, then saving order, then line. Unit arrivals average their cost into what is on hand and write-offs leave at
  * that average. A liquor bottle arrives full or at the fill found. A count sets its remaining ml, Töm sets it to
  * zero, and a write-off subtracts the amount used. The product balance sums the bottles and its average cost
@@ -93,7 +93,7 @@ function naiveReplay(accepted: Accepted[], productId: string, bottles: Map<strin
     .filter(({ voided }) => !voided)
     .flatMap(({ order, id, record, bottles: arrived }) => record.lines.flatMap((line, index): Step[] => {
       if (line.productId !== productId) return [];
-      const step = { recordId: id, order, kind: record.kind, at: record.effectiveAt.valueOf(), precedence: record.kind === "bottle-emptying" || record.kind === "stock-count" ? 1 : 0 };
+      const step = { recordId: id, order, kind: record.kind, at: record.effectiveAt.valueOf(), precedence: record.kind === "stock-purchase" ? 0 : 1 };
       if ("bottles" in line) return arrived[index]!.map((bottleId, sequence) => ({ ...step, sequence: [index, sequence], line, bottleId }));
       return [{ ...step, sequence: [index, 0], line, bottleId: line.bottleId ?? null }];
     }))
@@ -103,6 +103,7 @@ function naiveReplay(accepted: Accepted[], productId: string, bottles: Map<strin
 
   let balance = 0;
   let average = 0;
+  let averageKnown = false;
   const remaining = new Map<string, number>();
   const movements = steps.map(({ recordId, kind, at, line, bottleId }): Expected => {
     if (bottleId === null) {
@@ -111,10 +112,12 @@ function naiveReplay(accepted: Accepted[], productId: string, bottles: Map<strin
       const counted = kind === "stock-count" ? line.quantity : null;
       const outgoing = kind === "waste" || kind === "representation";
       const quantity = counted !== null ? counted - balance : outgoing ? -line.quantity : line.quantity;
-      const averageKnown = balance > 0 || average > 0;
       const unitCostMinor = outgoing ? average : counted === null ? line.unitCostMinor ?? 0
         : quantity <= 0 || averageKnown ? average : line.unitCostMinor ?? 0;
-      if (quantity > 0) average = balance <= 0 ? unitCostMinor : (balance * average + quantity * unitCostMinor) / (balance + quantity);
+      if (quantity > 0) {
+        average = balance <= 0 ? unitCostMinor : (balance * average + quantity * unitCostMinor) / (balance + quantity);
+        averageKnown = counted === null || averageKnown || line.unitCostMinor !== null;
+      }
       balance += quantity;
       return { recordId, quantity, unitCostMinor, balanceAfter: balance, averageCostAfterMinor: average, at, bottleId, bottleRemainingAfterMl: null, counted };
     }

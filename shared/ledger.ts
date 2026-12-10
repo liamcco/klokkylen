@@ -77,6 +77,7 @@ export type RecordSummary = {
   id: string; kind: RecordKind; status: RecordStatus; effectiveAt: string; recordedAt: string;
   savedBy: string | null; voidedAt: string | null; voidedBy: string | null; voidReason: string | null;
   fromReport: boolean;
+  supplierName: string | null;
 };
 export type RecordDetail = RecordSummary & {
   note: string | null; backdatingReason: string | null;

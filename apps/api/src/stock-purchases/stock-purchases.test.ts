@@ -203,3 +203,34 @@ integrationTest("an Inköp takes an existing supplier or adds one inline, and su
   const member = await memberTestApp(client!).signIn();
   expect((await member.request("/suppliers")).status).toBe(403);
 });
+
+integrationTest("purchase details keep one snapshot when the purchase is voided between detail queries", async () => {
+  const beer = await register();
+  const response = await request("/stock-purchases", "POST", {
+    effectiveAt: minutesAgo(1), lines: [{ productId: beer.id, quantity: 3, netAmountMinor: 3000 }],
+  });
+  expect(response.status).toBe(201);
+  const saved = await response.json() as StockPurchase;
+  let reading: Promise<Response> | undefined;
+  await client!.begin(async (lock) => {
+    // The header is read first. Pause the detail request on the separate receipt-line read.
+    await lock`lock table klokkylen.purchase_receipt_lines in access exclusive mode`;
+    reading = Promise.resolve(request(`/stock-purchases/${saved.id}`));
+    let waiting = false;
+    for (let attempt = 0; attempt < 100 && !waiting; attempt++) {
+      const [activity] = await client!`
+        select exists (select 1 from pg_stat_activity where datname = current_database()
+          and wait_event_type = 'Lock' and query like '%purchase_receipt_lines%') as waiting
+      `;
+      waiting = activity!.waiting;
+      if (!waiting) await Bun.sleep(10);
+    }
+    expect(waiting).toBe(true);
+    expect((await request(`/records/${saved.id}/void`, "POST", { reason: "Wrong receipt" })).status).toBe(200);
+  });
+  const before = await reading!;
+  expect(before.status).toBe(200);
+  expect(await before.json()).toMatchObject({ status: "saved", movements: [{ quantity: 3, balanceAfter: 3 }] });
+  const after = await request(`/stock-purchases/${saved.id}`);
+  expect(await after.json()).toMatchObject({ status: "void", movements: [] });
+});

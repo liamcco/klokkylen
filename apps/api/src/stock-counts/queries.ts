@@ -30,7 +30,7 @@ export async function listStockCounts(db: PostgresJsDatabase): Promise<StockCoun
 
 /** Every drink sold by the can or bottle with its expected stock at the time, or now by the database clock. */
 export function expectedStock(db: PostgresJsDatabase, at: Date | null): Promise<ExpectedStock[]> {
-  const time = at ? sql`${at.toISOString()}::timestamptz` : sql`statement_timestamp()`;
+  const time = at ? sql`least(${at.toISOString()}::timestamptz, statement_timestamp())` : sql`statement_timestamp()`;
   return db.select({
     id: products.id,
     name: products.name,
@@ -72,6 +72,7 @@ export async function stockCountDetails(db: PostgresJsDatabase, id: string): Pro
     quantity: recordLines.quantity,
     note: recordLines.note,
     fallbackCostMinor: recordLines.unitCostMinor,
+    averageCostKnownAfter: stockMovements.averageCostKnownAfter,
     bottleId: liquorBottles.id,
     volumeMl: liquorBottles.volumeMl,
     found: sql<boolean>`coalesce(${liquorBottles.recordLineId} = ${recordLines.id}, false)`,
@@ -109,14 +110,15 @@ export async function stockCountDetails(db: PostgresJsDatabase, id: string): Pro
         expectedMl: bottleRemainingAfterMl !== null && movedQuantity !== null ? bottleRemainingAfterMl - movedQuantity : null,
         differenceMl: movedQuantity,
       }] : []),
-    items: lines.filter(({ bottleId }) => bottleId === null).map(({ productId, productName, quantity, note, fallbackCostMinor, movedQuantity, balanceAfter, unitCostMinor, openingStock }) => {
+    items: lines.filter(({ bottleId }) => bottleId === null).map(({ productId, productName, quantity, note, fallbackCostMinor, averageCostKnownAfter, movedQuantity, balanceAfter, unitCostMinor, openingStock }) => {
       const posted = movedQuantity !== null && balanceAfter !== null;
       return {
         productId, productName, quantity, note, openingStock,
         expectedQuantity: posted ? balanceAfter - movedQuantity : null,
         difference: movedQuantity,
         unitCostMinor,
-        unknownCost: posted && movedQuantity > 0 && fallbackCostMinor === null && unitCostMinor === 0,
+        ...(record.status === "void" && { fallbackCostMinor }),
+        unknownCost: posted && movedQuantity > 0 && averageCostKnownAfter === false,
       };
     }),
     movements,

@@ -89,7 +89,9 @@ integrationTest("min and par levels are saved with the product and validated", a
   const edit = (levels: Levels) => admin.request(`/products/${drink.id}`, "PUT", {
     name: drink.name, kind: "unit", container: "can", shelf: "beer", barcodes: [], ...levels,
   });
-  expect((await edit({ minLevel: 2, parLevel: 2 })).status).toBe(400);
+  expect((await edit({ minLevel: 2, parLevel: 2 })).status).toBe(200);
+  expect(await read()).toMatchObject({ minLevel: 2, parLevel: 2 });
+  expect((await edit({ minLevel: 2, parLevel: -1 })).status).toBe(400);
   expect((await edit({ minLevel: -1 })).status).toBe(400);
   expect((await edit({ minLevel: 1.5 })).status).toBe(400);
   expect((await edit({ minLevel: 4, parLevel: 6 })).status).toBe(200);
@@ -97,10 +99,17 @@ integrationTest("min and par levels are saved with the product and validated", a
   expect((await edit({})).status).toBe(200);
   expect(await read()).toMatchObject({ minLevel: null, parLevel: null });
 
-  const liquor = await admin.request("/products", "POST", {
-    name: "Att köpa liquor " + crypto.randomUUID(), kind: "liquor", volumeMl: 700, barcodes: [], minLevel: 1,
+
+});
+
+integrationTest("liquor restock levels use ml and the suggestion is par minus balance", async () => {
+  const { register, buy, list } = await setup();
+  const liquor = await register({ minLevel: 700, parLevel: 500 }, {
+    kind: "liquor", volumeMl: 700, container: null, shelf: null,
   });
-  expect(liquor.status).toBe(400);
+  await buy(liquor.id, 1);
+  const entry = (await list()).belowMinimum.find(({ productId }) => productId === liquor.id);
+  expect(entry).toMatchObject({ kind: "liquor", balance: 700, minLevel: 700, parLevel: 500, suggestedQuantity: -200 });
 });
 
 integrationTest("wishes are grouped by product with distinct member counts and leave the list once archived", async () => {

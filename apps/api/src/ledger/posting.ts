@@ -66,19 +66,35 @@ export type VoidedRecordRow = {
   voidReason: string;
 };
 
-/**
- * The database clock, read after the inventory lock and kept to milliseconds. As a recorded time it stays later than
- * every earlier record, so records with the same effective time post in the order they were saved.
- */
+/** Read the wall clock after acquiring the inventory lock. PostgreSQL's now() is fixed before the lock wait. */
 export async function databaseTime(tx: InventoryTransaction) {
-  const [clock] = await tx.execute<{ ms: number }>(sql`
-    select extract(epoch from greatest(
-      date_trunc('milliseconds', clock_timestamp()),
-      (select max(${records.recordedAt}) + interval '1 millisecond' from ${records})
-    )) * 1000 as ms
+  const [clock] = await tx.execute<{ ms: number; sameTick: boolean }>(sql`
+    select ms, to_timestamp(ms / 1000) = (select max(recorded_at) from klokkylen.records) as "sameTick"
+    from (select extract(epoch from date_trunc('milliseconds', clock_timestamp())) * 1000 as ms) clock
   `);
   if (!clock) throw new Error("PostgreSQL returned no clock time.");
+  // Keep sequential saves ordered within the millisecond precision used by the wire and the replay cursor.
+  if (clock.sameTick) {
+    const [next] = await tx.execute<{ ms: number }>(sql`
+      select extract(epoch from date_trunc('milliseconds', clock_timestamp())) * 1000 as ms
+      from pg_sleep(0.001)
+    `);
+    return new Date(Number(next!.ms));
+  }
   return new Date(Number(clock.ms));
+}
+
+export async function recordTimes(tx: InventoryTransaction, record: Pick<RecordToPost, "effectiveAt" | "backdatingReason">) {
+  const recordedAt = await databaseTime(tx);
+  const requested = record.effectiveAt ?? recordedAt;
+  if (requested.valueOf() > recordedAt.valueOf() + maxEffectiveLeadMs) {
+    throw new LedgerError("FUTURE_EFFECTIVE_TIME", "The effective time is more than 5 minutes ahead of the server clock.");
+  }
+  const effectiveAt = requested > recordedAt ? recordedAt : requested;
+  if (needsBackdatingReason(effectiveAt, recordedAt) && !record.backdatingReason?.trim()) {
+    throw new LedgerError("REASON_REQUIRED", "Enter a reason for a record dated more than 7 days ago.");
+  }
+  return { effectiveAt, recordedAt };
 }
 
 /** Re-posts each product of the position from there, inserting the given movements of the record first. */
@@ -104,16 +120,8 @@ function statedLine(line: LineToPost) {
  * with arriving liquor bottles creates them and posts one movement per bottle.
  * Call it inside the inventory transaction, which takes the inventory lock before anything is read.
  */
-export async function post(tx: InventoryTransaction, record: RecordToPost): Promise<PostedRecord> {
-  const recordedAt = await databaseTime(tx);
-  const requested = record.effectiveAt ?? recordedAt;
-  if (requested.valueOf() > recordedAt.valueOf() + maxEffectiveLeadMs) {
-    throw new LedgerError("FUTURE_EFFECTIVE_TIME", "The effective time is more than 5 minutes ahead of the server clock.");
-  }
-  const effectiveAt = requested > recordedAt ? recordedAt : requested;
-  if (needsBackdatingReason(effectiveAt, recordedAt) && !record.backdatingReason?.trim()) {
-    throw new LedgerError("REASON_REQUIRED", "Enter a reason for a record dated more than 7 days ago.");
-  }
+export async function post(tx: InventoryTransaction, record: RecordToPost, times?: Awaited<ReturnType<typeof recordTimes>>): Promise<PostedRecord> {
+  const { recordedAt, effectiveAt } = times ?? await recordTimes(tx, record);
 
   const [saved] = await tx.insert(records).values({
     kind: record.kind, effectiveAt, recordedAt, note: record.note, accountId: record.accountId, supplierId: record.supplierId,

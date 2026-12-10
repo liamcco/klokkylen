@@ -9,7 +9,9 @@ export const inventoryOperations = klokkylen.table("inventory_operations", {
   accountId: uuid("account_id"),
   fingerprint: text().notNull(),
   result: jsonb().notNull(),
-});
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull()
+    .default(sql`clock_timestamp() + interval '24 hours'`),
+}, (table) => [index("inventory_operations_expires_idx").on(table.expiresAt)]);
 
 export const productKind = klokkylen.enum("product_kind", productKinds);
 export const shelf = klokkylen.enum("shelf", shelves);
@@ -34,8 +36,7 @@ export const products = klokkylen.table("products", {
   active: boolean().notNull().default(true),
 }, (table) => [
   check("products_nonnegative_min_level", sql`${table.minLevel} >= 0`),
-  check("products_par_level_above_min", sql`${table.parLevel} > coalesce(${table.minLevel}, 0)`),
-  check("products_levels_on_units", sql`(${table.minLevel} is null and ${table.parLevel} is null) or ${table.kind} = 'unit'`),
+  check("products_nonnegative_par_level", sql`${table.parLevel} >= 0`),
   check("products_pour_ml_on_liquor", sql`${table.pourMl} is null or (${table.kind} = 'liquor' and ${table.pourMl} > 0)`),
   check("products_shelf_matches_kind", sql`(${table.kind} = 'unit') = (${table.shelf} is not null)`),
   check("products_container_matches_kind", sql`(${table.kind} = 'unit') = (${table.container} is not null)`),
@@ -191,8 +192,8 @@ export const records = klokkylen.table("records", {
   check("records_void", sql`(${table.status} = 'void') = (${table.voidedAt} is not null)
     and (${table.voidedAt} is null or ${table.voidReason} is not null)`),
   check("records_waste_reason", sql`(${table.kind} = 'waste') = (${table.wasteReason} is not null)`),
-  check("records_effective_not_after_recorded", sql`${table.effectiveAt} <= ${table.recordedAt}`),
-  check("records_backdating_reason", sql`${table.effectiveAt} >= ${table.recordedAt} - interval '168 hours'
+  check("records_effective_not_after_recorded", sql`${table.kind} = 'price' or ${table.effectiveAt} <= ${table.recordedAt}`),
+  check("records_backdating_reason", sql`${table.kind} = 'price' or ${table.effectiveAt} >= ${table.recordedAt} - interval '168 hours'
     or ${table.backdatingReason} is not null`),
 ]);
 
@@ -234,6 +235,7 @@ export const stockMovements = klokkylen.table("stock_movements", {
   /** Liquor moves in ml, one bottle per movement, with the bottle's remaining ml after it. */
   bottleId: uuid("bottle_id").references((): AnyPgColumn => liquorBottles.id),
   bottleRemainingAfterMl: integer("bottle_remaining_after_ml"),
+  averageCostKnownAfter: boolean("average_cost_known_after").notNull(),
 }, (table) => [
   unique("stock_movements_sequence").on(table.recordId, table.sequence),
   index("stock_movements_bottle_idx").on(table.bottleId),
@@ -248,6 +250,7 @@ export const productBalances = klokkylen.table("product_balances", {
   productId: uuid("product_id").primaryKey().references(() => products.id),
   quantity: integer().notNull(),
   averageCostMinor: numeric("average_cost_minor", { mode: "number" }).notNull(),
+  averageCostKnown: boolean("average_cost_known").notNull(),
 });
 
 /**

@@ -11,7 +11,7 @@ export type PostingKind = "stock-purchase" | "stock-count" | "waste" | "represen
 export type StatedLine = { quantity: number; unitCostMinor: number | null };
 
 /** A movement's signed quantity and unit cost. */
-export type MovementInput = { quantity: number; unitCostMinor: number };
+export type MovementInput = { quantity: number; unitCostMinor: number; costKnown?: boolean };
 
 /**
  * Derives a line's movement from the product's running balance just before it and, for liquor, the state of the
@@ -28,14 +28,6 @@ type PostingRule = {
 };
 
 /**
- * A drink has an average cost once something has arrived. Stock on hand always has one; without stock, an average
- * above 0 is kept from earlier arrivals.
- */
-function hasAverageCost({ balance, averageCostMinor }: Running) {
-  return balance > 0 || averageCostMinor > 0;
-}
-
-/**
  * A Stock count asserts the counted quantity, so it moves `counted − balance before`. A surplus is valued at the
  * average cost, falling back to the line's stated cost, then 0 (flagged in reads); a shortfall leaves at the average.
  */
@@ -43,8 +35,12 @@ const countMovement: MovementRule = ({ quantity: counted, unitCostMinor: fallbac
   if (bottle) return { quantity: counted - bottle.remainingMl, unitCostMinor: bottle.costPerMlMinor };
 
   const quantity = counted - before.balance;
-  const surplusCost = hasAverageCost(before) ? before.averageCostMinor : fallback ?? 0;
-  return { quantity, unitCostMinor: quantity > 0 ? surplusCost : before.averageCostMinor };
+  const usesFallback = quantity > 0 && !before.averageCostKnown;
+  return {
+    quantity,
+    unitCostMinor: usesFallback ? fallback ?? 0 : before.averageCostMinor,
+    costKnown: before.averageCostKnown || (usesFallback && fallback !== null),
+  };
 };
 
 function liquorBottle(bottle: BottleRunning | null) {
@@ -57,7 +53,7 @@ const writeOff: PostingRule = {
   movement: ({ quantity }, before, bottle) => ({
     quantity: -quantity, unitCostMinor: bottle?.costPerMlMinor ?? before.averageCostMinor,
   }),
-  precedence: 0,
+  precedence: 1,
 };
 
 export const postingRules: Record<PostingKind, PostingRule> = {

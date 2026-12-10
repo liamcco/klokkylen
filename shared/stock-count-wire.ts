@@ -132,6 +132,7 @@ const isCountItem: Check<StockCountItem> = (value): value is StockCountItem => h
   difference: nullable(isSignedQuantity),
   openingStock: (value): value is boolean => typeof value === "boolean",
   unitCostMinor: nullable(isCost),
+  fallbackCostMinor: (value): value is number | null | undefined => value === undefined || value === null || isFiniteNumber(value),
   unknownCost: (value): value is boolean => typeof value === "boolean",
 });
 

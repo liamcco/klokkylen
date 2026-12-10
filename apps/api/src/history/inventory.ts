@@ -40,6 +40,8 @@ export async function inventoryHistory(db: PostgresJsDatabase, range: HistoryRan
         case product.kind when 'unit' then movement.balance_after else volume.ml end as quantity,
         case product.kind when 'unit' then movement.balance_after::numeric * movement.average_cost_after_minor
           else volume.ml * bottle.cost_minor / bottle.volume_ml end as purchase,
+        case when product.kind = 'unit' and movement.average_cost_known_after then movement.balance_after else 0 end as known_units,
+        case when product.kind = 'unit' and not movement.average_cost_known_after then greatest(movement.balance_after, 0) else 0 end as unknown_units,
         case product.kind when 'unit' then movement.balance_after
           else coalesce(${standardDrinks(sql`volume.ml`)}, 0) end as stock,
         case when movement.bottle_id is not null and product.alcohol_by_volume > 0 then volume.ml * bottle.cost_minor / bottle.volume_ml else 0 end
@@ -57,6 +59,8 @@ export async function inventoryHistory(db: PostgresJsDatabase, range: HistoryRan
         quantity - lag(quantity, 1, 0) over ledger_order as quantity,
         purchase - lag(purchase, 1, 0) over ledger_order as purchase,
         stock - lag(stock, 1, 0) over ledger_order as stock,
+        known_units - lag(known_units, 1, 0) over ledger_order as known_units,
+        unknown_units - lag(unknown_units, 1, 0) over ledger_order as unknown_units,
         measured_purchase - lag(measured_purchase, 1, 0) over ledger_order as measured_purchase,
         bottles - lag(bottles, 1, 0) over ledger_order as bottles,
         unknown_measurements - lag(unknown_measurements, 1, 0) over ledger_order as unknown_measurements
@@ -66,12 +70,13 @@ export async function inventoryHistory(db: PostgresJsDatabase, range: HistoryRan
     ), product_buckets as (
       -- A price change can revalue existing stock on a day without any movements.
       select product_id, at, sum(quantity) as quantity, sum(purchase) as purchase,
-        sum(stock) as stock, sum(measured_purchase) as measured_purchase,
+        sum(stock) as stock, sum(known_units) as known_units, sum(unknown_units) as unknown_units,
+        sum(measured_purchase) as measured_purchase,
         sum(bottles) as bottles, sum(unknown_measurements) as unknown_measurements
       from (
         select * from movement_deltas
         union all
-        select price.product_id, ${bucketAt(sql`effective.at`, range)}, 0, 0, 0, 0, 0, 0
+        select price.product_id, ${bucketAt(sql`effective.at`, range)}, 0, 0, 0, 0, 0, 0, 0, 0
         from klokkylen.price_records price
         join klokkylen.records record on record.id = price.record_id and record.status = 'saved'
         join first_stock on first_stock.product_id = price.product_id
@@ -82,7 +87,7 @@ export async function inventoryHistory(db: PostgresJsDatabase, range: HistoryRan
       group by product_id, at
     ), product_balances as (
       select product_id, at, sum(quantity) over (partition by product_id order by at) as balance,
-        purchase, stock, measured_purchase, bottles, unknown_measurements
+        purchase, stock, known_units, unknown_units, measured_purchase, bottles, unknown_measurements
       from product_buckets
     ), product_values as (
       select balance.*, product.kind,
@@ -93,7 +98,7 @@ export async function inventoryHistory(db: PostgresJsDatabase, range: HistoryRan
       join klokkylen.products product on product.id = balance.product_id
       cross join lateral (select ${sellingPriceAt(sql`product.id`, sql`balance.at`)} as amount offset 0) price
     ), value_deltas as (
-      select product_id, kind, at, purchase, stock, measured_purchase, bottles, unknown_measurements,
+      select product_id, kind, at, purchase, stock, known_units, unknown_units, measured_purchase, bottles, unknown_measurements,
         selling - lag(selling, 1, 0) over product_order as selling,
         missing_price - lag(missing_price, 1, 0) over product_order as missing_price
       from product_values
@@ -103,6 +108,8 @@ export async function inventoryHistory(db: PostgresJsDatabase, range: HistoryRan
         coalesce(sum(purchase) filter (where kind = 'unit'), 0) as drink_purchase,
         coalesce(sum(selling) filter (where kind = 'unit'), 0) as drink_selling,
         coalesce(sum(stock) filter (where kind = 'unit'), 0) as drink_quantity,
+        coalesce(sum(known_units), 0) as known_units,
+        coalesce(sum(unknown_units), 0) as unknown_units,
         coalesce(sum(missing_price), 0) as missing_price,
         coalesce(sum(purchase) filter (where kind = 'liquor'), 0) as liquor_purchase,
         coalesce(sum(selling) filter (where kind = 'liquor'), 0) as liquor_selling,
@@ -113,7 +120,7 @@ export async function inventoryHistory(db: PostgresJsDatabase, range: HistoryRan
       from (
         select * from value_deltas
         union all
-        select null, null, boundary.at, 0, 0, 0, 0, 0, 0, 0
+        select null, null, boundary.at, 0, 0, 0, 0, 0, 0, 0, 0, 0
         from bounds cross join lateral (values (bounds.starts_at), (bounds.ends_at)) boundary(at)
       ) deltas
       group by at
@@ -122,6 +129,8 @@ export async function inventoryHistory(db: PostgresJsDatabase, range: HistoryRan
         sum(drink_purchase) over history as drink_purchase,
         sum(drink_selling) over history as drink_selling,
         sum(drink_quantity) over history as drink_quantity,
+        sum(known_units) over history as known_units,
+        sum(unknown_units) over history as unknown_units,
         sum(missing_price) over history as missing_price,
         sum(liquor_purchase) over history as liquor_purchase,
         sum(liquor_selling) over history as liquor_selling,
@@ -135,14 +144,14 @@ export async function inventoryHistory(db: PostgresJsDatabase, range: HistoryRan
       select at, "hasEvent",
         drink_purchase + liquor_purchase as "knownPurchaseValueMinor",
         drink_selling as "sellingValueMinor",
-        0 as "unknownCostUnits", 0 as "unknownCostBottles",
+        unknown_units as "unknownCostUnits", 0 as "unknownCostBottles",
         drink_quantity as "sellableUnits", bottles as "presentLiquorBottles",
         jsonb_build_object('drinks', ${inventoryFigures(sql`drinks`)}, 'liquor', ${inventoryFigures(sql`liquor`)}) as inventory
       from inventory_by_time
       cross join lateral (
         select drink_purchase as known_purchase, drink_selling as selling,
-          drink_quantity as quantity, 0 as unknown_cost, missing_price, 0 as unknown_measurements,
-          drink_purchase / nullif(drink_quantity, 0) as average_purchase
+          drink_quantity as quantity, unknown_units as unknown_cost, missing_price, 0 as unknown_measurements,
+          drink_purchase / nullif(known_units, 0) as average_purchase
       ) drinks
       cross join lateral (
         select liquor_purchase as known_purchase, liquor_selling as selling,

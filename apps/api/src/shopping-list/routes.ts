@@ -17,10 +17,11 @@ export function shoppingListRoutes(db: PostgresJsDatabase | undefined) {
     const belowMinimum = await db.select({
       productId: products.id,
       name: products.name,
+      kind: products.kind,
       balance,
       minLevel: sql<number>`${products.minLevel}`,
       parLevel: products.parLevel,
-      suggestedQuantity: sql<number | null>`case when ${products.parLevel} is null then null else greatest(${products.parLevel} - ${balance}, 0) end`,
+      suggestedQuantity: sql<number | null>`case when ${products.parLevel} is null then null else ${products.parLevel}::double precision - ${balance} end`,
     }).from(products)
       .where(and(isNotNull(products.minLevel), sql`${products.active} and ${balance} <= ${products.minLevel}`))
       .orderBy(asc(sql`lower(${products.name})`), asc(products.id));

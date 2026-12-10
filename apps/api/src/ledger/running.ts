@@ -1,17 +1,17 @@
 /** A product's running balance and moving-average purchase cost after a stock movement. */
-export type Running = { balance: number; averageCostMinor: number };
+export type Running = { balance: number; averageCostMinor: number; averageCostKnown: boolean };
 
-export const emptyRunning: Running = { balance: 0, averageCostMinor: 0 };
+export const emptyRunning: Running = { balance: 0, averageCostMinor: 0, averageCostKnown: false };
 
 /**
  * Applies one movement. Arrivals average their cost into the stock on hand; when nothing is on hand the
  * arrival's own cost becomes the average. Outgoing movements keep the average.
  */
-export function applyMovement({ balance, averageCostMinor }: Running, quantity: number, unitCostMinor: number): Running {
+export function applyMovement({ balance, averageCostMinor, averageCostKnown }: Running, quantity: number, unitCostMinor: number, costKnown: boolean): Running {
   const after = balance + quantity;
-  if (quantity <= 0) return { balance: after, averageCostMinor };
-  if (balance <= 0) return { balance: after, averageCostMinor: unitCostMinor };
-  return { balance: after, averageCostMinor: (balance * averageCostMinor + quantity * unitCostMinor) / after };
+  if (quantity <= 0) return { balance: after, averageCostMinor, averageCostKnown };
+  if (balance <= 0) return { balance: after, averageCostMinor: unitCostMinor, averageCostKnown: costKnown };
+  return { balance: after, averageCostMinor: (balance * averageCostMinor + quantity * unitCostMinor) / after, averageCostKnown: averageCostKnown || costKnown };
 }
 
 /** A liquor bottle's remaining ml, with the volume and cost per ml it keeps for life. */
@@ -32,5 +32,5 @@ export function liquorRunning(bottles: Iterable<BottleRunning>): Running {
       value += remainingMl * costPerMlMinor;
     }
   }
-  return { balance, averageCostMinor: onHandMl > 0 ? value / onHandMl : 0 };
+  return { balance, averageCostMinor: onHandMl > 0 ? value / onHandMl : 0, averageCostKnown: true };
 }

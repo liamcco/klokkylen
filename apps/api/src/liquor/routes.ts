@@ -1,4 +1,3 @@
-import { sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { Hono } from "hono";
 import {
@@ -9,7 +8,7 @@ import type { ViewerEnv } from "../auth/viewer";
 import { RequestError, readBody, recordId } from "../http-input";
 import { InventoryOperationConflict, inventoryOperation, withInventoryOperation } from "../inventory/operations";
 import type { InventoryTransaction } from "../inventory/transaction";
-import { bottleRemainingAt, LedgerError, post } from "../ledger";
+import { bottleRemainingAt, LedgerError, post, recordTimes } from "../ledger";
 import { ledgerErrorStatus } from "../records/routes";
 import { bottleProduct, isLiquorProduct, listLiquor, liquorBottle, productLiquorBottles } from "./queries";
 
@@ -24,21 +23,17 @@ function failure(code: LiquorErrorCode, error: string): LiquorErrorBody {
   return { code, error };
 }
 
-async function databaseNow(tx: InventoryTransaction) {
-  const [clock] = await tx.execute<{ ms: number }>(sql`select extract(epoch from clock_timestamp()) * 1000 as ms`);
-  return new Date(Number(clock!.ms));
-}
-
 /**
  * Saves Öppna or Töm for a bottle that has liquor left at the effective time. Öppna marks the bottle opened and
  * posts nothing; Töm posts the bottle down to 0 ml. Both are records that can be voided.
  */
 async function saveBottleAction(tx: InventoryTransaction, kind: BottleActionKind, bottleId: string, input: BottleActionInput,
   accountId: string | null): Promise<BottleActionResult> {
+  const times = await recordTimes(tx, input);
+  const { effectiveAt } = times;
   const bottle = await liquorBottle(tx, bottleId);
   const productId = await bottleProduct(tx, bottleId);
   if (!bottle || !productId) throw new RequestError("Bottle not found.", 404);
-  const effectiveAt = input.effectiveAt ?? await databaseNow(tx);
   if (await bottleRemainingAt(tx, bottleId, effectiveAt) <= 0) {
     throw new BottleConflict("BOTTLE_EMPTY", "The bottle is empty at that time.");
   }
@@ -47,7 +42,7 @@ async function saveBottleAction(tx: InventoryTransaction, kind: BottleActionKind
   const { id } = await post(tx, {
     kind, effectiveAt, backdatingReason: input.backdatingReason, note: null, accountId,
     lines: [{ productId, quantity: 0, unitCostMinor: 0, bottleId, note: null }],
-  });
+  }, times);
   return { id, kind, bottle: (await liquorBottle(tx, bottleId))! };
 }
 

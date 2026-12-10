@@ -3,7 +3,7 @@ import type { StockCountInput } from "@klokkylen/contracts/stock-count-wire";
 import { products, stockCountRecords } from "../db/schema";
 import { RequestError } from "../http-input";
 import type { InventoryTransaction } from "../inventory/transaction";
-import { bottlesAt, databaseTime, lastMovementAsOf, post, type LineToPost } from "../ledger";
+import { bottlesAt, lastMovementAsOf, post, recordTimes, type LineToPost } from "../ledger";
 import { supersedePendingReports } from "../reports/reports";
 
 /** A full count left out a drink its Zero check covers. */
@@ -35,6 +35,7 @@ async function requireZeroCheck(tx: InventoryTransaction, effectiveAt: Date, cou
 export async function saveStockCount(
   tx: InventoryTransaction, input: StockCountInput, accountId: string | null, { resolvesReport = false } = {},
 ) {
+  const times = await recordTimes(tx, input);
   const productIds = input.items.map(({ productId }) => productId);
   const registered = await tx.select({ id: products.id, kind: products.kind, purchasePriceMinor: products.defaultPurchasePriceMinor })
     .from(products).where(inArray(products.id, productIds));
@@ -47,9 +48,7 @@ export async function saveStockCount(
   const observed = input.bottles ?? [];
   let uncountedBottles = false;
   if (observed.length || !input.partial) {
-    const now = await databaseTime(tx);
-    const at = input.effectiveAt && input.effectiveAt < now ? input.effectiveAt : now;
-    const present = new Map((await bottlesAt(tx, at)).map((bottle) => [bottle.bottleId, bottle]));
+    const present = new Map((await bottlesAt(tx, times.effectiveAt)).map((bottle) => [bottle.bottleId, bottle]));
     for (const { bottleId, remainingMl } of observed) {
       const bottle = present.get(bottleId);
       if (!bottle || remainingMl > bottle.volumeMl) throw new RequestError("Choose a present bottle and a fill within its volume.");
@@ -87,7 +86,7 @@ export async function saveStockCount(
       })),
       ...bottleLines,
     ],
-  });
+  }, times);
   if (!input.partial) {
     await requireZeroCheck(tx, posted.effectiveAt, productIds);
     if (uncountedBottles) {

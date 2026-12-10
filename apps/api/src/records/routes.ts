@@ -47,9 +47,9 @@ export function recordRoutes(db: PostgresJsDatabase | undefined) {
     if (productId) recordId(productId);
     const rows = await db.execute(sql`
       select r.id, r.kind, r.status, r.effective_at as "effectiveAt", r.recorded_at as "recordedAt",
-        r.actor_name as "savedBy", r.voided_at as "voidedAt", r.voided_by_name as "voidedBy", r.void_reason as "voidReason",
+        r.actor_name as "savedBy", supplier.name as "supplierName", r.voided_at as "voidedAt", r.voided_by_name as "voidedBy", r.void_reason as "voidReason",
         exists (select 1 from klokkylen.empty_reports er where er.count_id = r.id) as "fromReport"
-      from klokkylen.records r
+      from klokkylen.records r left join klokkylen.suppliers supplier on supplier.id = r.supplier_id
       where (${kind ?? null}::text is null or r.kind::text = ${kind ?? null})
         and (${status ?? null}::text is null or r.status::text = ${status ?? null})
         and (${productId ?? null}::uuid is null or exists (
@@ -66,14 +66,14 @@ export function recordRoutes(db: PostgresJsDatabase | undefined) {
     const id = recordId(c.req.param("id"));
     const rows = await db.execute(sql`
       select r.id, r.kind, r.status, r.effective_at as "effectiveAt", r.recorded_at as "recordedAt",
-        r.actor_name as "savedBy", r.note, r.backdating_reason as "backdatingReason",
+        r.actor_name as "savedBy", supplier.name as "supplierName", r.note, r.backdating_reason as "backdatingReason",
         r.voided_at as "voidedAt", r.voided_by_name as "voidedBy", r.void_reason as "voidReason",
         exists (select 1 from klokkylen.empty_reports er where er.count_id = r.id) as "fromReport",
         coalesce(r.voided_movements, (select jsonb_agg(jsonb_build_object('productId', m.product_id, 'productName', p.name,
           'bottleId', m.bottle_id, 'quantity', m.quantity, 'balanceBefore', m.balance_after - m.quantity,
           'balanceAfter', m.balance_after) order by m.sequence)
           from klokkylen.stock_movements m join klokkylen.products p on p.id = m.product_id where m.record_id = r.id), '[]'::jsonb) as movements
-      from klokkylen.records r where r.id = ${id}::uuid
+      from klokkylen.records r left join klokkylen.suppliers supplier on supplier.id = r.supplier_id where r.id = ${id}::uuid
     `);
     if (!rows[0]) throw new RequestError("Record not found.", 404);
     return c.json(rows[0]);

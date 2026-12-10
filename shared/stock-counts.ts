@@ -94,6 +94,8 @@ export type StockCountItem = {
   unitCostMinor: number | null;
   /** A surplus valued at 0 because the drink had no average cost and no Förvalt inköpspris. */
   unknownCost: boolean;
+  /** Stored surplus cost available when re-entering a voided count. */
+  fallbackCostMinor?: number | null;
 };
 
 export type StockCountReport = Pick<PendingEmptyReport, "id" | "productId" | "reportedAt" | "reportedBy"> & {

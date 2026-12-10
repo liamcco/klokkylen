@@ -56,7 +56,7 @@ const isBoolean: Check<boolean> = (value): value is boolean => typeof value === 
 const summaryFields = {
   id: isRecordId, kind: isRecordKind, status: oneOf("saved", "void"), effectiveAt: isTimestamp,
   recordedAt: isTimestamp, savedBy: nullable(isString), voidedAt: nullable(isTimestamp),
-  voidedBy: nullable(isString), voidReason: nullable(isString), fromReport: isBoolean,
+  voidedBy: nullable(isString), voidReason: nullable(isString), fromReport: isBoolean, supplierName: nullable(isString),
 };
 export const isRecordSummary: Check<RecordSummary> = (value): value is RecordSummary => hasFields<RecordSummary>(value, summaryFields);
 export const isRecordList = arrayOf(isRecordSummary);

@@ -19,10 +19,10 @@ export function liquorSellingPriceAt(productId: SQLWrapper, through: SQLWrapper)
   return sql<number>`coalesce(${sellingPriceAt(productId, through)}, ${defaultLiquorSellingPriceMinor})`;
 }
 
-export function cataloguePriceAt(at: Date) {
+export function cataloguePriceNow() {
   // Qualify the outer columns explicitly in nested SQL used by single-table Drizzle selects.
   const productId = sql`"products"."id"`;
-  const through = sql`${at.toISOString()}::timestamptz`;
+  const through = sql`statement_timestamp()`;
   return sql<number | null>`case "products"."kind"
     when 'liquor' then ${liquorSellingPriceAt(productId, through)}
     when 'unit' then ${sellingPriceAt(productId, through)}

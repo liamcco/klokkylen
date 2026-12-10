@@ -10,7 +10,7 @@ function stockAndValueAt(time: SQLWrapper) {
   return sql`
     with drinks as (
       select coalesce(movement.balance_after, 0)::numeric as quantity,
-        movement.average_cost_after_minor as purchase_cost,
+        case when movement.average_cost_known_after then movement.average_cost_after_minor end as purchase_cost,
         ${sellingPriceAt(product, time)} as selling_price
       from klokkylen.products product
       left join lateral (${lastMovementAsOf(product, time)}) movement on true
@@ -18,7 +18,7 @@ function stockAndValueAt(time: SQLWrapper) {
     ), drink_totals as (
       select coalesce(sum(quantity * purchase_cost), 0) as known_purchase,
         sum(quantity * purchase_cost) / nullif(sum(quantity) filter (where purchase_cost is not null), 0) as average_purchase,
-        coalesce(sum(quantity) filter (where purchase_cost is null), 0) as unknown_cost,
+        coalesce(sum(greatest(quantity, 0)) filter (where purchase_cost is null), 0) as unknown_cost,
         coalesce(sum(quantity * selling_price), 0) as selling,
         coalesce(sum(quantity) filter (where selling_price is null), 0) as missing_price,
         coalesce(sum(quantity), 0) as quantity, 0 as unknown_measurements

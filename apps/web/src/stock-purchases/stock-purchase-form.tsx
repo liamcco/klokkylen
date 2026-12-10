@@ -37,13 +37,15 @@ export function StockPurchaseForm({ catalogue, initialLiquorBarcode, onCancel, o
 }) {
   const queryClient = useQueryClient();
   const [storage] = useState(localDeviceStorage);
-  const [restored, setRestored] = useState(() => readStockPurchaseDraft(storage) !== null);
+  const [storedDraft] = useState(() => readStockPurchaseDraft(storage));
+  const [restored, setRestored] = useState(storedDraft !== null);
   const [initialArrival] = useState(() => new Date());
+  const originalArrival = (effectiveAt: string | undefined) => effectiveAt ? new Date(effectiveAt) : initialArrival;
   const emptyDraft = (): StockPurchaseDraft => ({
     lines: [], arrival: localDateTime(initialArrival), supplier: "", receiptTotal: "", receiptPant: "", returnedPant: "", receiptNote: "",
     backdatingReason: "",
   });
-  const [defaultValues] = useState(() => readStockPurchaseDraft(storage) ?? emptyDraft());
+  const [defaultValues] = useState(() => storedDraft ?? emptyDraft());
   const pristine = useRef(JSON.stringify(defaultValues));
   const addButton = useRef<HTMLButtonElement>(null);
   const [adding, setAdding] = useState(false);
@@ -62,7 +64,7 @@ export function StockPurchaseForm({ catalogue, initialLiquorBarcode, onCancel, o
     defaultValues,
     onSubmit: ({ value }) => {
       if (adding || !value.lines.length) return;
-      const effectiveAt = readLocalDateTime(value.arrival, "ankomsttid", initialArrival);
+      const effectiveAt = readLocalDateTime(value.arrival, "ankomsttid", originalArrival(value.originalEffectiveAt));
       const pantMinor = minorAmount(value.receiptPant);
       const lines = value.lines.map((line) => receiptLine(line, productsById.get(line.productId)?.container === "can", pantMinor).submitted);
       save.mutate({
@@ -83,14 +85,14 @@ export function StockPurchaseForm({ catalogue, initialLiquorBarcode, onCancel, o
     },
   });
   const values = useStore(form.store, (state) => state.values);
-  const { lines, receiptTotal, receiptPant, returnedPant, arrival } = values;
+  const { lines, receiptTotal, receiptPant, returnedPant, arrival, originalEffectiveAt } = values;
   // The unfinished form is kept on this device until it is saved or cleared, so a reload or closed tab loses nothing.
   useEffect(() => {
     if (!save.isSuccess && JSON.stringify(values) !== pristine.current) keepStockPurchaseDraft(storage, values);
   }, [save.isSuccess, storage, values]);
   const backdated = (() => {
     try {
-      return needsBackdatingReason(readLocalDateTime(arrival, "ankomsttid", initialArrival), new Date());
+      return needsBackdatingReason(readLocalDateTime(arrival, "ankomsttid", originalArrival(originalEffectiveAt)), new Date());
     } catch {
       return false;
     }
@@ -138,7 +140,7 @@ export function StockPurchaseForm({ catalogue, initialLiquorBarcode, onCancel, o
 
   const arrivalField = <div className="grid gap-3 sm:grid-cols-2">
     <div className="max-w-xs">
-      <form.Field name="arrival" validators={{ onSubmit: ({ value }) => validateLocalDateTime(value, "ankomsttid", initialArrival) }}>
+      <form.Field name="arrival" validators={{ onSubmit: ({ value }) => validateLocalDateTime(value, "ankomsttid", originalArrival(originalEffectiveAt)) }}>
         {(field) => <DateTimeField field={field} label="Ankom" />}
       </form.Field>
     </div>

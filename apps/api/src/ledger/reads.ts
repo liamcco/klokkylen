@@ -55,7 +55,7 @@ export async function currentBalances(db: LedgerReader, productIds: string[]) {
     : [];
   return new Map(productIds.map((id): [string, Running] => {
     const row = rows.find(({ productId }) => productId === id);
-    return [id, row ? { balance: row.quantity, averageCostMinor: row.averageCostMinor } : emptyRunning];
+    return [id, row ? { balance: row.quantity, averageCostMinor: row.averageCostMinor, averageCostKnown: row.averageCostKnown } : emptyRunning];
   }));
 }
 
@@ -65,7 +65,7 @@ export async function currentBalances(db: LedgerReader, productIds: string[]) {
  */
 export function lastMovementAsOf(productId: SQLWrapper, at: SQLWrapper) {
   return sql`
-    select last_movement.balance_after, last_movement.average_cost_after_minor
+    select last_movement.balance_after, last_movement.average_cost_after_minor, last_movement.average_cost_known_after
     from ${stockMovements} last_movement
     where last_movement.product_id = ${productId} and last_movement.effective_at <= ${at}
     order by last_movement.effective_at desc, last_movement.precedence desc, last_movement.recorded_at desc,
@@ -78,6 +78,7 @@ export function lastMovementAsOf(productId: SQLWrapper, at: SQLWrapper) {
 export async function balanceAt(db: LedgerReader, productId: string, at: Date): Promise<Running> {
   const [last] = await db.select({
     balance: stockMovements.balanceAfter, averageCostMinor: stockMovements.averageCostAfterMinor,
+    averageCostKnown: stockMovements.averageCostKnownAfter,
   }).from(stockMovements)
     .where(and(eq(stockMovements.productId, productId), lte(stockMovements.effectiveAt, at)))
     .orderBy(...ledgerOrder.map((column) => desc(column)))
@@ -96,8 +97,7 @@ export async function bottleRemainingAt(db: LedgerReader, bottleId: string, at: 
 
 /** Bottles on hand at a record's time. Count review also exposes negative fills so they can be reconciled. */
 export function bottlesAt(db: LedgerReader, at: Date | null, view: "blind-count" | "count-review" | "write-off" = "count-review") {
-  const time = at ? sql`${at.toISOString()}::timestamptz` : sql`statement_timestamp()`;
-  const precedence = view === "write-off" ? 0 : 1;
+  const time = at ? sql`least(${at.toISOString()}::timestamptz, statement_timestamp())` : sql`statement_timestamp()`;
   return db.select({
     bottleId: liquorBottles.id,
     productId: liquorBottles.productId,
@@ -113,7 +113,7 @@ export function bottlesAt(db: LedgerReader, at: Date | null, view: "blind-count"
       select movement.bottle_remaining_after_ml
       from ${stockMovements} movement
       where movement.bottle_id = ${liquorBottles.id}
-        and (movement.effective_at, movement.precedence) <= (${time}, ${precedence}::smallint)
+        and movement.effective_at <= ${time}
       order by movement.effective_at desc, movement.precedence desc, movement.recorded_at desc,
         movement.record_id desc, movement.sequence desc
       limit 1

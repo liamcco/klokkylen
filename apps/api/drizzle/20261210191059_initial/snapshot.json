@@ -2,7 +2,7 @@
   "type": "base",
   "version": "10",
   "dialect": "postgres",
-  "id": "61e08811-448b-4fd9-9b95-53f50d5f4456",
+  "id": "baa504b6-4485-424c-bf1d-c45ba2e39cee",
   "prevIds": [
     "00000000-0000-0000-0000-000000000000"
   ],
@@ -588,6 +588,26 @@
         "n|tbl|klokkylen.empty_reports",
         "n|sch|klokkylen",
         "n|col|klokkylen.empty_reports.product_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "klokkylen",
+        "inventory_operations",
+        "inventory_operations_expires_idx"
+      ],
+      "writes": [
+        "s|idx|klokkylen.inventory_operations_expires_idx",
+        "n|idx|klokkylen.inventory_operations_expires_idx",
+        "e|idx|klokkylen.inventory_operations_expires_idx",
+        "n|rel|klokkylen.inventory_operations_expires_idx"
+      ],
+      "reads": [
+        "n|tbl|klokkylen.inventory_operations",
+        "n|sch|klokkylen",
+        "n|col|klokkylen.inventory_operations.expires_at"
       ]
     },
     {
@@ -2253,6 +2273,19 @@
     },
     {
       "schema": "klokkylen",
+      "table": "inventory_operations",
+      "name": "expires_at",
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "clock_timestamp() + interval '24 hours'",
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
       "table": "liquor_bottles",
       "name": "id",
       "type": "uuid",
@@ -2425,6 +2458,19 @@
       "table": "product_balances",
       "name": "average_cost_minor",
       "type": "numeric",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "product_balances",
+      "name": "average_cost_known",
+      "type": "boolean",
       "typeSchema": null,
       "notNull": true,
       "dimensions": 0,
@@ -3410,6 +3456,19 @@
     },
     {
       "schema": "klokkylen",
+      "table": "stock_movements",
+      "name": "average_cost_known_after",
+      "type": "boolean",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "entityType": "columns"
+    },
+    {
+      "schema": "klokkylen",
       "table": "suppliers",
       "name": "id",
       "type": "uuid",
@@ -3607,6 +3666,26 @@
       ],
       "isUnique": true,
       "where": "\"count_id\" is null and \"superseded_at\" is null",
+      "with": "",
+      "method": "btree",
+      "entityType": "indexes"
+    },
+    {
+      "schema": "klokkylen",
+      "table": "inventory_operations",
+      "name": "inventory_operations_expires_idx",
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "expires_at",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
       "with": "",
       "method": "btree",
       "entityType": "indexes"
@@ -4854,15 +4933,8 @@
     {
       "schema": "klokkylen",
       "table": "products",
-      "name": "products_par_level_above_min",
-      "value": "\"par_level\" > coalesce(\"min_level\", 0)",
-      "entityType": "checks"
-    },
-    {
-      "schema": "klokkylen",
-      "table": "products",
-      "name": "products_levels_on_units",
-      "value": "(\"min_level\" is null and \"par_level\" is null) or \"kind\" = 'unit'",
+      "name": "products_nonnegative_par_level",
+      "value": "\"par_level\" >= 0",
       "entityType": "checks"
     },
     {
@@ -4960,14 +5032,14 @@
       "schema": "klokkylen",
       "table": "records",
       "name": "records_effective_not_after_recorded",
-      "value": "\"effective_at\" <= \"recorded_at\"",
+      "value": "\"kind\" = 'price' or \"effective_at\" <= \"recorded_at\"",
       "entityType": "checks"
     },
     {
       "schema": "klokkylen",
       "table": "records",
       "name": "records_backdating_reason",
-      "value": "\"effective_at\" >= \"recorded_at\" - interval '168 hours'\n    or \"backdating_reason\" is not null",
+      "value": "\"kind\" = 'price' or \"effective_at\" >= \"recorded_at\" - interval '168 hours'\n    or \"backdating_reason\" is not null",
       "entityType": "checks"
     },
     {

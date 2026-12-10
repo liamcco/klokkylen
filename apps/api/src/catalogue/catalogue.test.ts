@@ -1,4 +1,4 @@
-import { afterAll, expect, test } from "bun:test";
+import { afterAll, expect, setSystemTime, test } from "bun:test";
 import postgres from "postgres";
 import { createApp } from "../app";
 import { signedInAsAdmin } from "../auth/test-access";
@@ -305,4 +305,44 @@ integrationTest("saves optional catalogue descriptions and product links and pre
   expect(drink).not.toHaveProperty("expectedStock");
   expect((await request(path, "PUT", { ...product, description: null, productUrl: null })).status).toBe(200);
   expect(await (await request(search)).json()).toMatchObject({ products: [{ id, description: null, productUrl: null }] });
+});
+
+integrationTest("concurrent registration retries reuse the product and its initial price until the key expires", async () => {
+  const name = "Retried registration " + crypto.randomUUID();
+  const body = { ...sample, name, barcodes: [] };
+  const key = crypto.randomUUID();
+  const send = () => request("", "POST", body, key);
+  const [first, retry] = await Promise.all([send(), send()]);
+  expect([first.status, retry.status]).toEqual([201, 201]);
+  const saved = await first.json();
+  expect(await retry.json()).toEqual(saved);
+  expect((await request("", "POST", { ...body, name: name + " changed" }, key)).status).toBe(409);
+  const prices = await request(`/${saved.id}/prices`);
+  expect(await prices.json()).toMatchObject([{ amountMinor: sample.initialPrice.amountMinor }]);
+
+  // Move this fixture beyond the retry window without waiting for the server clock.
+  await client!`update klokkylen.inventory_operations set expires_at = clock_timestamp() - interval '1 second' where key = ${key}`;
+  const afterExpiry = await send();
+  expect(afterExpiry.status).toBe(201);
+  expect((await afterExpiry.json()).id).not.toBe(saved.id);
+});
+
+integrationTest("catalogue and fridge read the applicable Oslo price using PostgreSQL time", async () => {
+  const name = "Clock-safe price " + crypto.randomUUID();
+  const { today } = await (await request()).json();
+  const response = await request("", "POST", { ...sample, name, barcodes: [],
+    initialPrice: { effectiveDate: today, amountMinor: 2300 },
+  });
+  expect(response.status).toBe(201);
+  const { id } = await response.json();
+
+  setSystemTime(new Date("2000-01-01T00:00:00Z"));
+  try {
+    const catalogue = await (await request("?q=" + encodeURIComponent(name))).json();
+    expect(catalogue).toMatchObject({ today, products: [{ id, currentPriceMinor: 2300 }] });
+    const fridge = await (await request("/fridge")).json();
+    expect(fridge.find((product: { id: string }) => product.id === id)).toMatchObject({ currentPriceMinor: 2300 });
+  } finally {
+    setSystemTime();
+  }
 });

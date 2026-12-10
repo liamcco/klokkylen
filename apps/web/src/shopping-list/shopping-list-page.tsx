@@ -36,15 +36,16 @@ export function ShoppingListPage() {
 }
 
 function BelowMinimumRow({ drink }: { drink: BelowMinimumDrink }) {
+  const unit = drink.kind === "liquor" ? "ml" : "st";
   return <li className="flex flex-wrap items-center justify-between gap-3 py-4">
     <div className="min-w-0">
       <p className="font-medium wrap-anywhere">{drink.name}</p>
       <p className="text-sm text-muted-foreground">
-        Saldo {drink.balance}, miniminivå {drink.minLevel}{drink.parLevel !== null && `, påfyllningsnivå ${drink.parLevel}`}
+        Saldo {drink.balance} {unit}, miniminivå {drink.minLevel} {unit}{drink.parLevel !== null && `, påfyllningsnivå ${drink.parLevel} ${unit}`}
       </p>
     </div>
     {drink.suggestedQuantity !== null &&
-      <p className="text-sm font-medium tabular-nums">Köp {drink.suggestedQuantity} st</p>}
+      <p className="text-sm font-medium tabular-nums">{drink.suggestedQuantity > 0 ? `Köp ${drink.suggestedQuantity} ${unit}` : "Påfyllningsnivån är uppnådd"}</p>}
   </li>;
 }
 

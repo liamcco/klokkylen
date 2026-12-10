@@ -5,6 +5,7 @@ import { historyQueryKey } from "~/history/api";
 import { liquorProductsQuery } from "~/liquor/api";
 import { pendingReportsQuery } from "~/reports/api";
 import { stockCountsQuery } from "~/stock-counts/api";
+import { shoppingListQuery } from "~/shopping-list/api";
 import { valuationQuery } from "~/valuation/api";
 
 export async function refreshInventory(queryClient: QueryClient) {
@@ -18,5 +19,6 @@ export async function refreshInventory(queryClient: QueryClient) {
     liquorProductsQuery.queryKey,
     historyQueryKey,
     valuationQuery.queryKey,
+    shoppingListQuery.queryKey,
   ].map((queryKey) => queryClient.invalidateQueries({ queryKey })));
 }

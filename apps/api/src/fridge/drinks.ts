@@ -1,7 +1,7 @@
 import { and, asc, eq, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { stockAvailability, type FridgeDrink } from "@klokkylen/contracts/catalogue";
-import { cataloguePriceAt } from "../catalogue/pricing";
+import { cataloguePriceNow } from "../catalogue/pricing";
 import { catalogueTags } from "../catalogue/queries";
 import { productBarcodes, products } from "../db/schema";
 import { drinkHeartFields } from "../hearts/hearts";
@@ -25,7 +25,7 @@ export async function readFridgeDrinks(db: PostgresJsDatabase, accountId: string
     alcoholByVolume: products.alcoholByVolume,
     imageUrl: products.imageUrl,
     tags: catalogueTags,
-    currentPriceMinor: cataloguePriceAt(new Date()),
+    currentPriceMinor: cataloguePriceNow(),
     balance: currentBalance(products.id),
     reportedEmpty: hasPendingReport,
     ...drinkHeartFields(accountId),

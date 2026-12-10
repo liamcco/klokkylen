@@ -34,7 +34,12 @@ export function stockPurchaseRoutes(db: PostgresJsDatabase | undefined) {
 
   routes.get("/", async (c) => c.json(await listStockPurchases(db)));
 
-  routes.get(stockPurchasePaths.detail, async (c) => c.json(await stockPurchaseDetails(db, recordId(c.req.param("id")))));
+  routes.get(stockPurchasePaths.detail, async (c) => {
+    const id = recordId(c.req.param("id"));
+    return c.json(await db.transaction((tx) => stockPurchaseDetails(tx, id), {
+      isolationLevel: "repeatable read", accessMode: "read only",
+    }));
+  });
 
   routes.post("/", async (c) => {
     const input = readStockPurchaseBody(await readBody(c));

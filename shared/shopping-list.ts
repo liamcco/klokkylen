@@ -1,6 +1,9 @@
+import type { ProductDetails } from "./catalogue";
+
 export type BelowMinimumDrink = {
   productId: string;
   name: string;
+  kind: ProductDetails["kind"];
   balance: number;
   minLevel: number;
   parLevel: number | null;

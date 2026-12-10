@@ -19,7 +19,7 @@ export type NewMovement = {
 };
 
 type Posted = {
-  quantity: number; unitCostMinor: number; balanceAfter: number; averageCostAfterMinor: number; bottleRemainingAfterMl: number | null;
+  quantity: number; unitCostMinor: number; balanceAfter: number; averageCostAfterMinor: number; averageCostKnownAfter: boolean; bottleRemainingAfterMl: number | null;
 };
 
 /** The product's running balance and, for liquor, each bottle's remaining ml, as the walk reaches a movement. */
@@ -34,7 +34,7 @@ function relativeTo(position: LedgerPosition, comparison: "<" | ">") {
 
 async function stateBefore(tx: InventoryTransaction, productId: string, position: LedgerPosition): Promise<ProductState> {
   const [last] = await tx.select({
-    balance: stockMovements.balanceAfter, averageCostMinor: stockMovements.averageCostAfterMinor,
+    balance: stockMovements.balanceAfter, averageCostMinor: stockMovements.averageCostAfterMinor, averageCostKnown: stockMovements.averageCostKnownAfter,
   }).from(stockMovements)
     .where(and(eq(stockMovements.productId, productId), relativeTo(position, "<")))
     .orderBy(...ledgerOrder.map((column) => desc(column)))
@@ -53,6 +53,7 @@ function movementsAfter(tx: InventoryTransaction, productId: string, position: L
     unitCostMinor: stockMovements.unitCostMinor,
     balanceAfter: stockMovements.balanceAfter,
     averageCostAfterMinor: stockMovements.averageCostAfterMinor,
+    averageCostKnownAfter: stockMovements.averageCostKnownAfter,
     bottleRemainingAfterMl: stockMovements.bottleRemainingAfterMl,
   }).from(stockMovements)
     .innerJoin(recordLines, eq(recordLines.id, stockMovements.recordLineId))
@@ -65,18 +66,19 @@ function movementsAfter(tx: InventoryTransaction, productId: string, position: L
 function derive(kind: PostingKind, line: StatedLine, state: ProductState, bottleId: string | null): Posted {
   const bottle = bottleId === null ? null : state.bottles.get(bottleId);
   if (bottle === undefined) throw new Error(`Bottle ${bottleId} does not belong to the movement's product.`);
-  const { quantity, unitCostMinor } = postingRules[kind].movement(line, state.running, bottle && { ...bottle });
+  const { quantity, unitCostMinor, costKnown = true } = postingRules[kind].movement(line, state.running, bottle && { ...bottle });
   if (bottle) bottle.remainingMl += quantity;
-  state.running = bottle ? liquorRunning(state.bottles.values()) : applyMovement(state.running, quantity, unitCostMinor);
+  state.running = bottle ? liquorRunning(state.bottles.values()) : applyMovement(state.running, quantity, unitCostMinor, costKnown);
   return {
     quantity, unitCostMinor, balanceAfter: state.running.balance, averageCostAfterMinor: state.running.averageCostMinor,
+    averageCostKnownAfter: state.running.averageCostKnown,
     bottleRemainingAfterMl: bottle?.remainingMl ?? null,
   };
 }
 
 function samePosted(a: Posted, b: Posted) {
   return a.quantity === b.quantity && a.unitCostMinor === b.unitCostMinor && a.balanceAfter === b.balanceAfter &&
-    a.averageCostAfterMinor === b.averageCostAfterMinor && a.bottleRemainingAfterMl === b.bottleRemainingAfterMl;
+    a.averageCostAfterMinor === b.averageCostAfterMinor && a.averageCostKnownAfter === b.averageCostKnownAfter && a.bottleRemainingAfterMl === b.bottleRemainingAfterMl;
 }
 
 /**
@@ -126,26 +128,28 @@ export async function repost(
     updates.push({ id: stored.id, ...posted });
   }
   if (updates.length) {
-    const values = sql.join(updates.map(({ id, quantity, unitCostMinor, balanceAfter, averageCostAfterMinor, bottleRemainingAfterMl }) =>
+    const values = sql.join(updates.map(({ id, quantity, unitCostMinor, balanceAfter, averageCostAfterMinor, averageCostKnownAfter, bottleRemainingAfterMl }) =>
       sql`(${id}::uuid, ${quantity}::integer, ${unitCostMinor}::numeric, ${balanceAfter}::integer, ${averageCostAfterMinor}::numeric,
-        ${bottleRemainingAfterMl}::integer)`), sql`, `);
+        ${averageCostKnownAfter}::boolean, ${bottleRemainingAfterMl}::integer)`), sql`, `);
     await tx.execute(sql`
       update ${stockMovements} set
         quantity = reposted.quantity,
         unit_cost_minor = reposted.unit_cost_minor,
         balance_after = reposted.balance_after,
         average_cost_after_minor = reposted.average_cost_after_minor,
+        average_cost_known_after = reposted.average_cost_known_after,
         bottle_remaining_after_ml = reposted.bottle_remaining_after_ml
-      from (values ${values}) as reposted (id, quantity, unit_cost_minor, balance_after, average_cost_after_minor, bottle_remaining_after_ml)
+      from (values ${values}) as reposted (id, quantity, unit_cost_minor, balance_after, average_cost_after_minor, average_cost_known_after, bottle_remaining_after_ml)
       where ${stockMovements.id} = reposted.id
     `);
   }
   if (!converged) {
     await tx.insert(productBalances)
-      .values({ productId, quantity: state.running.balance, averageCostMinor: state.running.averageCostMinor })
+      .values({ productId, quantity: state.running.balance, averageCostMinor: state.running.averageCostMinor,
+        averageCostKnown: state.running.averageCostKnown })
       .onConflictDoUpdate({
         target: productBalances.productId,
-        set: { quantity: sql`excluded.quantity`, averageCostMinor: sql`excluded.average_cost_minor` },
+        set: { quantity: sql`excluded.quantity`, averageCostMinor: sql`excluded.average_cost_minor`, averageCostKnown: sql`excluded.average_cost_known` },
       });
     await cacheBottleRemaining(tx, new Map([...touched].map((id) => [id, state.bottles.get(id)?.remainingMl ?? 0])));
   }

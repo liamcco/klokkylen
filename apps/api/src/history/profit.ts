@@ -7,7 +7,9 @@ export function estimatedProfitBetween(from: SQLWrapper, through: SQLWrapper) {
     with margins as (
       select case product.kind when 'unit' then 'drinks' else 'liquor' end as view,
         -shortfall.quantity::numeric as quantity,
-        case product.kind when 'unit' then -shortfall.quantity::numeric *
+        case
+          when product.kind = 'unit' and not shortfall.average_cost_known_after then null
+          when product.kind = 'unit' then -shortfall.quantity::numeric *
           ${sellingPriceAt(sql`product.id`, sql`shortfall.effective_at`)}
         else ${liquorValue(sql`-shortfall.quantity`, liquorSellingPriceAt(sql`product.id`, sql`shortfall.effective_at`))}
         end + shortfall.quantity * shortfall.unit_cost_minor as margin

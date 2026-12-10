@@ -88,12 +88,6 @@ export function readProduct(
   }
   const minLevel = readLevel(input.minLevel);
   const parLevel = readLevel(input.parLevel);
-  if (kind === "liquor" && (minLevel !== null || parLevel !== null)) {
-    throw new RequestError("Miniminivå och påfyllningsnivå gäller bara drycker som säljs per burk eller flaska.");
-  }
-  if (parLevel !== null && parLevel <= (minLevel ?? 0)) {
-    throw new RequestError("Påfyllningsnivån måste vara högre än miniminivån.");
-  }
   if (volumeMl !== null && (
     typeof volumeMl !== "number" || !Number.isInteger(volumeMl) || volumeMl < 1 || volumeMl > 2147483647
   )) {

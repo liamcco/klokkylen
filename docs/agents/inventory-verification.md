@@ -1,10 +1,9 @@
 # Inventory verification
 
-These PostgreSQL tests verify how inventory saves behave across retries and when effective times come from a device clock.
+Use a disposable, freshly migrated PostgreSQL database for database tests. Set `CATALOGUE_TEST_DATABASE_URL` and run `bun run test:db`.
 
-| Scenario | Reproducing test and observed result | Remaining work |
-| --- | --- | --- |
-| A create request commits and its response is lost | Stock purchase creation, stock count creation, voids, and grouped liquor actions persist the result with an `Idempotency-Key` UUID in the same transaction. The same account, operation, and payload get the original response. Reusing a key with different data returns `409`. | The web client keeps a pending key in tab session storage by request fingerprint until it receives a response that resolves the attempt. Repeating the same payload after success uses a fresh key. API callers that omit the header retain the original create behaviour. |
-| A device clock is ahead | `a client clock ahead of PostgreSQL saves a future count which does not yet affect current stock`. Händelser shows the saved Inventering immediately. Availability keeps using the previous observation until the effective time. | Decide which future effective times should be accepted and the tolerance for device skew. Apply the same rule to Nollinventering and saving so the preview and commit use the same time. |
+- Record writes accept an `Idempotency-Key` UUID. The same account, operation, and payload get the original response for 24 hours. Reusing an active key with another payload returns `409`. The key and result are committed in the same inventory transaction as the write. API callers may omit the header.
+- The web client keeps a pending key by request fingerprint until it receives a response that resolves the attempt. Repeating a successful command uses a fresh key.
+- Stock record time comes from PostgreSQL after taking the inventory lock. A device lead of up to five minutes is clamped to the recorded time. Larger leads are rejected. Price records use midnight in Oslo on the selected effective date and have a separate recorded time.
 
-Run the reproductions with `CATALOGUE_TEST_DATABASE_URL` set to a disposable, migrated PostgreSQL database and `bun test apps/api/src/stock-counts apps/api/src/stock-purchases`. The tests assert the current results so unrelated failures cannot be mistaken for evidence of either behaviour.
+For browser regressions, start the web app and API against a disposable database and sign in as an admin. From the repository root, attach `playwright-cli` to that browser session or open the local app in a new session and sign in there. Run `playwright-cli run-code "$(cat apps/web/browser-tests/new-waste.js)"` and `playwright-cli run-code "$(cat apps/web/browser-tests/redo-records.js)"`. The redo check creates and voids records in that database.

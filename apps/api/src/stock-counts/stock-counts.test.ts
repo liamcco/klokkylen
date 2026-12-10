@@ -124,6 +124,26 @@ integrationTest("at the same effective time a count overrides an Inköp saved af
   expect((await countDetails(counted.id)).items[0]).toMatchObject({ expectedQuantity: 24, difference: -18 });
 });
 
+integrationTest("write-offs at the count's time affect the difference only when saved before the count", async () => {
+  const beer = await register();
+  const at = minutesAgo(20);
+  const writeOff = (kind: "waste" | "representation", quantity: number) => request(`/${kind}`, "POST", {
+    effectiveAt: at, ...(kind === "waste" && { reason: "broken" }), lines: [{ productId: beer, quantity }],
+  });
+  await purchase(beer, at, 10, 1000);
+  const before = await writeOff("waste", 2);
+  expect(before.status).toBe(201);
+  const saved = await count([{ productId: beer, quantity: 7 }], at);
+  const after = await writeOff("representation", 3);
+  expect(after.status).toBe(201);
+  expect((await countDetails(saved.id)).items[0]).toMatchObject({ expectedQuantity: 8, difference: -1 });
+  expect(await balance(beer)).toBe(4);
+
+  expect((await voidRecord((await before.json()).id)).status).toBe(200);
+  expect((await countDetails(saved.id)).items[0]).toMatchObject({ expectedQuantity: 10, difference: -3 });
+  expect(await balance(beer)).toBe(4);
+});
+
 integrationTest("a full count needs every Zero check drink counted, and a partial count none", async () => {
   const counted = await register();
   const left = await register();
@@ -187,6 +207,28 @@ integrationTest("a count surplus is valued at the average cost, then Förvalt in
   await purchase(unknown, minutesAgo(60), 1, 700);
   expect((await countDetails(saved.id)).items.find(({ productId }) => productId === unknown))
     .toMatchObject({ expectedQuantity: 1, difference: 2, unitCostMinor: 700, openingStock: false, unknownCost: false });
+});
+
+integrationTest("unknown opening cost takes a later fallback while a known zero survives replay", async () => {
+  const beer = await register();
+  const at = minutesAgo(40);
+  const opening = await count([{ productId: beer, quantity: 2 }], at);
+  const unknown = await count([{ productId: beer, quantity: 3 }], minutesAgo(30));
+  expect(unknown.items[0]).toMatchObject({ difference: 1, unitCostMinor: 0, unknownCost: true });
+  const changed = await request(`/products/${beer}`, "PUT", {
+    name: "Count drink with default", kind: "unit", container: "can", shelf: "beer", barcodes: [], purchasePriceMinor: 900,
+  });
+  expect(changed.status).toBe(200);
+  const fallback = await count([{ productId: beer, quantity: 4 }], minutesAgo(20));
+  expect(fallback.items[0]).toMatchObject({ difference: 1, unitCostMinor: 900, unknownCost: false });
+  expect(fallback.movements[0]).toMatchObject({ averageCostAfterMinor: 225 });
+
+  const free = await purchase(beer, minutesAgo(50), 1, 0);
+  expect((await countDetails(opening.id)).items[0]).toMatchObject({ unitCostMinor: 0, unknownCost: false });
+  expect((await countDetails(fallback.id)).items[0]).toMatchObject({ unitCostMinor: 0, unknownCost: false });
+  expect((await voidRecord(free)).status).toBe(200);
+  expect((await countDetails(unknown.id)).items[0]).toMatchObject({ unitCostMinor: 0, unknownCost: true });
+  expect((await countDetails(fallback.id)).items[0]).toMatchObject({ unitCostMinor: 900, unknownCost: false });
 });
 
 integrationTest("a retried count returns the original result, and invalid counts are refused", async () => {

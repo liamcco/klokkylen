@@ -74,8 +74,8 @@ export function ProductForm({ product, draft, today, refresh, onSave, onCancel }
         container: isUnit ? data.container : null,
         volumeMl: volumeCl === null ? null : Math.round(volumeCl * 10),
         alcoholByVolume: readOptionalDecimal(data.abv, "en alkoholhalt", 2),
-        minLevel: isUnit && data.minLevel.trim() ? Number(data.minLevel) : null,
-        parLevel: isUnit && data.parLevel.trim() ? Number(data.parLevel) : null,
+        minLevel: data.minLevel.trim() ? Number(data.minLevel) : null,
+        parLevel: data.parLevel.trim() ? Number(data.parLevel) : null,
         imageUrl: data.imageUrl.trim() || null,
         productUrl: data.productUrl.trim() || null,
         barcodes: barcode ? [...data.barcodes, barcode] : data.barcodes,
@@ -84,10 +84,9 @@ export function ProductForm({ product, draft, today, refresh, onSave, onCancel }
         purchasePriceMinor: defaultPurchasePriceMinor === product?.purchasePriceMinor ? undefined : defaultPurchasePriceMinor,
       };
       if (!product) {
-        return catalogueRequest<{ id: string }>("", jsonRequest("POST", {
-          ...details,
-          initialPrice: readPriceFields({ amount: data.amount, effectiveDate: today }),
-        }));
+        const registration = { ...details, initialPrice: readPriceFields({ amount: data.amount, effectiveDate: today }) };
+        return submitInventoryOperation("product-registration", registration,
+          (request) => catalogueRequest<{ id: string }>("", request));
       }
       const saved = await catalogueRequest<{ id: string }>("/" + product.id, jsonRequest("PUT", details));
       // A changed price per shot is a new price record, effective today.
@@ -189,22 +188,18 @@ export function ProductForm({ product, draft, today, refresh, onSave, onCancel }
             {(field) => <FormInput field={field} label="Inköpspris (SEK)"
               control={{ inputMode: "decimal" }} />}
           </form.Field>
-          {isUnit && <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-2 gap-4">
             <form.Field name="minLevel" validators={{ onSubmit: ({ value }) => wholeNumber(value, 0, maxStockQuantity, false) }}>
-              {(field) => <FormInput field={field} label="Miniminivå (valfri)" descriptionId="min-level-hint"
+              {(field) => <FormInput field={field} label={isUnit ? "Miniminivå (valfri)" : "Miniminivå i ml (valfri)"} descriptionId="min-level-hint"
                 control={{ inputMode: "numeric" }}
                 description={<FieldDescription id="min-level-hint">Visas i Att köpa vid eller under nivån.</FieldDescription>} />}
             </form.Field>
-            <form.Field name="parLevel" validators={{ onSubmit: ({ value, fieldApi }) =>
-              wholeNumber(value, 1, maxStockQuantity, false) ??
-              (value.trim() && Number(value) <= Number(fieldApi.form.getFieldValue("minLevel") || 0)
-                ? "Påfyllningsnivån måste vara högre än miniminivån." : undefined)
-            }}>
-              {(field) => <FormInput field={field} label="Påfyllningsnivå (valfri)" descriptionId="par-level-hint"
+            <form.Field name="parLevel" validators={{ onSubmit: ({ value }) => wholeNumber(value, 0, maxStockQuantity, false) }}>
+              {(field) => <FormInput field={field} label={isUnit ? "Påfyllningsnivå (valfri)" : "Påfyllningsnivå i ml (valfri)"} descriptionId="par-level-hint"
                 control={{ inputMode: "numeric" }}
                 description={<FieldDescription id="par-level-hint">Föreslagen mängd att köpa är nivån minus saldot.</FieldDescription>} />}
             </form.Field>
-          </div>}
+          </div>
           <form.Field name="imageUrl" validators={{ onSubmit: ({ value }) =>
             value === product?.imageUrl && imageSource === productImageSource(product.kind, product.alcoholByVolume)
               ? undefined : urlError(value, imageSource),

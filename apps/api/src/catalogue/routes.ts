@@ -12,10 +12,9 @@ import { defaultPourMl } from "@klokkylen/contracts/catalogue";
 import { parsePriceBody } from "@klokkylen/contracts/price-wire";
 import { readProduct } from "./input";
 import { lookupBarcode } from "./open-food-facts";
-import { cataloguePriceAt } from "./pricing";
+import { cataloguePriceNow } from "./pricing";
 import { catalogueTags } from "./queries";
 
-const osloDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Oslo", dateStyle: "short" });
 
 async function assignTags(db: PostgresJsDatabase, productId: string, entries: (typeof tags.$inferInsert)[]) {
   if (!entries.length) return;
@@ -64,14 +63,13 @@ export function catalogueRoutes(db: PostgresJsDatabase | undefined) {
   });
 
   routes.get("/", async (c) => {
-    const now = new Date();
-    const today = osloDate.format(now);
     const search = c.req.query("q")?.trim();
     const query = search ? readText(search, "Search", 160) : "";
     const matchingBarcode = db.select({ productId: productBarcodes.productId })
       .from(productBarcodes).where(eq(productBarcodes.barcode, query));
     const { defaultPurchasePriceMinor, ...productColumns } = getColumns(products);
     const result = await db.select({
+      catalogueDay: sql<string>`(statement_timestamp() at time zone 'Europe/Oslo')::date::text`,
       ...productColumns,
       purchasePriceMinor: defaultPurchasePriceMinor,
       pourMl: sql<number | null>`case when ${products.kind} = 'liquor' then coalesce(${products.pourMl}, ${defaultPourMl}) end`,
@@ -80,12 +78,15 @@ export function catalogueRoutes(db: PostgresJsDatabase | undefined) {
         where ${productBarcodes.productId} = ${products.id} order by ${productBarcodes.barcode}
       )`,
       tags: catalogueTags,
-      currentPriceMinor: cataloguePriceAt(now),
+      currentPriceMinor: cataloguePriceNow(),
       expectedStock: sql<number | null>`case when ${products.kind} = 'unit' then ${currentBalance(products.id)} end`,
     }).from(products)
       .where(query ? sql`strpos(lower(${products.name}), lower(${query})) > 0 or ${products.id} in (${matchingBarcode})` : undefined)
       .orderBy(asc(sql`lower(${products.name})`), asc(products.id));
-    return c.json({ products: result, today });
+    const today = result[0]?.catalogueDay ?? (await db.execute<{ today: string }>(sql`
+      select (statement_timestamp() at time zone 'Europe/Oslo')::date::text as today
+    `))[0]!.today;
+    return c.json({ products: result.map(({ catalogueDay: _, ...product }) => product), today });
   });
 
   routes.post("/", async (c) => {
@@ -95,7 +96,10 @@ export function catalogueRoutes(db: PostgresJsDatabase | undefined) {
     const initialPrice = body.initialPrice === undefined || body.initialPrice === null ? null : parsePriceBody(body.initialPrice);
     if (initialPrice && "error" in initialPrice) throw new RequestError(initialPrice.error);
     if (details.kind === "unit" && !initialPrice) throw new RequestError("Enter a valid selling price in SEK.");
-    const product = await withInventoryTransaction(db, async (tx) => {
+    const operation = inventoryOperation(c.req.header("Idempotency-Key"), accountId, "product-registration", {
+      ...details, barcodes, tagEntries, initialPrice: initialPrice?.value ?? null,
+    });
+    const product = await withInventoryOperation(db, operation, async (tx) => {
       const [product] = await tx.insert(products).values(details).returning();
       if (!product) throw new Error("Product insert returned no record.");
       if (barcodes.length) {
@@ -104,9 +108,9 @@ export function catalogueRoutes(db: PostgresJsDatabase | undefined) {
       if (initialPrice) await savePrice(tx, { productId: product.id, ...initialPrice.value, accountId });
       await tx.insert(catalogueChanges).values({ productId: product.id, action: "register", accountId });
       await assignTags(tx, product.id, tagEntries);
-      return product;
+      return { id: product.id };
     });
-    return c.json({ id: product.id }, 201);
+    return c.json(product, 201);
   });
 
   routes.put("/:id", async (c) => {

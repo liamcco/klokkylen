@@ -1,32 +1,49 @@
 import { useQuery } from "@tanstack/react-query";
-import { getRouteApi, Link } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
+import { useState } from "react";
 import type { Product } from "@klokkylen/contracts/catalogue";
-import { inventoryViewLabels, inventoryViews } from "@klokkylen/contracts/valuation";
 import { productsQuery } from "~/catalogue/api";
 import { LiquorPage } from "~/liquor/liquor-page";
 import { pageQueryRefresh } from "~/shared/page-query";
 import { Alert, AlertDescription, AlertTitle } from "~/shared/ui/alert";
 import { Badge } from "~/shared/ui/badge";
-import { Button, buttonVariants } from "~/shared/ui/button";
+import { Button } from "~/shared/ui/button";
+import { AppDialog } from "~/shared/ui/dialog";
+import { CountForm } from "~/stock-counts/count-form";
+import { StockPurchaseForm } from "~/stock-purchases/stock-purchase-form";
 
-const stockRoute = getRouteApi("/admin/stock");
+type Creation = "count" | "stock-purchase";
 
 export function StockPage() {
-  const { view } = stockRoute.useSearch();
+  const navigate = useNavigate();
+  const [creating, setCreating] = useState<Creation | null>(null);
+  const products = useQuery(productsQuery);
+  const close = () => setCreating(null);
+  // A saved record opens in Händelser, where the log shows it with the rest.
+  const openRecord = (kind: Creation, id: string) => void navigate({ to: "/admin/records", search: { record: { kind, id } } });
+
   return <>
-    <header className="mb-6 flex flex-wrap items-center justify-between gap-4">
+    <header className="mb-6 grid gap-3 sm:flex sm:flex-wrap sm:items-center sm:justify-between">
       <h1>Lager</h1>
-      <nav aria-label="Lagertyp" className="flex gap-1 rounded-full bg-muted p-1">
-        {inventoryViews.map((option) => (
-          <Link key={option} to="/admin/stock" search={{ view: option }}
-            aria-current={view === option ? "true" : undefined}
-            className={buttonVariants({ size: "sm", variant: view === option ? "default" : "ghost" })}>
-            {inventoryViewLabels[option]}
-          </Link>
-        ))}
-      </nav>
+      <div className="grid grid-cols-2 gap-2 sm:flex">
+        <Button variant="outline" className="h-11" aria-haspopup="dialog" onClick={() => setCreating("count")}>Ny inventering</Button>
+        <Button className="h-11" aria-haspopup="dialog" onClick={() => setCreating("stock-purchase")}>Registrera inköp</Button>
+      </div>
     </header>
-    {view === "liquor" ? <LiquorPage /> : <DrinkOverview />}
+    <div className="grid gap-8">
+      <DrinkOverview />
+      <section aria-labelledby="stock-liquor">
+        <h2 id="stock-liquor" className="mb-2 text-lg font-semibold">Sprit</h2>
+        <LiquorPage />
+      </section>
+    </div>
+    <AppDialog open={creating !== null} onClose={close} wide title={creating === "count" ? "Ny inventering" : "Registrera inköp"}>
+      {!products.data && <p role="status">Läser in produktkatalogen…</p>}
+      {creating === "count" && products.data && <CountForm catalogue={products.data} onCancel={close}
+        onSave={(id) => openRecord("count", id)} />}
+      {creating === "stock-purchase" && products.data && <StockPurchaseForm catalogue={products.data} onCancel={close}
+        onSave={(id) => openRecord("stock-purchase", id)} />}
+    </AppDialog>
   </>;
 }
 

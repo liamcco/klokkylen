@@ -163,7 +163,7 @@ export function LiquorPage() {
       {present.map((product) => <LiquorRow key={product.id} product={product} levels={levelsOf(product.id)} onSelect={() => setSelectedId(product.id)} />)}
     </ul>}
     {previouslyStocked.length > 0 && <section aria-labelledby="previous-liquor-heading" className="mt-6">
-      <h2 id="previous-liquor-heading" className="mb-2 text-lg font-semibold">Tidigare i lager</h2>
+      <h3 id="previous-liquor-heading" className="mb-2 text-base font-semibold">Tidigare i lager</h3>
       <ul className="divide-y overflow-hidden rounded-xl border bg-card">
         {previouslyStocked.map((product) => <LiquorRow key={product.id} product={product} />)}
       </ul>

@@ -95,10 +95,6 @@ export function RecordsPage() {
   return <section className="grid gap-4" aria-labelledby="records-title">
     <header className="flex flex-wrap items-center justify-between gap-3">
       <h1 id="records-title">Händelser</h1>
-      <div className="flex gap-2">
-        <Button variant="outline" className="h-11" onClick={() => void navigate({ search: (previous) => ({ ...filtersOf(previous), draft: "count" }), resetScroll: false })}>Ny inventering</Button>
-        <Button className="h-11" onClick={() => void navigate({ search: (previous) => ({ ...filtersOf(previous), draft: "stock-purchase" }), resetScroll: false })}>Registrera inköp</Button>
-      </div>
     </header>
     <div>
       <RecordFilters key={filterReset} search={filters} onChange={changeFilters} searching={records.isPlaceholderData} />

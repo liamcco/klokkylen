@@ -69,6 +69,52 @@
     @apply bg-primary text-primary-foreground;
   }
 
+  .tab-bar {
+    @apply fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t bg-card/95 px-1 backdrop-blur;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  .tab-link {
+    @apply relative flex min-h-16 min-w-0 cursor-pointer flex-col items-center justify-center gap-0.5 pt-1.5 pb-1 text-[0.6875rem] leading-tight font-medium text-muted-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring;
+  }
+
+  .tab-link[aria-current] {
+    @apply text-primary;
+  }
+
+  .tab-indicator {
+    @apply relative flex h-8 w-14 items-center justify-center rounded-full motion-safe:transition-colors;
+  }
+
+  .tab-link[aria-current] .tab-indicator,
+  .tab-indicator[data-active] {
+    @apply bg-primary/15;
+  }
+
+  .tab-link:active .tab-indicator {
+    @apply bg-primary/10;
+  }
+
+  .tab-dot {
+    @apply absolute top-1 right-3.5 size-2 rounded-full bg-destructive ring-2 ring-card;
+  }
+
+  .side-link {
+    @apply flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium text-foreground/80 hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring;
+  }
+
+  .side-link[aria-current] {
+    @apply bg-primary/10 font-semibold text-primary;
+  }
+
+  .sheet-tile {
+    @apply flex min-h-14 items-center gap-3 rounded-xl border bg-background px-3 py-2 hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring;
+  }
+
+  .sheet-tile[aria-current] {
+    @apply border-primary bg-primary/10;
+  }
+
   [data-slot="field"] {
     @apply min-w-0 gap-1.5;
   }

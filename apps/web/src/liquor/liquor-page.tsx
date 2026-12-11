@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ChevronRight, History, ScanBarcode } from "lucide-react";
+import { ChevronRight, History } from "lucide-react";
 import { useState } from "react";
 import type { Product } from "@klokkylen/contracts/catalogue";
 import type { LiquorBottle, LiquorProduct } from "@klokkylen/contracts/liquor";
@@ -8,7 +8,7 @@ import { pageQueryRefresh } from "~/shared/page-query";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button, buttonVariants } from "~/shared/ui/button";
 import { AppDialog } from "~/shared/ui/dialog";
-import { ProductScanner } from "~/catalogue/product-scanner";
+import { productsQuery } from "~/catalogue/api";
 import { ProductArt } from "~/fridge/drink-art";
 import { liquorBottlesQuery, liquorProductsQuery } from "./api";
 import { EmptyForm, VoidForm } from "./forms";
@@ -25,7 +25,18 @@ function BottleCounts({ opened, unopened, remainingMl }: Pick<LiquorProduct, "op
   </span>;
 }
 
-function LiquorRow({ product, onSelect }: { product: LiquorProduct; onSelect?: () => void }) {
+type Levels = Pick<Product, "minLevel" | "parLevel">;
+
+function LevelsLine({ minLevel, parLevel }: Levels) {
+  if (minLevel === null && parLevel === null) return null;
+  return <span className="block text-sm text-muted-foreground tabular-nums">
+    {minLevel !== null && `Min ${formatCentilitres(minLevel)}`}
+    {minLevel !== null && parLevel !== null && " · "}
+    {parLevel !== null && `Påfyllning ${formatCentilitres(parLevel)}`}
+  </span>;
+}
+
+function LiquorRow({ product, levels, onSelect }: { product: LiquorProduct; levels?: Levels; onSelect?: () => void }) {
   const className = "flex w-full cursor-pointer items-center gap-3 p-4 text-left hover:bg-muted/70 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:p-5";
   const contents = <>
     <span className="flex h-14 w-10 shrink-0 items-end justify-center rounded-md bg-muted/70 p-1.5 text-[#865432]">
@@ -36,6 +47,7 @@ function LiquorRow({ product, onSelect }: { product: LiquorProduct; onSelect?: (
       {onSelect
         ? <BottleCounts opened={product.opened} unopened={product.unopened} remainingMl={product.remainingMl} />
         : <span className="block text-sm text-muted-foreground">Visa historik</span>}
+      {onSelect && levels && <LevelsLine {...levels} />}
     </span>
     <ChevronRight aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
   </>;
@@ -131,38 +143,16 @@ function LiquorDetail({ product, onClose }: { product: LiquorProduct; onClose: (
   </AppDialog>;
 }
 
-type ScannedLiquor = Pick<Product, "id" | "name" | "barcodes">;
-type LiquorDialog =
-  | { kind: "scan" }
-  | { kind: "detail"; id: string }
-  | { kind: "out-of-stock"; product: ScannedLiquor }
-  | { kind: "unknown"; barcode: string };
-
 export function LiquorPage() {
   const liquor = useQuery({ ...liquorProductsQuery, refetchInterval: pageQueryRefresh.refetchInterval });
+  const products = useQuery(productsQuery);
+  const levelsOf = (id: string) => products.data?.products.find((product) => product.id === id);
   const present = liquor.data?.filter(({ opened, unopened }) => opened + unopened > 0) ?? [];
   const previouslyStocked = liquor.data?.filter(({ opened, unopened, hasPastStock }) => hasPastStock && opened + unopened === 0) ?? [];
-  const [dialog, setDialog] = useState<LiquorDialog | null>(null);
-  const detail = dialog?.kind === "detail" ? liquor.data?.find(({ id }) => id === dialog.id) : undefined;
-  const closeDialog = () => setDialog(null);
-
-  function showBottles(product: ScannedLiquor) {
-    const inStock = present.some(({ id }) => id === product.id);
-    setDialog(inStock ? { kind: "detail", id: product.id } : { kind: "out-of-stock", product });
-  }
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const detail = liquor.data?.find(({ id }) => id === selectedId);
 
   return <>
-    <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
-      <h1>Sprit</h1>
-      <div className="flex flex-wrap items-center gap-3">
-        <Link to="/admin/records" search={{ liquor: true }} className="text-sm font-medium text-primary underline underline-offset-4">
-          Händelser
-        </Link>
-        <Button variant="outline" aria-haspopup="dialog" disabled={!liquor.data} onClick={() => setDialog({ kind: "scan" })}>
-          <ScanBarcode aria-hidden="true" /> Skanna
-        </Button>
-      </div>
-    </header>
     {liquor.isPending && <p role="status" className="text-sm text-muted-foreground">Läser in sprit…</p>}
     {liquor.isError && <Alert variant="destructive">
       <AlertTitle>{liquor.error.message}</AlertTitle>
@@ -170,7 +160,7 @@ export function LiquorPage() {
     </Alert>}
     {liquor.data && !present.length && <p className="text-sm text-muted-foreground">Inga spritflaskor i lager.</p>}
     {present.length > 0 && <ul className="divide-y overflow-hidden rounded-xl border bg-card">
-      {present.map((product) => <LiquorRow key={product.id} product={product} onSelect={() => setDialog({ kind: "detail", id: product.id })} />)}
+      {present.map((product) => <LiquorRow key={product.id} product={product} levels={levelsOf(product.id)} onSelect={() => setSelectedId(product.id)} />)}
     </ul>}
     {previouslyStocked.length > 0 && <section aria-labelledby="previous-liquor-heading" className="mt-6">
       <h2 id="previous-liquor-heading" className="mb-2 text-lg font-semibold">Tidigare i lager</h2>
@@ -178,29 +168,6 @@ export function LiquorPage() {
         {previouslyStocked.map((product) => <LiquorRow key={product.id} product={product} />)}
       </ul>
     </section>}
-    {dialog?.kind === "scan" && <ProductScanner accepts={(product) => product.kind === "liquor"}
-      rejection={(product) => `${product.name} säljs per burk eller flaska och finns inte här.`}
-      onDone={closeDialog} onScan={showBottles} onUnknown={(barcode) => setDialog({ kind: "unknown", barcode })} />}
-    {detail && <LiquorDetail key={detail.id} product={detail} onClose={closeDialog} />}
-    {dialog?.kind === "out-of-stock" && <AppDialog open centered onClose={closeDialog} title={dialog.product.name}
-      description="Inga flaskor i lager. Flaskor kommer in när du registrerar ett inköp.">
-      <div className="dialog-actions flex-wrap">
-        <LiquorHistoryLink productId={dialog.product.id} />
-        <Button type="button" variant="outline" onClick={closeDialog}>Avbryt</Button>
-        <Link to="/admin/records" className={buttonVariants()} search={dialog.product.barcodes[0]
-          ? { liquorBarcode: dialog.product.barcodes[0] } : { draft: "stock-purchase" }}>
-          Registrera inköp
-        </Link>
-      </div>
-    </AppDialog>}
-    {dialog?.kind === "unknown" && <AppDialog open onClose={closeDialog} title="Okänd streckkod"
-      description="Du kan lägga till spritprodukten när du registrerar inköpet.">
-      <div className="dialog-actions">
-        <Button type="button" variant="outline" onClick={closeDialog}>Avbryt</Button>
-        <Link to="/admin/records" search={{ liquorBarcode: dialog.barcode }} className={buttonVariants()}>
-          Registrera inköp
-        </Link>
-      </div>
-    </AppDialog>}
+    {detail && <LiquorDetail key={detail.id} product={detail} onClose={() => setSelectedId(null)} />}
   </>;
 }

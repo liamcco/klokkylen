@@ -21,8 +21,8 @@ const adminNavLinks = [
   { to: "/admin/write-offs", label: "Svinn och representation", search: { kind: "waste" } },
   { to: "/admin/reports", label: "Rapporterat som slut" },
   { to: "/admin/shopping-list", label: "Att köpa" },
-  { to: "/admin/liquor", label: "Sprit" },
-  { to: "/admin/inventory", label: "Lager", search: (search: Record<string, unknown>) => readInventorySearch({ view: search.view }) },
+  { to: "/admin/stock", label: "Lager", search: (search: Record<string, unknown>) => ({ view: search.view === "liquor" ? "liquor" as const : "drinks" as const }) },
+  { to: "/admin/inventory", label: "Statistik", search: (search: Record<string, unknown>) => readInventorySearch({ view: search.view }) },
 ] as const;
 const navActiveOptions = { exact: true, includeSearch: false };
 

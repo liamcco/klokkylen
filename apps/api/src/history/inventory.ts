@@ -5,6 +5,7 @@ import { defaultLiquorSellingPriceMinor } from "@klokkylen/contracts/catalogue";
 import { sellingPriceAt } from "../catalogue/pricing";
 import { inventoryFigures, liquorValue, standardDrinks } from "../valuation/figures";
 import { estimatedProfitBetween } from "./profit";
+import { topSellersBetween } from "./top-sellers";
 
 function bucketAt(at: SQLWrapper, range: HistoryRange) {
   // Round up to a timestamp that Lagervärde can read without losing the last movement's microseconds.
@@ -161,7 +162,8 @@ export async function inventoryHistory(db: PostgresJsDatabase, range: HistoryRan
     )
     select to_jsonb(starts_at) as "from", to_jsonb(ends_at) as through,
       (select jsonb_agg(to_jsonb(points) order by at) from points) as points,
-      (${estimatedProfitBetween(sql`bounds.starts_at`, sql`bounds.ends_at`)}) as "estimatedProfit"
+      (${estimatedProfitBetween(sql`bounds.starts_at`, sql`bounds.ends_at`)}) as "estimatedProfit",
+      (${topSellersBetween(sql`bounds.starts_at`, sql`bounds.ends_at`)}) as "topSellers"
     from bounds
   `);
   if (!history) throw new Error("History query returned no record.");

@@ -19,6 +19,7 @@ import { Route as AdminRecordsRouteImport } from "./routes/admin.records";
 import { Route as AdminReportsRouteImport } from "./routes/admin.reports";
 import { Route as AdminShipmentsRouteImport } from "./routes/admin.shipments";
 import { Route as AdminShoppingListRouteImport } from "./routes/admin.shopping-list";
+import { Route as AdminStockRouteImport } from "./routes/admin.stock";
 import { Route as AdminStockCountsRouteImport } from "./routes/admin.stock-counts";
 import { Route as AdminStockPurchasesRouteImport } from "./routes/admin.stock-purchases";
 import { Route as AdminValuationRouteImport } from "./routes/admin.valuation";
@@ -74,6 +75,11 @@ const AdminShoppingListRoute = AdminShoppingListRouteImport.update({
   path: "/shopping-list",
   getParentRoute: () => AdminRoute,
 } as any);
+const AdminStockRoute = AdminStockRouteImport.update({
+  id: "/stock",
+  path: "/stock",
+  getParentRoute: () => AdminRoute,
+} as any);
 const AdminStockCountsRoute = AdminStockCountsRouteImport.update({
   id: "/stock-counts",
   path: "/stock-counts",
@@ -106,6 +112,7 @@ export interface FileRoutesByFullPath {
   "/admin/reports": typeof AdminReportsRoute;
   "/admin/shipments": typeof AdminShipmentsRoute;
   "/admin/shopping-list": typeof AdminShoppingListRoute;
+  "/admin/stock": typeof AdminStockRoute;
   "/admin/stock-counts": typeof AdminStockCountsRoute;
   "/admin/stock-purchases": typeof AdminStockPurchasesRoute;
   "/admin/valuation": typeof AdminValuationRoute;
@@ -122,6 +129,7 @@ export interface FileRoutesByTo {
   "/admin/reports": typeof AdminReportsRoute;
   "/admin/shipments": typeof AdminShipmentsRoute;
   "/admin/shopping-list": typeof AdminShoppingListRoute;
+  "/admin/stock": typeof AdminStockRoute;
   "/admin/stock-counts": typeof AdminStockCountsRoute;
   "/admin/stock-purchases": typeof AdminStockPurchasesRoute;
   "/admin/valuation": typeof AdminValuationRoute;
@@ -139,6 +147,7 @@ export interface FileRoutesById {
   "/admin/reports": typeof AdminReportsRoute;
   "/admin/shipments": typeof AdminShipmentsRoute;
   "/admin/shopping-list": typeof AdminShoppingListRoute;
+  "/admin/stock": typeof AdminStockRoute;
   "/admin/stock-counts": typeof AdminStockCountsRoute;
   "/admin/stock-purchases": typeof AdminStockPurchasesRoute;
   "/admin/valuation": typeof AdminValuationRoute;
@@ -157,6 +166,7 @@ export interface FileRouteTypes {
     | "/admin/reports"
     | "/admin/shipments"
     | "/admin/shopping-list"
+    | "/admin/stock"
     | "/admin/stock-counts"
     | "/admin/stock-purchases"
     | "/admin/valuation"
@@ -173,6 +183,7 @@ export interface FileRouteTypes {
     | "/admin/reports"
     | "/admin/shipments"
     | "/admin/shopping-list"
+    | "/admin/stock"
     | "/admin/stock-counts"
     | "/admin/stock-purchases"
     | "/admin/valuation"
@@ -189,6 +200,7 @@ export interface FileRouteTypes {
     | "/admin/reports"
     | "/admin/shipments"
     | "/admin/shopping-list"
+    | "/admin/stock"
     | "/admin/stock-counts"
     | "/admin/stock-purchases"
     | "/admin/valuation"
@@ -272,6 +284,13 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof AdminShoppingListRouteImport;
       parentRoute: typeof AdminRoute;
     };
+    "/admin/stock": {
+      id: "/admin/stock";
+      path: "/stock";
+      fullPath: "/admin/stock";
+      preLoaderRoute: typeof AdminStockRouteImport;
+      parentRoute: typeof AdminRoute;
+    };
     "/admin/stock-counts": {
       id: "/admin/stock-counts";
       path: "/stock-counts";
@@ -312,6 +331,7 @@ interface AdminRouteChildren {
   AdminReportsRoute: typeof AdminReportsRoute;
   AdminShipmentsRoute: typeof AdminShipmentsRoute;
   AdminShoppingListRoute: typeof AdminShoppingListRoute;
+  AdminStockRoute: typeof AdminStockRoute;
   AdminStockCountsRoute: typeof AdminStockCountsRoute;
   AdminStockPurchasesRoute: typeof AdminStockPurchasesRoute;
   AdminValuationRoute: typeof AdminValuationRoute;
@@ -327,6 +347,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminReportsRoute: AdminReportsRoute,
   AdminShipmentsRoute: AdminShipmentsRoute,
   AdminShoppingListRoute: AdminShoppingListRoute,
+  AdminStockRoute: AdminStockRoute,
   AdminStockCountsRoute: AdminStockCountsRoute,
   AdminStockPurchasesRoute: AdminStockPurchasesRoute,
   AdminValuationRoute: AdminValuationRoute,

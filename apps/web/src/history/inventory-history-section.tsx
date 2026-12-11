@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { historyRangeLabels, type HistoryPoint, type HistoryRange } from "@klokkylen/contracts/history";
+import { historyRangeLabels, type HistoryPoint, type HistoryRange, type TopSeller } from "@klokkylen/contracts/history";
 import type { InventoryView } from "@klokkylen/contracts/valuation";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button, buttonVariants } from "~/shared/ui/button";
@@ -15,12 +15,35 @@ function formatUnrecordedSales(quantity: number, view: InventoryView) {
   return view === "liquor" ? `${(quantity / 10).toLocaleString("sv-SE")} cl` : `${quantity.toLocaleString("sv-SE")} drycker`;
 }
 
+function TopSellers({ sellers, view }: { sellers: TopSeller[]; view: InventoryView }) {
+  const most = sellers[0]?.quantity ?? 0;
+  return <section aria-labelledby="top-sellers" className="rounded-xl border bg-card p-4 sm:p-5">
+    <h3 id="top-sellers" className="font-semibold">Mest sålda</h3>
+    <p className="mb-3 text-sm text-muted-foreground">Det som saknats vid inventeringarna under perioden.</p>
+    {sellers.length === 0
+      ? <p className="text-sm text-muted-foreground">Ingen försäljning under perioden.</p>
+      : <ol className="grid gap-3">
+        {sellers.map(({ productId, name, quantity }, index) => <li key={productId} className="grid gap-1">
+          <div className="flex items-baseline gap-3">
+            <span aria-hidden="true" className="w-5 shrink-0 text-sm text-muted-foreground tabular-nums">{index + 1}</span>
+            <span className="min-w-0 flex-1 font-medium wrap-anywhere">{name}</span>
+            <span className="shrink-0 font-semibold tabular-nums">{formatUnrecordedSales(quantity, view)}</span>
+          </div>
+          <div aria-hidden="true" className="ml-8 h-1.5 overflow-hidden rounded-full bg-muted">
+            <div className="h-full rounded-full bg-primary" style={{ width: `${Math.max(quantity / most, 0.02) * 100}%` }} />
+          </div>
+        </li>)}
+      </ol>}
+  </section>;
+}
+
 export function InventoryHistorySection({ range, view }: { range: HistoryRange; view: InventoryView }) {
   const [selectedAt, setSelectedAt] = useState<string | null>(null);
   const history = useQuery({ ...inventoryHistoryQuery(range), placeholderData: keepPreviousData });
   const changingRange = history.isPlaceholderData;
   const selected = history.data?.points.find(({ at, hasEvent }) => hasEvent && at === selectedAt);
   const profit = history.data?.estimatedProfit[view];
+  const topSellers = history.data?.topSellers[view];
 
   function selectPoint({ at }: HistoryPoint) {
     setSelectedAt((current) => current === at ? null : at);
@@ -59,6 +82,7 @@ export function InventoryHistorySection({ range, view }: { range: HistoryRange; 
           {formatUnrecordedSales(profit.unvalued, view)} saknar försäljningspris.
         </p>}
       </section>}
+      {topSellers && <TopSellers sellers={topSellers} view={view} />}
       <HistoryChart kind="value" view={view} history={history.data} selected={selected} onSelect={selectPoint} />
       <HistoryChart kind="stock" view={view} history={history.data} selected={selected} onSelect={selectPoint} />
     </div>}

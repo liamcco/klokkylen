@@ -37,6 +37,15 @@ export type InventoryHistory = {
   through: string;
   points: HistoryPoint[];
   estimatedProfit: Record<InventoryView, EstimatedProfit>;
+  /** The best sellers of the period, most sold first. */
+  topSellers: Record<InventoryView, TopSeller[]>;
+};
+
+export type TopSeller = {
+  productId: string;
+  name: string;
+  /** Unit drinks in units, liquor in millilitres. */
+  quantity: number;
 };
 
 export type EstimatedProfit = {

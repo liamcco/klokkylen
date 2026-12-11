@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import type { BelowMinimumDrink, WishedProduct } from "@klokkylen/contracts/shopping-list";
+import { formatCentilitres } from "~/liquor/format";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Button } from "~/shared/ui/button";
 import { wishRequest } from "~/wishes/api";
@@ -15,14 +17,7 @@ export function ShoppingListPage() {
       <Button variant="link" onClick={() => void list.refetch()}>Försök igen</Button>
     </Alert>}
     {list.data && <div className="grid gap-8">
-      <section aria-labelledby="below-minimum">
-        <h2 id="below-minimum" className="mb-3">Under miniminivå</h2>
-        {list.data.belowMinimum.length === 0
-          ? <p role="status" className="text-sm text-muted-foreground">Inga drycker är på eller under sin miniminivå.</p>
-          : <ul className="divide-y rounded-xl border bg-card px-4 sm:px-5">
-            {list.data.belowMinimum.map((drink) => <BelowMinimumRow key={drink.productId} drink={drink} />)}
-          </ul>}
-      </section>
+      <BelowMinimumList drinks={list.data.belowMinimum} />
       <section aria-labelledby="wishes">
         <h2 id="wishes" className="mb-3">Önskemål</h2>
         {list.data.wishes.length === 0
@@ -35,17 +30,42 @@ export function ShoppingListPage() {
   </>;
 }
 
-function BelowMinimumRow({ drink }: { drink: BelowMinimumDrink }) {
-  const unit = drink.kind === "liquor" ? "ml" : "st";
-  return <li className="flex flex-wrap items-center justify-between gap-3 py-4">
-    <div className="min-w-0">
-      <p className="font-medium wrap-anywhere">{drink.name}</p>
-      <p className="text-sm text-muted-foreground">
-        Saldo {drink.balance} {unit}, miniminivå {drink.minLevel} {unit}{drink.parLevel !== null && `, påfyllningsnivå ${drink.parLevel} ${unit}`}
-      </p>
-    </div>
-    {drink.suggestedQuantity !== null &&
-      <p className="text-sm font-medium tabular-nums">{drink.suggestedQuantity > 0 ? `Köp ${drink.suggestedQuantity} ${unit}` : "Påfyllningsnivån är uppnådd"}</p>}
+/** A shopping checklist. Ticks live only in this page's state, so they reset on reload. */
+function BelowMinimumList({ drinks }: { drinks: BelowMinimumDrink[] }) {
+  const [done, setDone] = useState<ReadonlySet<string>>(new Set());
+  if (drinks.length === 0) return <p role="status" className="text-sm text-muted-foreground">Inga drycker är på eller under sin miniminivå.</p>;
+  const toggle = (id: string) => setDone((current) => {
+    const next = new Set(current);
+    if (!next.delete(id)) next.add(id);
+    return next;
+  });
+  const checked = drinks.filter(({ productId }) => done.has(productId)).length;
+  return <section aria-label="Att köpa" className="grid gap-2">
+    <p role="status" className="px-1 text-sm text-muted-foreground tabular-nums">{checked} av {drinks.length} klara</p>
+    <ul className="divide-y overflow-hidden rounded-xl border bg-card">
+      {drinks.map((drink) => <BelowMinimumRow key={drink.productId} drink={drink}
+        checked={done.has(drink.productId)} onToggle={() => toggle(drink.productId)} />)}
+    </ul>
+  </section>;
+}
+
+function BelowMinimumRow({ drink, checked, onToggle }: { drink: BelowMinimumDrink; checked: boolean; onToggle: () => void }) {
+  const liquor = drink.kind === "liquor";
+  const amount = (value: number) => liquor ? formatCentilitres(value) : `${value} st`;
+  return <li>
+    <label className={`flex min-h-16 cursor-pointer items-center gap-3 px-4 py-3 hover:bg-muted/55 has-focus-visible:bg-muted/55 sm:px-5 ${checked ? "text-muted-foreground" : ""}`}>
+      <input type="checkbox" checked={checked} onChange={onToggle} className="size-6 shrink-0 accent-primary" />
+      <span className="min-w-0 flex-1">
+        <span className={`block font-medium wrap-anywhere ${checked ? "line-through" : ""}`}>{drink.name}</span>
+        <span className="block text-sm text-muted-foreground tabular-nums">
+          Saldo {amount(drink.balance)}{drink.suggestedQuantity === null && ` · min ${amount(drink.minLevel)}`}
+        </span>
+      </span>
+      {drink.suggestedQuantity !== null &&
+        <span className={`shrink-0 text-right text-sm font-semibold tabular-nums ${checked ? "line-through" : ""}`}>
+          {drink.suggestedQuantity > 0 ? `Köp ${amount(drink.suggestedQuantity)}` : "Nivån uppnådd"}
+        </span>}
+    </label>
   </li>;
 }
 

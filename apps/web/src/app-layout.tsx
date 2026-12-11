@@ -19,7 +19,7 @@ const adminNavLinks = [
   { to: "/admin/products", label: "Produktkatalog" },
   { to: "/admin/records", label: "Händelser" },
   { to: "/admin/write-offs", label: "Svinn och representation", search: { kind: "waste" } },
-  { to: "/admin/reports", label: "Rapporter" },
+  { to: "/admin/reports", label: "Rapporterat som slut" },
   { to: "/admin/shopping-list", label: "Att köpa" },
   { to: "/admin/liquor", label: "Sprit" },
   { to: "/admin/inventory", label: "Lager", search: (search: Record<string, unknown>) => readInventorySearch({ view: search.view }) },

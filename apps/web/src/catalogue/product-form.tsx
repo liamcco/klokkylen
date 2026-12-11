@@ -190,14 +190,14 @@ export function ProductForm({ product, draft, today, refresh, onSave, onCancel }
           </form.Field>
           <div className="grid grid-cols-2 gap-4">
             <form.Field name="minLevel" validators={{ onSubmit: ({ value }) => wholeNumber(value, 0, maxStockQuantity, false) }}>
-              {(field) => <FormInput field={field} label={isUnit ? "Miniminivå (valfri)" : "Miniminivå i ml (valfri)"} descriptionId="min-level-hint"
+              {(field) => <FormInput field={field} label="Miniminivå (valfri)" descriptionId="min-level-hint"
                 control={{ inputMode: "numeric" }}
-                description={<FieldDescription id="min-level-hint">Visas i Att köpa vid eller under nivån.</FieldDescription>} />}
+                description={<FieldDescription id="min-level-hint">Visas i Att köpa vid eller under nivån.{!isUnit && " Anges i ml."}</FieldDescription>} />}
             </form.Field>
             <form.Field name="parLevel" validators={{ onSubmit: ({ value }) => wholeNumber(value, 0, maxStockQuantity, false) }}>
-              {(field) => <FormInput field={field} label={isUnit ? "Påfyllningsnivå (valfri)" : "Påfyllningsnivå i ml (valfri)"} descriptionId="par-level-hint"
+              {(field) => <FormInput field={field} label="Påfyllningsnivå (valfri)" descriptionId="par-level-hint"
                 control={{ inputMode: "numeric" }}
-                description={<FieldDescription id="par-level-hint">Föreslagen mängd att köpa är nivån minus saldot.</FieldDescription>} />}
+                description={<FieldDescription id="par-level-hint">Föreslagen mängd att köpa är nivån minus saldot.{!isUnit && " Anges i ml."}</FieldDescription>} />}
             </form.Field>
           </div>
           <form.Field name="imageUrl" validators={{ onSubmit: ({ value }) =>

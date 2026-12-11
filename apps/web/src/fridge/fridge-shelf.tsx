@@ -6,7 +6,7 @@ export function FridgeShelf<Item extends { id: string }>({ name, items, perPage,
   name: string;
   items: Item[];
   perPage: number;
-  emptyMessage: string;
+  emptyMessage?: string;
   renderItem: (item: Item, pageIndex: number) => ReactNode;
 }) {
   const headingId = useId();

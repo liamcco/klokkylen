@@ -17,6 +17,7 @@
     "db:check": "bun run --cwd apps/api db:check",
     "db:migrate": "bun --env-file=../../.env run --cwd apps/api db:migrate",
     "db:seed:demo": "bun apps/api/src/db/seed-demo.ts",
+    "db:seed:reference": "bun apps/api/src/db/seed-reference.ts",
     "vercel-build": "bun build apps/api/src/app.ts --target=node --outfile=apps/api/dist/vercel.mjs && bun run --cwd apps/web build"
   }
 }

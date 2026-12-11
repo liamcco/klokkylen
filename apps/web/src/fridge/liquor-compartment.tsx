@@ -36,7 +36,6 @@ export function LiquorCompartment({ view, perPage, admin }: {
 function LiquorStock({ view, perPage }: { view: "fridge" | "list"; perPage: number }) {
   const liquor = useQuery(liquorProductsQuery);
   const bottles = liquor.data?.filter(({ opened, unopened }) => opened + unopened > 0);
-  const emptyMessage = "Inga spritflaskor i lådan.";
 
   const status = (
     <>
@@ -55,7 +54,6 @@ function LiquorStock({ view, perPage }: { view: "fridge" | "list"; perPage: numb
       <section aria-labelledby="liquor-list" className="rounded-xl border bg-card px-4 py-3">
         <h2 id="liquor-list" className="text-sm font-semibold">Spritförråd</h2>
         {status}
-        {bottles?.length === 0 && <p className="py-2 text-sm text-muted-foreground">{emptyMessage}</p>}
         {!!bottles?.length && (
           <ul className="divide-y">
             {bottles.map((product) => (
@@ -78,7 +76,7 @@ function LiquorStock({ view, perPage }: { view: "fridge" | "list"; perPage: numb
       {bottles === undefined && <h2 className="px-1 text-sm font-semibold">Spritförråd</h2>}
       {status}
       {bottles && (
-        <FridgeShelf key={perPage} name="Spritförråd" items={bottles} perPage={perPage} emptyMessage={emptyMessage}
+        <FridgeShelf key={perPage} name="Spritförråd" items={bottles} perPage={perPage}
           renderItem={(product) => (
             <>
               <div className="fridge-art"><ProductArt container="bottle" imageUrl={product.imageUrl} className="h-full w-auto max-w-full" /></div>

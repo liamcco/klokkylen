@@ -127,7 +127,8 @@ export function FridgePage() {
                 <DrinkList id="sorted-drinks" title="Drycker" drinks={sortDrinks(query.data, sort)} onSelect={setSelected} />
               ) : shelves.map((shelf) => {
                 const drinks = query.data.filter((drink) => drink.shelf === shelf);
-                if (view === "fridge" && !drinks.length) return null;
+                // An empty fridge still shows its first shelf, so it does not look broken.
+                if (view === "fridge" && !drinks.length && (query.data.length > 0 || shelf !== shelves[0])) return null;
                 return view === "fridge" ? (
                   <FridgeShelf key={`${shelf}-${perPage}`} name={shelfLabels[shelf]} items={drinks} perPage={perPage}
                     emptyMessage="Inga drycker på den här hyllan."

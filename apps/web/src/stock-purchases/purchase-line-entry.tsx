@@ -25,7 +25,7 @@ type EntryProps = {
   onSave: (product: Product, quantity: string, unitPrice: string, exactNet: string) => void;
 } & (
   | { products: Product[]; product?: undefined }
-  | { product: Product; line?: LineDraft; atLimit: boolean; onEdit: () => void }
+  | { product: Product; line?: LineDraft; atLimit: boolean; onEdit?: () => void }
 );
 
 export function PurchaseLineEntry(props: EntryProps) {
@@ -77,7 +77,7 @@ export function PurchaseLineEntry(props: EntryProps) {
       {!exact && <form.Field name="unitPrice" validators={{ onSubmit: ({ value, fieldApi }) =>
         purchasePriceError(value, fieldApi.form.state.values.quantity, line && { ...line, exactNet: "" }),
       }}>
-        {(field) => <FormInput field={field} label={`Inköpspris per ${unit} (SEK)`}
+        {(field) => <FormInput field={field} label={`Inköpspris per ${unit}, exkl. pant (SEK)`}
           control={{ inputMode: "decimal", className: "h-11 tabular-nums", "aria-required": true }} />}
       </form.Field>}
     </div>

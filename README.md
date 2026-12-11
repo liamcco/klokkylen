@@ -18,7 +18,7 @@ Stop the API and web dev servers with Ctrl+C. To stop PostgreSQL and keep its da
 
 ### Sign-in
 
-Every page requires sign-in. Any signed-in CSK Hub member sees the fridge. Admins also get the liquor drawer, **Produktkatalog**, **Inventeringar och inköp**, **Sprit**, and **Lager**. The API enforces the same split. Hub makes a member an admin by putting `klokkyl_admin` in the `https://chalmerssangkor.se/claims/klokkylen-roles` UserInfo claim. Admins are active Hub administrators and current Sexmästeri members.
+Every page requires sign-in. Any signed-in CSK Hub member sees the fridge. Admins also get the liquor drawer, **Produktkatalog**, **Händelser**, **Sprit**, and **Lager**. The API enforces the same split. Hub makes a member an admin by putting `klokkyl_admin` in the `https://chalmerssangkor.se/claims/klokkylen-roles` UserInfo claim. Admins are active Hub administrators and current Sexmästeri members.
 
 With `NODE_ENV=development` and `KLOKKYLEN_LOCAL_SIGN_IN=true`, as in `.env.example`, the sign-in page offers **Lokal admin** and **Lokal medlem**. They create ordinary sessions for two local accounts, without CSK Hub. The API refuses to start in this mode unless `DATABASE_URL` points to the local development database. `POST /api/auth/dev/sign-in` with `{"role": "admin"}` or `{"role": "member"}` does the same from scripts.
 
@@ -30,15 +30,15 @@ The web app uses shadcn/ui with the Base UI Luma style. To add a component, run 
 
 Update `apps/api/src/db/schema.ts` and run `bun run db:generate --name=<migration-name>` to generate a migration. Check it with `bun run db:check` and apply it with `bun run db:migrate`. Migrations use `DATABASE_URL` from the environment or the local `.env` file.
 
-Open **Produktkatalog** from the home page or go to `/admin/products`. Price corrections record the prior amount and date, the reason, who made the correction, and the save time.
+Open **Produktkatalog** from the home page or go to `/admin/products`. Selling prices are saved as records; an incorrect price can be voided and entered again.
 
-Open **Inventeringar och inköp** from the home page or go to `/admin/stock-records`. Choose **Ny inventering** to record a count or **Registrera inköp** to record drinks CSK bought for stock at Klok. Admins who choose **Ny inventering** or **Gå med i inventering** at the same time share one draft. After finishing it, any admin can choose **Ångra slutförande** within two minutes to reopen the draft. Open any record to see the details and make corrections within the 30-day window.
+Open **Händelser** at `/admin/records` to see saved and voided records, filter them, inspect their movements and audit trail, or void a record. Choose **Ny inventering** or **Registrera inköp** to enter new records.
 
 Open **Lager** from the home page or go to `/admin/inventory` to see **Aktuellt lagervärde** and **Historik**.
 
-Open **Sprit** from the home page or go to `/admin/liquor`. Register **Ingångslager** and use **Öppna** and **Töm** from the grouped bottle counts. Open a bottle event in **Händelselogg** to see bottle history and make corrections such as **Ångra öppning** or **Ångra tömning**. Stock purchases create unopened liquor bottles automatically.
+Open **Sprit** from the home page or go to `/admin/liquor` to see and manage bottles. Bottle actions appear in **Händelser**.
 
-To run the inventory integration tests, apply the migrations to a disposable PostgreSQL database with `DATABASE_URL` pointing at it, then run `CATALOGUE_TEST_DATABASE_URL=<test-database-url> bun test`. The tests write sample inventory records.
+To run the inventory integration tests, apply the migrations to a disposable PostgreSQL database with `DATABASE_URL` pointing at it, then run `CATALOGUE_TEST_DATABASE_URL=<test-database-url> bun run test:db`. It refuses to run without the database URL. The tests write sample inventory records.
 
 ### Demo inventory
 
@@ -48,7 +48,7 @@ After applying the migrations to an empty demo database, run:
 DEMO_DATABASE_URL=postgres://user:password@localhost:5432/klokkylen_demo bun run db:seed:demo
 ```
 
-The seed runs in one transaction and requires an empty Klokkylen database. It generates the last 365 completed days in Oslo time, with opening stock and one or two stock counts per full calendar month. Counts can uncover extra stock or have a saved correction after a recount. Sales range from quiet weeks to busier weeks and two Friday parties. Stock purchases refill only drinks that are low or sold out, with a delay that lets several drinks run low at once. The liquor selection focuses on snaps and punsch, with individual bottle openings, emptyings, and corrections.
+The seed runs in one transaction and requires an empty Klokkylen database. It generates the last 365 completed days in Oslo time, with opening stock and one or two stock counts per full calendar month. Counts can uncover extra stock or be voided and entered again after a recount. Sales range from quiet weeks to busier weeks and two Friday parties. Stock purchases refill only drinks that are low or sold out, with a delay that lets several drinks run low at once. The liquor selection includes individual bottle openings, emptyings and estimated fill levels. The seed also includes waste, representation, backdated records and shopping levels.
 
 The [demo catalogue](apps/api/src/db/demo-catalogue.ts) links to the Systembolaget and ICA listings checked on 7 December 2026. It includes image URLs from the alcoholic drinks' Systembolaget detail pages. The seed uses the listed prices as a snapshot across the year, adds SEK 2 to each can's purchase cost, and rounds the selling price up to the next whole krona when needed. ICA lists its prices with pant included. The seed assumes SEK 2 pant per ICA can and subtracts it to get the drink cost. Liquor is tracked by bottle with a purchase cost.
 

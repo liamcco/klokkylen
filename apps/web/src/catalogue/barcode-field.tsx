@@ -1,6 +1,8 @@
-import { useRef } from "react";
-import { Barcode, Plus, X } from "lucide-react";
+import { useRef, useState } from "react";
+import { Barcode, Plus, ScanBarcode, X } from "lucide-react";
+import { BarcodeCamera } from "~/shared/ui/barcode-camera";
 import { Button } from "~/shared/ui/button";
+import { AppDialog } from "~/shared/ui/dialog";
 import { Field, FieldError, FieldLabel } from "~/shared/ui/field";
 import { Input } from "~/shared/ui/input";
 
@@ -20,6 +22,19 @@ export function BarcodeField({ barcodes, draft, error, onDraft, onError, onChang
   onChange: (barcodes: string[]) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
+  const [scanning, setScanning] = useState(false);
+  const scanned = useRef(false);
+  const rejected = useRef<string>(undefined);
+
+  function addScanned(barcode: string) {
+    const problem = barcodeProblem(barcode, barcodes);
+    if (problem) return problem;
+    scanned.current = true;
+    onError("");
+    onChange([...barcodes, barcode]);
+    setScanning(false);
+    requestAnimationFrame(() => input.current?.focus());
+  }
 
   function addBarcode() {
     const barcode = draft.trim();
@@ -67,7 +82,24 @@ export function BarcodeField({ barcodes, draft, error, onDraft, onError, onChang
           <Plus data-icon="inline-start" />
           Add
         </Button>
+        <Button type="button" variant="outline" aria-haspopup="dialog" onClick={() => { scanned.current = false; setScanning(true); }}>
+          <ScanBarcode data-icon="inline-start" />
+          Skanna
+        </Button>
       </div>
+      {scanning && <AppDialog open onClose={() => setScanning(false)} title="Skanna streckkod"
+        description="Rikta kameran mot streckkoden. Den läggs till så fort den känns igen.">
+        <BarcodeCamera onFrame={(barcode, { showError, stop }) => {
+          if (!barcode) { rejected.current = undefined; return; }
+          if (scanned.current || barcode === rejected.current) return;
+          const problem = addScanned(barcode);
+          if (problem) { rejected.current = barcode; showError(problem); }
+          else stop();
+        }} />
+        <div className="dialog-actions">
+          <Button type="button" variant="outline" className="h-11" onClick={() => setScanning(false)}>Avbryt</Button>
+        </div>
+      </AppDialog>}
       {error && <FieldError id="barcode-error">{error}</FieldError>}
       {barcodes.length > 0 && (
         <ul aria-label="Tillagda streckkoder" className="divide-y rounded-md border">

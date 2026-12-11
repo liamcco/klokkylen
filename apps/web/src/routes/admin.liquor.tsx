@@ -1,10 +1,5 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { liquorProductsQuery } from "~/liquor/api";
-import { LiquorPage } from "~/liquor/liquor-page";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/admin/liquor")({
-  loader: async ({ context: { queryClient, session } }) => {
-    if (session?.admin) await queryClient.ensureQueryData({ ...liquorProductsQuery, revalidateIfStale: true });
-  },
-  component: LiquorPage,
+  beforeLoad: () => { throw redirect({ to: "/admin/stock", search: { view: "liquor" }, replace: true }); },
 });

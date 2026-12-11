@@ -1,19 +1,7 @@
 import { queryOptions } from "@tanstack/react-query";
-import {
-  stockCountPaths,
-  stockCountDraftPaths as draftPaths,
-  type StockCountDraft,
-  type StockCountDraftEdit,
-  type StockCountDraftReview,
-  type CorrectStockCountBody,
-  type SaveStockCountBody,
-  type StockCountCorrectionResult,
-  type StockCountErrorCode,
-  type StockCountListItem,
-  type ZeroCheckDrink,
-} from "@klokkylen/contracts/stock-counts";
-import { isSavedStockCount, isStockCountDetail } from "@klokkylen/contracts/stock-count-wire";
-import { ApiError, apiRequest, jsonRequest } from "~/shared/api";
+import { stockCountPaths, type SaveStockCountBody, type StockCountErrorCode } from "@klokkylen/contracts/stock-counts";
+import { isCountableBottleList, isExpectedBottleList, isExpectedStockList, isStockCount, isStockCountList } from "@klokkylen/contracts/stock-count-wire";
+import { ApiError, apiRequest } from "~/shared/api";
 import { submitInventoryOperation } from "~/shared/inventory-operation";
 import { pageQueryRefresh } from "~/shared/page-query";
 
@@ -23,20 +11,15 @@ const messages: ReadonlyMap<string, string> = new Map<StockCountErrorCode, strin
   ["OPERATION_KEY_CONFLICT", "Sparförsöket matchar en tidigare begäran. Kontrollera inventeringen innan du försöker igen."],
   ["INVALID_INPUT", "Kontrollera inventeringens uppgifter och försök igen."],
   ["NOT_FOUND", "Inventeringen eller drycken finns inte."],
-  ["DRAFT_CHANGED", "Inventeringen har ändrats. Kontrollera de senaste uppgifterna."],
-  ["DRAFT_CLOSED", "Utkastet är avslutat."],
-  ["DRAFT_EXPIRED", "Utkastet har gått ut."],
-  ["DRAFT_REVIEW_REQUIRED", "Kontrollera nollinventeringen och nya inköp igen."],
-  ["DRAFT_UNDO_UNAVAILABLE", "Det går inte längre att ångra slutförandet."],
-  ["DRAFT_UNDO_AVAILABLE", "Ångra slutförandet för att ändra inventeringen."],
-  ["STALE_REVISION", "Inventeringen har ändrats. Stäng korrigeringen och öppna den igen."],
-  ["CORRECTION_WINDOW_CLOSED", "Inventeringar som är äldre än 30 dagar kan bara visas."],
-  ["OPENING_COST_CONFLICT", "Drycken har redan ett inköpspris i en annan inventering."],
+  ["ZERO_CHECK_REQUIRED", "Fler drycker behöver nollinventeras. Kontrollera granskningen igen."],
+  ["FUTURE_EFFECTIVE_TIME", "Inventeringstiden kan vara högst fem minuter fram i tiden."],
+  ["REASON_REQUIRED", "Ange en anledning när inventeringstiden är mer än 7 dagar bakåt i tiden."],
+  ["RECORD_ALREADY_VOID", "Inventeringen är redan makulerad."],
 ]);
 
-async function stockCountRequest<T>(path: string, init?: RequestInit) {
+async function stockCountRequest(path: string, init?: RequestInit) {
   try {
-    return await apiRequest<T>(stockCountPaths.base + path, fallback, init);
+    return await apiRequest<unknown>(stockCountPaths.base + path, fallback, init);
   } catch (error) {
     if (error instanceof TypeError) throw new Error(fallback, { cause: error });
     if (!(error instanceof ApiError)) throw error;
@@ -60,23 +43,25 @@ async function validatedStockCount<T>(path: string, check: (value: unknown) => v
 export const stockCountsQuery = queryOptions({
   ...pageQueryRefresh,
   queryKey: ["stock-counts"],
-  queryFn: ({ signal }) => stockCountRequest<StockCountListItem[]>("", { signal }),
+  queryFn: ({ signal }) => validatedStockCount("", isStockCountList, { signal }),
 });
 
 export function stockCountQuery(id: string) {
   return queryOptions({
     queryKey: [...stockCountsQuery.queryKey, id],
     queryFn: ({ signal }) => validatedStockCount(
-      stockCountPaths.detail.replace(":id", encodeURIComponent(id)), isStockCountDetail, { signal },
+      stockCountPaths.detail.replace(":id", encodeURIComponent(id)), isStockCount, { signal },
     ),
+    staleTime: pageQueryRefresh.staleTime,
   });
 }
 
-export function zeroCheckQuery(countedAt: string) {
+/** Expected stock of every drink at the count's time, or now. Read only by the Count review, after counting. */
+export function expectedStockQuery(at: string | undefined) {
   return queryOptions({
-    queryKey: [...stockCountsQuery.queryKey, "zero-check", countedAt],
-    queryFn: ({ signal }) => stockCountRequest<ZeroCheckDrink[]>(
-      stockCountPaths.zeroCheck + "?" + new URLSearchParams({ countedAt }), { signal },
+    queryKey: [...stockCountsQuery.queryKey, "expected", at ?? "now"],
+    queryFn: ({ signal }) => validatedStockCount(
+      stockCountPaths.expected + (at ? "?" + new URLSearchParams({ at }) : ""), isExpectedStockList, { signal },
     ),
     staleTime: 0,
     retry: false,
@@ -84,63 +69,29 @@ export function zeroCheckQuery(countedAt: string) {
 }
 
 export function saveStockCount(body: SaveStockCountBody) {
-  return submitInventoryOperation(stockCountPaths.base, body, (request) => validatedStockCount("", isSavedStockCount, request));
+  return submitInventoryOperation(stockCountPaths.base, body, (request) => validatedStockCount("", isStockCount, request));
 }
 
-export function correctStockCount({ id, productId, body }: { id: string; productId: string; body: CorrectStockCountBody }) {
-  const path = stockCountPaths.correction.replace(":id", encodeURIComponent(id)).replace(":productId", encodeURIComponent(productId));
-  return stockCountRequest<StockCountCorrectionResult>(path, jsonRequest("POST", body));
-}
 
-const draftPolling = { refetchInterval: 10_000, retry: false } as const;
-
-export const stockCountDraftQuery = queryOptions({
-  ...draftPolling,
-  queryKey: ["stock-count-draft"],
-  queryFn: ({ signal }) => stockCountRequest<StockCountDraft | null>(draftPaths.base, { signal }),
-});
-
-function draftPath(path: string, id: string, productId?: string) {
-  return path.replace(":draftId", encodeURIComponent(id)).replace(":productId", encodeURIComponent(productId ?? ""));
-}
-
-export function openStockCountDraft(editorId: string, signal?: AbortSignal) {
-  return stockCountRequest<StockCountDraft>(draftPaths.base, { ...jsonRequest("POST", { editorId }), signal });
-}
-
-export function stockCountEditorQuery(id: string, editorId: string) {
+export function countableBottlesQuery(at: string | undefined) {
   return queryOptions({
-    ...draftPolling,
-    queryKey: [...stockCountDraftQuery.queryKey, id, editorId],
-    queryFn: ({ signal }) => stockCountRequest<StockCountDraft>(
-      draftPath(draftPaths.join, id), { ...jsonRequest("POST", { editorId }), signal },
+    queryKey: [...stockCountsQuery.queryKey, "bottles", at ?? "now"],
+    queryFn: ({ signal }) => validatedStockCount(
+      stockCountPaths.bottles + (at ? "?" + new URLSearchParams({ at }) : ""), isCountableBottleList, { signal },
     ),
+    staleTime: 0,
   });
 }
 
-export function editStockCountDraft(id: string, editorId: string, productId: string, edit: StockCountDraftEdit) {
-  return stockCountRequest<StockCountDraft>(
-    draftPath(draftPaths.item, id, productId), jsonRequest("POST", { editorId, ...edit }),
-  );
-}
-
-export function reviewStockCountDraft(id: string, editorId: string, partial: boolean) {
-  return stockCountRequest<StockCountDraftReview>(
-    draftPath(draftPaths.review, id), jsonRequest("POST", { editorId, partial }),
-  );
-}
-
-export function finishStockCountDraft(id: string, editorId: string, partial: boolean, review: StockCountDraftReview) {
-  const { revision, purchaseToken } = review;
-  const path = draftPath(draftPaths.finish, id);
-  return submitInventoryOperation(stockCountPaths.base + path, { editorId, partial, revision, purchaseToken },
-    (request) => validatedStockCount(path, isSavedStockCount, request));
-}
-
-export function undoStockCountDraft(id: string) {
-  return stockCountRequest<StockCountDraft>(draftPath(draftPaths.undo, id), { method: "POST" });
-}
-
-export function discardStockCountDraft(id: string) {
-  return stockCountRequest<null>(draftPath(draftPaths.draft, id), { method: "DELETE" });
+export function expectedBottlesQuery(at: string | undefined, view: "count" | "write-off" = "count") {
+  const params = new URLSearchParams(at ? { at } : undefined);
+  if (view === "write-off") params.set("view", view);
+  return queryOptions({
+    queryKey: [...stockCountsQuery.queryKey, "expected-bottles", at ?? "now", view],
+    queryFn: ({ signal }) => validatedStockCount(
+      stockCountPaths.expectedBottles + "?" + params, isExpectedBottleList, { signal },
+    ),
+    staleTime: 0,
+    retry: false,
+  });
 }

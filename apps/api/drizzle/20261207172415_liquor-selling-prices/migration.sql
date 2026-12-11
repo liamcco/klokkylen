@@ -1,3 +1,0 @@
-ALTER TABLE "klokkylen"."selling_prices" DROP CONSTRAINT "selling_prices_product_date";--> statement-breakpoint
-ALTER TABLE "klokkylen"."selling_prices" ADD COLUMN "basis" "klokkylen"."product_kind" DEFAULT 'unit'::"klokkylen"."product_kind" NOT NULL;--> statement-breakpoint
-ALTER TABLE "klokkylen"."selling_prices" ADD CONSTRAINT "selling_prices_product_basis_date" UNIQUE("product_id","basis","effective_date");

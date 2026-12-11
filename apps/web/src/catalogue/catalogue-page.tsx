@@ -76,7 +76,7 @@ export function CataloguePage() {
                 onEdit={() => setEditing(true)}
                 onSave={() => refresh(product.id)}
               />
-              <PriceHistory id={product.id} today={catalogue.data.today} kind={product.kind} onSave={() => refresh(product.id)} />
+              <PriceHistory id={product.id} today={catalogue.data.today} kind={product.kind} pourMl={product.pourMl} onSave={() => refresh(product.id)} />
               <CatalogueChanges id={product.id} />
             </>
           )}
@@ -208,7 +208,10 @@ function ProductSummary({ product, onEdit, onSave }: {
         {product.expectedStock !== null && (
           <div>
             <dt className="text-muted-foreground">Förväntat lager</dt>
-            <dd>{product.expectedStock}</dd>
+            <dd>
+              {product.expectedStock}
+              {product.expectedStock < 0 && <span className="font-medium text-destructive"> · Negativt saldo</span>}
+            </dd>
           </div>
         )}
         {product.tags.length > 0 && (

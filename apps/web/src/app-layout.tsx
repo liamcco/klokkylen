@@ -10,26 +10,26 @@ import { pendingReportsQuery } from "~/reports/api";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
 import { Badge } from "~/shared/ui/badge";
 import { Button } from "~/shared/ui/button";
-import { wishesQuery } from "~/wishes/api";
+import { shoppingListQuery } from "~/shopping-list/api";
 
 const rootRoute = getRouteApi("__root__");
 
 const adminNavLinks = [
   { to: "/", label: "Kyl" },
   { to: "/admin/products", label: "Produktkatalog" },
-  { to: "/admin/stock-records", label: "Inventeringar och inköp" },
-  { to: "/admin/reports", label: "Rapporter" },
-  { to: "/admin/wishlist", label: "Önskemål" },
-  { to: "/admin/liquor", label: "Sprit" },
-  { to: "/admin/inventory", label: "Lager", search: (search: Record<string, unknown>) => readInventorySearch({ view: search.view }) },
-  { to: "/admin/events", label: "Händelselogg", search: { range: "all" } },
+  { to: "/admin/records", label: "Händelser" },
+  { to: "/admin/write-offs", label: "Svinn och representation", search: { kind: "waste" } },
+  { to: "/admin/reports", label: "Rapporterat som slut" },
+  { to: "/admin/shopping-list", label: "Att köpa" },
+  { to: "/admin/stock", label: "Lager", search: (search: Record<string, unknown>) => ({ view: search.view === "liquor" ? "liquor" as const : "drinks" as const }) },
+  { to: "/admin/inventory", label: "Statistik", search: (search: Record<string, unknown>) => readInventorySearch({ view: search.view }) },
 ] as const;
 const navActiveOptions = { exact: true, includeSearch: false };
 
 function AdminMenu({ accountActions }: { accountActions: ReactNode }) {
   const [open, setOpen] = useState(false);
   const reports = useQuery({ ...pendingReportsQuery, enabled: open, refetchInterval: false });
-  const wishes = useQuery({ ...wishesQuery, enabled: open, refetchInterval: false });
+  const shoppingList = useQuery({ ...shoppingListQuery, enabled: open, refetchInterval: false });
 
   function closeOnLinkClick(event: MouseEvent<HTMLAnchorElement>) {
     if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
@@ -54,7 +54,7 @@ function AdminMenu({ accountActions }: { accountActions: ReactNode }) {
           <nav aria-label="Huvudmeny" className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain p-3">
             {adminNavLinks.map(({ label, ...link }) => {
               const count = link.to === "/admin/reports" ? reports.data?.length
-                : link.to === "/admin/wishlist" ? wishes.data?.length : undefined;
+                : link.to === "/admin/shopping-list" ? shoppingList.data && shoppingList.data.belowMinimum.length + shoppingList.data.wishes.length : undefined;
               return (
                 <Link key={link.to} {...link} activeOptions={navActiveOptions}
                   className="nav-link gap-2" onClick={closeOnLinkClick}>

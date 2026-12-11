@@ -15,6 +15,7 @@ export type InventoryFigures = {
 
 export type InventoryValuation = {
   at: string;
+  negativeBalances: { productId: string; name: string; kind: "unit" | "liquor"; quantity: number }[];
   knownPurchaseValueMinor: number;
   drinkPurchaseValueMinor: number;
   liquorPurchaseValueMinor: number;

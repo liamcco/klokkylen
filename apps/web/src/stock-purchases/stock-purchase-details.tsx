@@ -1,23 +1,22 @@
 import { ArrowUpRight } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ProductList } from "@klokkylen/contracts/catalogue";
-import { isOutsideCorrectionWindow } from "@klokkylen/contracts/corrections";
+import { maxReasonLength } from "@klokkylen/contracts/ledger";
 import { recordedReceiptAmount, stockPurchaseUnits, type StockPurchase, type StockPurchaseReceipt } from "@klokkylen/contracts/stock-purchases";
 import { ApiError } from "~/shared/api";
 import { Alert, AlertTitle } from "~/shared/ui/alert";
-import { AppDialog } from "~/shared/ui/dialog";
 import { Button } from "~/shared/ui/button";
-import { Disclosure } from "~/shared/ui/disclosure";
+import { AppDialog } from "~/shared/ui/dialog";
+import {
+  Facts, MovementList, MovementsDisclosure, Row, Rows, SectionHeading, Time, VoidedNotice, type MovementView,
+} from "~/records/detail-ui";
+import { Form } from "~/shared/ui/form";
+import { Textarea } from "~/shared/ui/textarea";
 import { formatPrice } from "~/catalogue/format";
 import { stockPurchaseQuery } from "./api";
-import { StockPurchaseForm } from "./stock-purchase-form";
-
-const dateTime = new Intl.DateTimeFormat("sv-SE", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Oslo" });
-
-function StockPurchaseTime({ value }: { value: string }) {
-  return <time dateTime={value}>{dateTime.format(new Date(value))}</time>;
-}
+import { voidStockPurchaseOptions } from "./mutations";
+import { keepStockPurchaseDraft, localDeviceStorage, stockPurchaseDraftFrom } from "./purchase-draft";
 
 function ProductLink({ href, productName }: { href: string; productName: string }) {
   const url = URL.parse(href);
@@ -34,80 +33,104 @@ function ProductLink({ href, productName }: { href: string; productName: string 
   return null;
 }
 
-function Receipt({ receipt, catalogue }: { receipt: StockPurchaseReceipt; catalogue: ProductList }) {
+function Receipt({ receipt, catalogue, voided }: { receipt: StockPurchaseReceipt; catalogue: ProductList; voided: boolean }) {
   const recorded = recordedReceiptAmount(receipt);
-  const receiptAmount = recorded + (receipt.legacyPantMinor ?? 0) - (receipt.legacyReturnedPantMinor ?? 0);
+  const receiptAmount = recorded + (receipt.pantMinor ?? 0) - receipt.returnedPantMinor;
+  const difference = receipt.receiptTotalMinor === null ? null : receipt.receiptTotalMinor - receiptAmount;
   return (
-    <div className="grid gap-2">
-      <ul className="divide-y border-y">
+    <div className="grid gap-3">
+      <SectionHeading aside={`${receipt.lines.length} ${receipt.lines.length === 1 ? "rad" : "rader"}`}>Kvittorader</SectionHeading>
+      <Rows voided={voided}>
         {receipt.lines.map((line, index) => {
           const units = stockPurchaseUnits(line);
           const product = catalogue.products.find(({ id }) => id === line.productId);
           const productName = product?.name ?? line.productId;
           return (
-            <li key={index} className="grid gap-1 py-2">
-              <div className="flex flex-wrap justify-between gap-x-4"><strong className="wrap-anywhere">{productName}</strong><span>{formatPrice(line.netAmountMinor)}</span></div>
-              <p className="text-muted-foreground">
-                {line.unitsPerPack === null ? `${units} stycken` : `${line.quantity} × ${line.unitsPerPack} per förpackning (${units} enheter)`}
+            <Row key={index}>
+              <strong className="min-w-0 wrap-anywhere">{productName}</strong>
+              <strong className="tabular-nums">{formatPrice(line.netAmountMinor)}</strong>
+              <p className="col-span-2 text-muted-foreground tabular-nums">
+                {line.unitsPerPack === null ? `${units} st` : `${line.quantity} × ${line.unitsPerPack} (${units} enheter)`}
                 {" · "}{formatPrice(line.netAmountMinor / units)} per styck
                 {line.pantMinor !== null && ` · Pant ${formatPrice(line.pantMinor)}`}
               </p>
-              {line.note && <p className="whitespace-pre-wrap wrap-anywhere">{line.note}</p>}
-              {product?.productUrl && <ProductLink href={product.productUrl} productName={productName} />}
-            </li>
+              {line.note && <p className="col-span-2 whitespace-pre-wrap wrap-anywhere">{line.note}</p>}
+              {product?.productUrl && <div className="col-span-2"><ProductLink href={product.productUrl} productName={productName} /></div>}
+            </Row>
           );
         })}
-      </ul>
-      <dl className="grid w-fit grid-cols-[1fr_auto] gap-x-5 gap-y-1 tabular-nums">
-        <dt>Summa kvittorader</dt><dd>{formatPrice(recorded)}</dd>
-        {receipt.legacyPantMinor !== undefined && <>
-          <dt>Separat pant</dt><dd>{formatPrice(receipt.legacyPantMinor)}</dd>
+      </Rows>
+      <dl className="grid grid-cols-[1fr_auto] gap-x-5 gap-y-1.5 rounded-xl border bg-muted/40 px-3 py-3 tabular-nums">
+        <dt className="text-muted-foreground">Summa kvittorader</dt><dd className="text-right">{formatPrice(recorded)}</dd>
+        {receipt.pantMinor !== null && <>
+          <dt className="text-muted-foreground">Separat pant</dt><dd className="text-right">{formatPrice(receipt.pantMinor)}</dd>
         </>}
-        {receipt.legacyReturnedPantMinor !== undefined && <>
-          <dt>Returpant</dt><dd>{formatPrice(receipt.legacyReturnedPantMinor)}</dd>
+        {receipt.returnedPantMinor > 0 && <>
+          <dt className="text-muted-foreground">Returpant</dt><dd className="text-right">−{formatPrice(receipt.returnedPantMinor)}</dd>
         </>}
         {receipt.receiptTotalMinor !== null && <>
-          <dt>Angiven kvittosumma</dt><dd>{formatPrice(receipt.receiptTotalMinor)}</dd>
-          <dt>Skillnad mot kvittot</dt><dd>{formatPrice(receipt.receiptTotalMinor - receiptAmount)}</dd>
+          <dt className="border-t pt-1.5 font-semibold">Angiven kvittosumma</dt>
+          <dd className="border-t pt-1.5 text-right font-semibold">{formatPrice(receipt.receiptTotalMinor)}</dd>
+          <dt className="text-muted-foreground">Skillnad mot kvittot</dt>
+          <dd className={`text-right ${difference ? "font-semibold text-destructive" : ""}`}>{formatPrice(difference ?? 0)}</dd>
         </>}
       </dl>
-      {receipt.receiptNote && <p className="whitespace-pre-wrap wrap-anywhere">{receipt.receiptNote}</p>}
+      {receipt.note && <p className="whitespace-pre-wrap wrap-anywhere">{receipt.note}</p>}
     </div>
   );
 }
 
-function PreviousInventory({ snapshot, catalogue }: {
-  snapshot: StockPurchase["audit"][number]["previousInventory"];
-  catalogue: ProductList;
+function VoidStockPurchase({ stockPurchase, redo, onClose, onVoided }: {
+  stockPurchase: StockPurchase;
+  redo: boolean;
+  onClose: () => void;
+  onVoided: () => void;
 }) {
-  const names = new Map(catalogue.products.map(({ id, name }) => [id, name]));
-  const label = (id: string) => names.get(id) ?? id;
-
-  return <Disclosure label="Tidigare lagerunderlag" summaryClassName="cursor-pointer font-medium">
-    {snapshot.values.length > 0 && <ul className="mt-2 grid gap-2">
-      {snapshot.values.map(({ productId, at, quantity, purchaseValueMinor, sellingValueMinor }) => <li key={`${productId}-${at}`}>
-        <strong>{label(productId)}</strong>{" · "}<StockPurchaseTime value={at} />
-        <p>{quantity} i lager · Inköpsvärde {purchaseValueMinor === null ? "—" : formatPrice(purchaseValueMinor)}
-          {" · "}Försäljningsvärde {sellingValueMinor === null ? "—" : formatPrice(sellingValueMinor)}</p>
-      </li>)}
-    </ul>}
-    {snapshot.counts.length > 0 && <ul className="mt-2 grid gap-2">
-      {snapshot.counts.map(({ productId, countId, countedAt, expectedQuantity, inferredSales, stockAdjustment }) => <li key={`${countId}-${productId}`}>
-        <strong>{label(productId)}</strong>{" · "}Inventerad <StockPurchaseTime value={countedAt} />
-        <p>Förväntat lager {expectedQuantity ?? "—"} · Uppskattad försäljning {inferredSales} · Lagerjustering {stockAdjustment}</p>
-      </li>)}
-    </ul>}
-  </Disclosure>;
+  const queryClient = useQueryClient();
+  const voidPurchase = useMutation(voidStockPurchaseOptions(queryClient));
+  const [reason, setReason] = useState("");
+  const [missing, setMissing] = useState(false);
+  return <AppDialog open centered onClose={onClose} title={redo ? "Makulera och gör om?" : "Makulera inköpet?"}
+    description={redo
+      ? "Inköpet makuleras och ett nytt formulär öppnas med samma uppgifter. Lagret räknas om från inköpets ankomsttid."
+      : "Inköpet ligger kvar, överstruket, men påverkar inte längre lagret. Lagret räknas om från inköpets ankomsttid."}>
+    <Form submit={() => {
+      if (!reason.trim()) return setMissing(true);
+      voidPurchase.mutate({ id: stockPurchase.id, reason }, { onSuccess: onVoided });
+    }}>
+      <fieldset disabled={voidPurchase.isPending} className="grid gap-3">
+        <label className="grid gap-1.5 text-sm font-medium" htmlFor="void-reason">
+          Anledning
+          <Textarea id="void-reason" value={reason} maxLength={maxReasonLength} aria-required aria-invalid={missing || undefined}
+            aria-describedby={missing ? "void-reason-error" : undefined}
+            onChange={(event) => { setReason(event.target.value); setMissing(false); }} />
+        </label>
+        {missing && <p id="void-reason-error" className="text-sm text-destructive">Ange varför inköpet makuleras.</p>}
+        {voidPurchase.error && <Alert variant="destructive"><AlertTitle>{voidPurchase.error.message}</AlertTitle></Alert>}
+        <div className="dialog-actions">
+          <Button type="button" variant="outline" className="h-11" onClick={onClose}>Avbryt</Button>
+          <Button type="submit" variant="destructive" className="h-11">
+            {voidPurchase.isPending ? "Makulerar…" : redo ? "Makulera och gör om" : "Makulera"}
+          </Button>
+        </div>
+      </fieldset>
+    </Form>
+  </AppDialog>;
 }
 
-export function StockPurchaseDetails({ id, catalogue, onSave, inline }: {
+/**
+ * An Inköp with its receipt and movements. A saved Inköp can be voided, optionally opening a form prefilled with it;
+ * a voided one stays visible, struck through, and can be entered again.
+ */
+export function StockPurchaseDetails({ id, catalogue, inline, onRedo }: {
   inline?: boolean;
   id: string;
   catalogue: ProductList;
-  onSave?: (id: string, arrivedAt: string) => void;
+  /** Opens the Inköp form, which picks up the prefilled values kept on the device. Without it the details are read-only. */
+  onRedo?: () => void;
 }) {
-  const [original, setOriginal] = useState<StockPurchase | null>(null);
   const detail = useQuery(stockPurchaseQuery(id));
+  const [voiding, setVoiding] = useState<"void" | "redo" | null>(null);
   if (detail.isPending) return <p role="status" className="text-muted-foreground">Läser in inköp…</p>;
   if (detail.error instanceof ApiError && detail.error.status === 404) return <p role="status">Inköpet finns inte.</p>;
   if (detail.isError) return <Alert variant="destructive">
@@ -116,39 +139,42 @@ export function StockPurchaseDetails({ id, catalogue, onSave, inline }: {
   </Alert>;
 
   const stockPurchase = detail.data;
-  const locked = isOutsideCorrectionWindow(stockPurchase.arrivedAt);
-  const audit = stockPurchase.audit.filter(({ revision, previousInventory }) => revision > 1 || previousInventory.counts.length > 0);
+  const voided = stockPurchase.status === "void";
+  function redo() {
+    keepStockPurchaseDraft(localDeviceStorage(), stockPurchaseDraftFrom(stockPurchase));
+    onRedo?.();
+  }
+  const names = new Map(catalogue.products.map(({ id, name }) => [id, name]));
+  const movements: MovementView[] = stockPurchase.movements.map((movement) => ({
+    ...movement, productName: names.get(movement.productId) ?? movement.productId,
+  }));
   return (
     <div className="grid gap-4 text-sm">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-muted-foreground">Ankom <StockPurchaseTime value={stockPurchase.arrivedAt} /></p>
-        <p className="text-muted-foreground">Sparad <StockPurchaseTime value={stockPurchase.savedAt} />{stockPurchase.savedBy && ` av ${stockPurchase.savedBy}`}</p>
-        {onSave && (locked
-          ? <p className="text-muted-foreground">Inköp som är äldre än 30 dagar kan bara visas.</p>
-          : <Button variant="outline" size="sm" className="min-h-10" aria-haspopup="dialog" onClick={() => setOriginal(stockPurchase)}>Korrigera inköp</Button>)}
-      </div>
-      <Receipt receipt={stockPurchase} catalogue={catalogue} />
-      {audit.length > 0 && <Disclosure inline={inline} label="Ändringshistorik" summaryClassName="cursor-pointer font-medium">
-        <ul className="mt-2 grid gap-4 border-l pl-3">
-          {audit.map(({ revision, recordedAt, recordedBy, reason, previousReceipt, previousInventory }) => <li key={revision} className="grid gap-2">
-            <div>
-              <p>{revision === 1 ? "Inköpet registrerades" : reason}</p>
-              <p className="text-muted-foreground"><StockPurchaseTime value={recordedAt} />{recordedBy && ` av ${recordedBy}`}</p>
-            </div>
-            {previousReceipt && <Disclosure label="Tidigare kvitto" summaryClassName="cursor-pointer font-medium">
-              <p className="my-2">Ankom <StockPurchaseTime value={previousReceipt.arrivedAt} /></p>
-              <Receipt receipt={previousReceipt} catalogue={catalogue} />
-            </Disclosure>}
-            {(previousInventory.values.length > 0 || previousInventory.counts.length > 0) &&
-              <PreviousInventory snapshot={previousInventory} catalogue={catalogue} />}
-          </li>)}
-        </ul>
-      </Disclosure>}
-      <AppDialog open={original !== null} onClose={() => setOriginal(null)}
-        title="Korrigera inköp" wide>
-        {original && onSave && <StockPurchaseForm catalogue={catalogue} original={original}
-          onCancel={() => setOriginal(null)} onSave={(saved, at) => { setOriginal(null); onSave(saved, at); }} />}
-      </AppDialog>
+      {voided && <VoidedNotice at={stockPurchase.voidedAt} by={stockPurchase.voidedBy} reason={stockPurchase.voidReason} />}
+      <Facts items={[
+        { label: "Ankom", value: <Time value={stockPurchase.effectiveAt} /> },
+        { label: "Sparad", value: <><Time value={stockPurchase.recordedAt} />{stockPurchase.savedBy && <span className="block text-xs font-normal text-muted-foreground">av {stockPurchase.savedBy}</span>}</> },
+        stockPurchase.supplier && { label: "Leverantör", value: stockPurchase.supplier.name, wide: true },
+        stockPurchase.backdatingReason && { label: "Anledning till sen registrering", value: stockPurchase.backdatingReason, wide: true },
+      ]} />
+      <Receipt receipt={stockPurchase} catalogue={catalogue} voided={voided} />
+      {movements.length > 0 && <MovementsDisclosure count={movements.length}>
+        <MovementList movements={movements} voided={voided} />
+      </MovementsDisclosure>}
+      {onRedo && <div className="dialog-actions">
+        {voided
+          ? <Button type="button" variant="outline" className="h-11" onClick={redo}>Gör om</Button>
+          : <>
+            <Button type="button" variant="ghost" className="h-11" onClick={() => setVoiding("void")}>Makulera</Button>
+            <Button type="button" variant="outline" className="h-11" onClick={() => setVoiding("redo")}>Makulera och gör om</Button>
+          </>}
+      </div>}
+      {voiding && <VoidStockPurchase stockPurchase={stockPurchase} redo={voiding === "redo"} onClose={() => setVoiding(null)}
+        onVoided={() => {
+          const thenRedo = voiding === "redo";
+          setVoiding(null);
+          if (thenRedo) redo();
+        }} />}
     </div>
   );
 }

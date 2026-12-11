@@ -5,10 +5,10 @@ import { auditActorName } from "../auth/audit-actor-name";
 import { signInRequired, type ViewerEnv } from "../auth/viewer";
 import { emptyReports, products } from "../db/schema";
 import { RequestError, readBody, recordId } from "../http-input";
+import { InventoryOperationConflict, inventoryOperation, withInventoryOperation } from "../inventory/operations";
 import { readObservation } from "../stock-counts/input";
-import { StockCountError } from "../stock-counts/errors";
 import { pendingReport } from "./reports";
-import { resolveEmptyReport, EmptyReportResolutionError } from "./resolve";
+import { resolveEmptyReport } from "./resolve";
 
 export function reportRoutes(db: PostgresJsDatabase | undefined) {
   const routes = new Hono<ViewerEnv>();
@@ -19,9 +19,10 @@ export function reportRoutes(db: PostgresJsDatabase | undefined) {
     await next();
   });
   routes.onError((error, c) => {
+    if (error instanceof InventoryOperationConflict) return c.json({
+      code: error.code, error: "Sparförsöket matchar en tidigare begäran. Ladda om rapporterna och försök igen.",
+    }, 409);
     if (error instanceof RequestError) return c.json({ error: error.message }, error.status);
-    if (error instanceof EmptyReportResolutionError) return c.json({ error: error.message }, error.status);
-    if (error instanceof StockCountError) return c.json({ error: error.message }, 400);
     return c.json({ error: "Det gick inte att hantera rapporten." }, 500);
   });
 
@@ -42,7 +43,9 @@ export function reportRoutes(db: PostgresJsDatabase | undefined) {
     if (decision !== "confirmed" && decision !== "denied") throw new RequestError("Bekräfta att drycken är slut eller ange antal kvar.");
     const quantity = decision === "confirmed" ? 0 : readObservation({ quantity: submittedQuantity }).quantity;
 
-    const count = await resolveEmptyReport(db, { id, decision, quantity, accountId });
+    const input = { id, decision, quantity } as const;
+    const operation = inventoryOperation(c.req.header("Idempotency-Key"), accountId, "empty-report-resolution", input);
+    const count = await withInventoryOperation(db, operation, (tx) => resolveEmptyReport(tx, { ...input, accountId }));
     return c.json(count, 201);
   });
 

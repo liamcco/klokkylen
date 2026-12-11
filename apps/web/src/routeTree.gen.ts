@@ -11,19 +11,19 @@
 import { Route as rootRouteImport } from "./routes/__root";
 import { Route as IndexRouteImport } from "./routes/index";
 import { Route as AdminRouteImport } from "./routes/admin";
-import { Route as AdminEventsRouteImport } from "./routes/admin.events";
 import { Route as AdminHistoryRouteImport } from "./routes/admin.history";
 import { Route as AdminInventoryRouteImport } from "./routes/admin.inventory";
 import { Route as AdminLiquorRouteImport } from "./routes/admin.liquor";
 import { Route as AdminProductsRouteImport } from "./routes/admin.products";
+import { Route as AdminRecordsRouteImport } from "./routes/admin.records";
 import { Route as AdminReportsRouteImport } from "./routes/admin.reports";
 import { Route as AdminShipmentsRouteImport } from "./routes/admin.shipments";
+import { Route as AdminShoppingListRouteImport } from "./routes/admin.shopping-list";
+import { Route as AdminStockRouteImport } from "./routes/admin.stock";
 import { Route as AdminStockCountsRouteImport } from "./routes/admin.stock-counts";
 import { Route as AdminStockPurchasesRouteImport } from "./routes/admin.stock-purchases";
-import { Route as AdminStockRecordsRouteImport } from "./routes/admin.stock-records";
 import { Route as AdminValuationRouteImport } from "./routes/admin.valuation";
-import { Route as AdminWishlistRouteImport } from "./routes/admin.wishlist";
-import { Route as AdminHistoryEventsRouteImport } from "./routes/admin.history_.events";
+import { Route as AdminWriteOffsRouteImport } from "./routes/admin.write-offs";
 
 const IndexRoute = IndexRouteImport.update({
   id: "/",
@@ -34,11 +34,6 @@ const AdminRoute = AdminRouteImport.update({
   id: "/admin",
   path: "/admin",
   getParentRoute: () => rootRouteImport,
-} as any);
-const AdminEventsRoute = AdminEventsRouteImport.update({
-  id: "/events",
-  path: "/events",
-  getParentRoute: () => AdminRoute,
 } as any);
 const AdminHistoryRoute = AdminHistoryRouteImport.update({
   id: "/history",
@@ -60,6 +55,11 @@ const AdminProductsRoute = AdminProductsRouteImport.update({
   path: "/products",
   getParentRoute: () => AdminRoute,
 } as any);
+const AdminRecordsRoute = AdminRecordsRouteImport.update({
+  id: "/records",
+  path: "/records",
+  getParentRoute: () => AdminRoute,
+} as any);
 const AdminReportsRoute = AdminReportsRouteImport.update({
   id: "/reports",
   path: "/reports",
@@ -68,6 +68,16 @@ const AdminReportsRoute = AdminReportsRouteImport.update({
 const AdminShipmentsRoute = AdminShipmentsRouteImport.update({
   id: "/shipments",
   path: "/shipments",
+  getParentRoute: () => AdminRoute,
+} as any);
+const AdminShoppingListRoute = AdminShoppingListRouteImport.update({
+  id: "/shopping-list",
+  path: "/shopping-list",
+  getParentRoute: () => AdminRoute,
+} as any);
+const AdminStockRoute = AdminStockRouteImport.update({
+  id: "/stock",
+  path: "/stock",
   getParentRoute: () => AdminRoute,
 } as any);
 const AdminStockCountsRoute = AdminStockCountsRouteImport.update({
@@ -80,131 +90,121 @@ const AdminStockPurchasesRoute = AdminStockPurchasesRouteImport.update({
   path: "/stock-purchases",
   getParentRoute: () => AdminRoute,
 } as any);
-const AdminStockRecordsRoute = AdminStockRecordsRouteImport.update({
-  id: "/stock-records",
-  path: "/stock-records",
-  getParentRoute: () => AdminRoute,
-} as any);
 const AdminValuationRoute = AdminValuationRouteImport.update({
   id: "/valuation",
   path: "/valuation",
   getParentRoute: () => AdminRoute,
 } as any);
-const AdminWishlistRoute = AdminWishlistRouteImport.update({
-  id: "/wishlist",
-  path: "/wishlist",
-  getParentRoute: () => AdminRoute,
-} as any);
-const AdminHistoryEventsRoute = AdminHistoryEventsRouteImport.update({
-  id: "/history_/events",
-  path: "/history/events",
+const AdminWriteOffsRoute = AdminWriteOffsRouteImport.update({
+  id: "/write-offs",
+  path: "/write-offs",
   getParentRoute: () => AdminRoute,
 } as any);
 
 export interface FileRoutesByFullPath {
   "/": typeof IndexRoute;
   "/admin": typeof AdminRouteWithChildren;
-  "/admin/events": typeof AdminEventsRoute;
   "/admin/history": typeof AdminHistoryRoute;
   "/admin/inventory": typeof AdminInventoryRoute;
   "/admin/liquor": typeof AdminLiquorRoute;
   "/admin/products": typeof AdminProductsRoute;
+  "/admin/records": typeof AdminRecordsRoute;
   "/admin/reports": typeof AdminReportsRoute;
   "/admin/shipments": typeof AdminShipmentsRoute;
+  "/admin/shopping-list": typeof AdminShoppingListRoute;
+  "/admin/stock": typeof AdminStockRoute;
   "/admin/stock-counts": typeof AdminStockCountsRoute;
   "/admin/stock-purchases": typeof AdminStockPurchasesRoute;
-  "/admin/stock-records": typeof AdminStockRecordsRoute;
   "/admin/valuation": typeof AdminValuationRoute;
-  "/admin/wishlist": typeof AdminWishlistRoute;
-  "/admin/history/events": typeof AdminHistoryEventsRoute;
+  "/admin/write-offs": typeof AdminWriteOffsRoute;
 }
 export interface FileRoutesByTo {
   "/": typeof IndexRoute;
   "/admin": typeof AdminRouteWithChildren;
-  "/admin/events": typeof AdminEventsRoute;
   "/admin/history": typeof AdminHistoryRoute;
   "/admin/inventory": typeof AdminInventoryRoute;
   "/admin/liquor": typeof AdminLiquorRoute;
   "/admin/products": typeof AdminProductsRoute;
+  "/admin/records": typeof AdminRecordsRoute;
   "/admin/reports": typeof AdminReportsRoute;
   "/admin/shipments": typeof AdminShipmentsRoute;
+  "/admin/shopping-list": typeof AdminShoppingListRoute;
+  "/admin/stock": typeof AdminStockRoute;
   "/admin/stock-counts": typeof AdminStockCountsRoute;
   "/admin/stock-purchases": typeof AdminStockPurchasesRoute;
-  "/admin/stock-records": typeof AdminStockRecordsRoute;
   "/admin/valuation": typeof AdminValuationRoute;
-  "/admin/wishlist": typeof AdminWishlistRoute;
-  "/admin/history/events": typeof AdminHistoryEventsRoute;
+  "/admin/write-offs": typeof AdminWriteOffsRoute;
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport;
   "/": typeof IndexRoute;
   "/admin": typeof AdminRouteWithChildren;
-  "/admin/events": typeof AdminEventsRoute;
   "/admin/history": typeof AdminHistoryRoute;
   "/admin/inventory": typeof AdminInventoryRoute;
   "/admin/liquor": typeof AdminLiquorRoute;
   "/admin/products": typeof AdminProductsRoute;
+  "/admin/records": typeof AdminRecordsRoute;
   "/admin/reports": typeof AdminReportsRoute;
   "/admin/shipments": typeof AdminShipmentsRoute;
+  "/admin/shopping-list": typeof AdminShoppingListRoute;
+  "/admin/stock": typeof AdminStockRoute;
   "/admin/stock-counts": typeof AdminStockCountsRoute;
   "/admin/stock-purchases": typeof AdminStockPurchasesRoute;
-  "/admin/stock-records": typeof AdminStockRecordsRoute;
   "/admin/valuation": typeof AdminValuationRoute;
-  "/admin/wishlist": typeof AdminWishlistRoute;
-  "/admin/history_/events": typeof AdminHistoryEventsRoute;
+  "/admin/write-offs": typeof AdminWriteOffsRoute;
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath;
   fullPaths:
     | "/"
     | "/admin"
-    | "/admin/events"
     | "/admin/history"
     | "/admin/inventory"
     | "/admin/liquor"
     | "/admin/products"
+    | "/admin/records"
     | "/admin/reports"
     | "/admin/shipments"
+    | "/admin/shopping-list"
+    | "/admin/stock"
     | "/admin/stock-counts"
     | "/admin/stock-purchases"
-    | "/admin/stock-records"
     | "/admin/valuation"
-    | "/admin/wishlist"
-    | "/admin/history/events";
+    | "/admin/write-offs";
   fileRoutesByTo: FileRoutesByTo;
   to:
     | "/"
     | "/admin"
-    | "/admin/events"
     | "/admin/history"
     | "/admin/inventory"
     | "/admin/liquor"
     | "/admin/products"
+    | "/admin/records"
     | "/admin/reports"
     | "/admin/shipments"
+    | "/admin/shopping-list"
+    | "/admin/stock"
     | "/admin/stock-counts"
     | "/admin/stock-purchases"
-    | "/admin/stock-records"
     | "/admin/valuation"
-    | "/admin/wishlist"
-    | "/admin/history/events";
+    | "/admin/write-offs";
   id:
     | "__root__"
     | "/"
     | "/admin"
-    | "/admin/events"
     | "/admin/history"
     | "/admin/inventory"
     | "/admin/liquor"
     | "/admin/products"
+    | "/admin/records"
     | "/admin/reports"
     | "/admin/shipments"
+    | "/admin/shopping-list"
+    | "/admin/stock"
     | "/admin/stock-counts"
     | "/admin/stock-purchases"
-    | "/admin/stock-records"
     | "/admin/valuation"
-    | "/admin/wishlist"
-    | "/admin/history_/events";
+    | "/admin/write-offs";
   fileRoutesById: FileRoutesById;
 }
 export interface RootRouteChildren {
@@ -227,13 +227,6 @@ declare module "@tanstack/react-router" {
       fullPath: "/admin";
       preLoaderRoute: typeof AdminRouteImport;
       parentRoute: typeof rootRouteImport;
-    };
-    "/admin/events": {
-      id: "/admin/events";
-      path: "/events";
-      fullPath: "/admin/events";
-      preLoaderRoute: typeof AdminEventsRouteImport;
-      parentRoute: typeof AdminRoute;
     };
     "/admin/history": {
       id: "/admin/history";
@@ -263,6 +256,13 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof AdminProductsRouteImport;
       parentRoute: typeof AdminRoute;
     };
+    "/admin/records": {
+      id: "/admin/records";
+      path: "/records";
+      fullPath: "/admin/records";
+      preLoaderRoute: typeof AdminRecordsRouteImport;
+      parentRoute: typeof AdminRoute;
+    };
     "/admin/reports": {
       id: "/admin/reports";
       path: "/reports";
@@ -275,6 +275,20 @@ declare module "@tanstack/react-router" {
       path: "/shipments";
       fullPath: "/admin/shipments";
       preLoaderRoute: typeof AdminShipmentsRouteImport;
+      parentRoute: typeof AdminRoute;
+    };
+    "/admin/shopping-list": {
+      id: "/admin/shopping-list";
+      path: "/shopping-list";
+      fullPath: "/admin/shopping-list";
+      preLoaderRoute: typeof AdminShoppingListRouteImport;
+      parentRoute: typeof AdminRoute;
+    };
+    "/admin/stock": {
+      id: "/admin/stock";
+      path: "/stock";
+      fullPath: "/admin/stock";
+      preLoaderRoute: typeof AdminStockRouteImport;
       parentRoute: typeof AdminRoute;
     };
     "/admin/stock-counts": {
@@ -291,13 +305,6 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof AdminStockPurchasesRouteImport;
       parentRoute: typeof AdminRoute;
     };
-    "/admin/stock-records": {
-      id: "/admin/stock-records";
-      path: "/stock-records";
-      fullPath: "/admin/stock-records";
-      preLoaderRoute: typeof AdminStockRecordsRouteImport;
-      parentRoute: typeof AdminRoute;
-    };
     "/admin/valuation": {
       id: "/admin/valuation";
       path: "/valuation";
@@ -305,53 +312,46 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof AdminValuationRouteImport;
       parentRoute: typeof AdminRoute;
     };
-    "/admin/wishlist": {
-      id: "/admin/wishlist";
-      path: "/wishlist";
-      fullPath: "/admin/wishlist";
-      preLoaderRoute: typeof AdminWishlistRouteImport;
-      parentRoute: typeof AdminRoute;
-    };
-    "/admin/history_/events": {
-      id: "/admin/history_/events";
-      path: "/history/events";
-      fullPath: "/admin/history/events";
-      preLoaderRoute: typeof AdminHistoryEventsRouteImport;
+    "/admin/write-offs": {
+      id: "/admin/write-offs";
+      path: "/write-offs";
+      fullPath: "/admin/write-offs";
+      preLoaderRoute: typeof AdminWriteOffsRouteImport;
       parentRoute: typeof AdminRoute;
     };
   }
 }
 
 interface AdminRouteChildren {
-  AdminEventsRoute: typeof AdminEventsRoute;
   AdminHistoryRoute: typeof AdminHistoryRoute;
   AdminInventoryRoute: typeof AdminInventoryRoute;
   AdminLiquorRoute: typeof AdminLiquorRoute;
   AdminProductsRoute: typeof AdminProductsRoute;
+  AdminRecordsRoute: typeof AdminRecordsRoute;
   AdminReportsRoute: typeof AdminReportsRoute;
   AdminShipmentsRoute: typeof AdminShipmentsRoute;
+  AdminShoppingListRoute: typeof AdminShoppingListRoute;
+  AdminStockRoute: typeof AdminStockRoute;
   AdminStockCountsRoute: typeof AdminStockCountsRoute;
   AdminStockPurchasesRoute: typeof AdminStockPurchasesRoute;
-  AdminStockRecordsRoute: typeof AdminStockRecordsRoute;
   AdminValuationRoute: typeof AdminValuationRoute;
-  AdminWishlistRoute: typeof AdminWishlistRoute;
-  AdminHistoryEventsRoute: typeof AdminHistoryEventsRoute;
+  AdminWriteOffsRoute: typeof AdminWriteOffsRoute;
 }
 
 const AdminRouteChildren: AdminRouteChildren = {
-  AdminEventsRoute: AdminEventsRoute,
   AdminHistoryRoute: AdminHistoryRoute,
   AdminInventoryRoute: AdminInventoryRoute,
   AdminLiquorRoute: AdminLiquorRoute,
   AdminProductsRoute: AdminProductsRoute,
+  AdminRecordsRoute: AdminRecordsRoute,
   AdminReportsRoute: AdminReportsRoute,
   AdminShipmentsRoute: AdminShipmentsRoute,
+  AdminShoppingListRoute: AdminShoppingListRoute,
+  AdminStockRoute: AdminStockRoute,
   AdminStockCountsRoute: AdminStockCountsRoute,
   AdminStockPurchasesRoute: AdminStockPurchasesRoute,
-  AdminStockRecordsRoute: AdminStockRecordsRoute,
   AdminValuationRoute: AdminValuationRoute,
-  AdminWishlistRoute: AdminWishlistRoute,
-  AdminHistoryEventsRoute: AdminHistoryEventsRoute,
+  AdminWriteOffsRoute: AdminWriteOffsRoute,
 };
 
 const AdminRouteWithChildren = AdminRoute._addFileChildren(AdminRouteChildren);

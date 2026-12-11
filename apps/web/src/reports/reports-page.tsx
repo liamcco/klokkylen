@@ -17,7 +17,7 @@ export function ReportsPage() {
   const reports = useQuery(pendingReportsQuery);
   return <>
     <header className="mb-5 border-b pb-4">
-      <h1>Rapporter</h1>
+      <h1>Rapporterat som slut</h1>
     </header>
     {reports.isPending && <p role="status" className="text-sm text-muted-foreground">Läser in rapporter…</p>}
     {reports.isError && <Alert variant="destructive">

@@ -1,10 +1,9 @@
 import {
-  canPant, defaultCanPantMinor, recordedReceiptAmount, stockPurchaseUnits, type StockPurchaseLine,
+  canPant, defaultCanPantMinor, recordedReceiptAmount, stockPurchaseUnits, type SaveStockPurchaseBody,
 } from "@klokkylen/contracts/stock-purchases";
 
 export type LineDraft = {
   key: string;
-  original?: StockPurchaseLine & { id: string };
   productId: string;
   quantity: string;
   unitsPerPack: string;
@@ -18,19 +17,9 @@ export function amountText(minor: number | null | undefined) {
   return minor == null ? "" : (minor / 100).toFixed(2).replace(".", ",");
 }
 
-export function draftLine(original?: StockPurchaseLine & { id: string }): LineDraft {
-  const units = original ? stockPurchaseUnits(original) : 1;
-  const price = original && Math.round(original.netAmountMinor / units);
+export function draftLine(): LineDraft {
   return {
-    key: crypto.randomUUID(),
-    original,
-    productId: original?.productId ?? "",
-    quantity: String(original?.quantity ?? 1),
-    unitsPerPack: original?.unitsPerPack?.toString() ?? "",
-    unitPrice: amountText(price),
-    exactNet: original && original.netAmountMinor % units !== 0 ? amountText(original.netAmountMinor) : "",
-    pantPerCan: recordedPantText(original),
-    note: original?.note ?? "",
+    key: crypto.randomUUID(), productId: "", quantity: "1", unitsPerPack: "", unitPrice: "", exactNet: "", pantPerCan: "", note: "",
   };
 }
 
@@ -45,41 +34,24 @@ export function minorAmount(text: string, allowNegative = false) {
   return Number.isSafeInteger(minor) ? minor : NaN;
 }
 
-function recordedPantText(original?: StockPurchaseLine) {
-  if (original?.pantMinor == null) return "";
-  return amountText(original.pantMinor / stockPurchaseUnits(original));
-}
-
+/** The line as the API receives it, and the pant it will record. Header pant replaces the default rate per can. */
 export function receiptLine(draft: LineDraft, isCan: boolean, headerPant: number | null = null) {
   const quantity = Number(draft.quantity);
   const unitsPerPack = draft.unitsPerPack.trim() ? Number(draft.unitsPerPack) : null;
   const units = stockPurchaseUnits({ quantity, unitsPerPack });
   const unitPrice = minorAmount(draft.unitPrice) ?? NaN;
   const exactNet = minorAmount(draft.exactNet);
-  const original = draft.original;
-  const sameProduct = original?.productId === draft.productId;
-  const sameUnits = original && sameProduct && units === stockPurchaseUnits(original);
-  const samePrice = original && sameProduct && unitPrice === Math.round(original.netAmountMinor / stockPurchaseUnits(original));
-
-  const keepRecordedPant = original && sameUnits && (
-    !isCan || minorAmount(draft.pantPerCan) === minorAmount(recordedPantText(original))
-  );
-  const defaultPant = headerPant === null ? defaultCanPantMinor : 0;
   const submitted = {
-    id: original?.id ?? null,
     productId: draft.productId,
     quantity,
     unitsPerPack,
     netAmountMinor: exactNet ?? units * unitPrice,
-    purchasePriceMinor: exactNet !== null || samePrice ? undefined : unitPrice,
-    keepRecordedPant: keepRecordedPant || undefined,
-    pantPerCanMinor: isCan && !keepRecordedPant ? minorAmount(draft.pantPerCan) : null,
+    purchasePriceMinor: exactNet === null ? unitPrice : undefined,
+    pantPerCanMinor: isCan ? minorAmount(draft.pantPerCan) : null,
     note: draft.note || null,
-  };
-
-  const pantMinor = keepRecordedPant
-    ? original.pantMinor
-    : isCan ? canPant(submitted, submitted.pantPerCanMinor ?? defaultPant) : null;
+  } satisfies SaveStockPurchaseBody["lines"][number];
+  const defaultPant = headerPant === null ? defaultCanPantMinor : 0;
+  const pantMinor = isCan ? canPant(submitted, submitted.pantPerCanMinor ?? defaultPant) : null;
   return { submitted, pantMinor };
 }
 

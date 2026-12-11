@@ -1,114 +1,99 @@
-import { and, asc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
-import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import type { StockObservation } from "@klokkylen/contracts/stock-counts";
-import { products, stockCountCorrections, stockCountItems, stockCounts } from "../db/schema";
-import { isOutsideCorrectionWindow } from "@klokkylen/contracts/corrections";
-import { withInventoryTransaction, type InventoryTransaction } from "../inventory/transaction";
+import { and, eq, inArray, notInArray, sql } from "drizzle-orm";
+import type { StockCountInput } from "@klokkylen/contracts/stock-count-wire";
+import { products, stockCountRecords } from "../db/schema";
+import { RequestError } from "../http-input";
+import type { InventoryTransaction } from "../inventory/transaction";
+import { bottlesAt, lastMovementAsOf, post, recordTimes, type LineToPost } from "../ledger";
 import { supersedePendingReports } from "../reports/reports";
-import { draftUndoDeadline } from "./draft-undo";
-import { StockCountError } from "./errors";
-import { countChronology } from "../inventory/stock";
 
-export async function insertStockCount(
-  db: InventoryTransaction,
-  items: (StockObservation & { productId: string })[],
-  accountId: string | null,
-  countedAt?: Date,
-  savedAt?: Date,
+/** A full count left out a drink its Zero check covers. */
+export class ZeroCheckRequired extends Error {
+  readonly code = "ZERO_CHECK_REQUIRED";
+}
+
+/**
+ * Throws unless the full count at the given time counted every drink its Zero check covers: each drink sold by the
+ * can or bottle with expected stock then, inactive ones only while some is expected. Call it after posting the count,
+ * so drinks it left out still show the balance just before it.
+ */
+async function requireZeroCheck(tx: InventoryTransaction, effectiveAt: Date, counted: string[]) {
+  const [missing] = await tx.select({ id: products.id }).from(products)
+    .crossJoinLateral(sql`(${lastMovementAsOf(products.id, sql`${effectiveAt.toISOString()}::timestamptz`)}) expected`)
+    .where(and(
+      eq(products.kind, "unit"), notInArray(products.id, counted), sql`(${products.active} or expected.balance_after > 0)`,
+    ))
+    .limit(1);
+  if (missing) throw new ZeroCheckRequired("Confirm zero or enter a quantity for every drink in the Zero check.");
+}
+
+/**
+ * Saves a stock count: each counted drink moves `counted − balance just before the count` on the stock ledger. A
+ * surplus falls back to the Opening stock cost entered on the line, else the drink's Förvalt inköpspris now. A full
+ * count must cover its Zero check. Pending Empty reports of the counted drinks are superseded, unless the count
+ * resolves one. Returns the record ID.
+ */
+export async function saveStockCount(
+  tx: InventoryTransaction, input: StockCountInput, accountId: string | null, { resolvesReport = false } = {},
 ) {
-  if (!items.length) throw new StockCountError("INVALID_INPUT", "Enter a quantity for at least one drink.");
-  const availableProducts = await db.select({ id: products.id }).from(products)
-    .where(and(eq(products.kind, "unit"), inArray(products.id, items.map(({ productId }) => productId))))
-    .orderBy(asc(products.id)).for("share");
-  if (availableProducts.length !== items.length) {
-    throw new StockCountError("INVALID_INPUT", "Stock counts only accept registered drinks sold by the can or bottle.");
+  const times = await recordTimes(tx, input);
+  const productIds = input.items.map(({ productId }) => productId);
+  const registered = await tx.select({ id: products.id, kind: products.kind, purchasePriceMinor: products.defaultPurchasePriceMinor })
+    .from(products).where(inArray(products.id, productIds));
+  if (registered.length !== productIds.length || registered.some(({ kind }) => kind !== "unit")) {
+    throw new RequestError("Stock counts only accept registered drinks sold by the can or bottle.");
   }
-  // The transaction can already be old by the time it acquires the inventory lock.
-  const recordedAt = sql`statement_timestamp()`;
-  const [count] = await db.insert(stockCounts).values({
-    countedAt: countedAt ?? recordedAt, savedAt: savedAt ?? recordedAt, accountId,
-  }).returning();
-  if (!count) throw new Error("Stock count insert returned no record.");
-  await db.insert(stockCountItems).values(items.map((item) => ({ ...item, countId: count.id })));
-  return count;
-}
+  const purchasePrices = new Map(registered.map(({ id, purchasePriceMinor }) => [id, purchasePriceMinor]));
 
-export function saveStockCount(
-  db: PostgresJsDatabase,
-  items: (StockObservation & { productId: string })[],
-  accountId: string | null,
-  countedAt?: Date,
-) {
-  return withInventoryTransaction(db, (tx) => recordStockCount(tx, items, accountId, countedAt));
-}
+  const bottleLines: LineToPost[] = [];
+  const observed = input.bottles ?? [];
+  let uncountedBottles = false;
+  if (observed.length || !input.partial) {
+    const present = new Map((await bottlesAt(tx, times.effectiveAt)).map((bottle) => [bottle.bottleId, bottle]));
+    for (const { bottleId, remainingMl } of observed) {
+      const bottle = present.get(bottleId);
+      if (!bottle || remainingMl > bottle.volumeMl) throw new RequestError("Choose a present bottle and a fill within its volume.");
+      bottleLines.push({ productId: bottle.productId, bottleId, quantity: remainingMl, note: null, unitCostMinor: null });
+      present.delete(bottleId);
+    }
+    uncountedBottles = present.size > 0;
+  }
 
-export async function recordStockCount(
-  tx: InventoryTransaction, items: (StockObservation & { productId: string })[], accountId: string | null, countedAt?: Date,
-) {
-  const count = await insertStockCount(tx, items, accountId, countedAt);
-  await supersedePendingReports(tx, items.map(({ productId }) => productId), { countId: count.id });
-  return count;
-}
+  if (input.foundBottles?.length) {
+    const found = await tx.select({
+      id: products.id, volumeMl: products.volumeMl, costMinor: products.defaultPurchasePriceMinor,
+    }).from(products).where(and(eq(products.kind, "liquor"), inArray(products.id, input.foundBottles.map(({ productId }) => productId))));
+    const byId = new Map(found.map((product) => [product.id, product]));
+    for (const { productId, remainingMl } of input.foundBottles) {
+      const product = byId.get(productId);
+      if (!product?.volumeMl || remainingMl > product.volumeMl) {
+        throw new RequestError("Choose a liquor product with a bottle volume and enter a fill within that volume.");
+      }
+      bottleLines.push({
+        productId, note: null, bottles: { count: 1, volumeMl: product.volumeMl, costMinor: product.costMinor ?? 0, countedMl: remainingMl },
+      });
+    }
+  }
 
-export async function correctStockCount(db: PostgresJsDatabase, {
-  countId, productId, accountId, revision, reason, openingUnitCostMinor: submittedCost, ...observation
-}: {
-  countId: string;
-  productId: string;
-  accountId: string | null;
-  revision: number;
-  reason: string | null;
-  openingUnitCostMinor?: number | null;
-  quantity: number;
-  note?: string | null;
-}) {
-  await withInventoryTransaction(db, async (tx) => {
-    if (submittedCost !== undefined) {
-      await tx.select({ id: products.id }).from(products).where(eq(products.id, productId)).for("update");
+  const posted = await post(tx, {
+    kind: "stock-count",
+    effectiveAt: input.effectiveAt,
+    backdatingReason: input.backdatingReason,
+    note: input.note,
+    accountId,
+    lines: [
+      ...input.items.map(({ productId, quantity, note, openingUnitCostMinor }) => ({
+        productId, quantity, note, unitCostMinor: openingUnitCostMinor ?? purchasePrices.get(productId) ?? null,
+      })),
+      ...bottleLines,
+    ],
+  }, times);
+  if (!input.partial) {
+    await requireZeroCheck(tx, posted.effectiveAt, productIds);
+    if (uncountedBottles) {
+      throw new ZeroCheckRequired("Confirm zero or enter a fill for every bottle in the Zero check.");
     }
-    const target = and(eq(stockCountItems.countId, countId), eq(stockCountItems.productId, productId));
-    const [previous] = await tx.select().from(stockCountItems).where(target).for("update");
-    if (!previous) throw new StockCountError("NOT_FOUND", "Counted drink not found.");
-    const [count] = await tx.select({ countedAt: stockCounts.countedAt }).from(stockCounts).where(and(eq(stockCounts.id, countId), isNull(stockCounts.withdrawnAt)));
-    if (!count) throw new StockCountError("NOT_FOUND", "Stock count not found.");
-    if (await draftUndoDeadline(tx, countId)) {
-      throw new StockCountError("DRAFT_UNDO_AVAILABLE", "Undo the finish to edit this count.");
-    }
-    if (isOutsideCorrectionWindow(count.countedAt)) {
-      throw new StockCountError("CORRECTION_WINDOW_CLOSED", "Stock counts older than 30 days are read-only.");
-    }
-    if (previous.revision !== revision) {
-      throw new StockCountError("STALE_REVISION", "This count changed. Reload it and try again.");
-    }
-    const openingUnitCostMinor = submittedCost === undefined ? previous.openingUnitCostMinor : submittedCost;
-    if (openingUnitCostMinor !== null && previous.openingUnitCostMinor === null) {
-      const [first] = await tx.select({ id: stockCounts.id }).from(stockCounts)
-        .innerJoin(stockCountItems, eq(stockCountItems.countId, stockCounts.id))
-        .where(and(eq(stockCountItems.productId, productId), isNull(stockCounts.withdrawnAt)))
-        .orderBy(...countChronology(stockCounts).map(asc)).limit(1);
-      if (first?.id !== countId) throw new StockCountError("INVALID_INPUT", "Record an opening unit cost on the first stock count for this drink.");
-      const [existingCost] = await tx.select({ id: stockCountItems.countId }).from(stockCountItems)
-        .where(and(eq(stockCountItems.productId, productId), isNotNull(stockCountItems.openingUnitCostMinor)));
-      if (existingCost) throw new StockCountError("OPENING_COST_CONFLICT", "This drink already has an opening unit cost on another stock count.");
-    }
-    const note = observation.note === undefined ? previous.note : observation.note;
-    if (observation.quantity === previous.quantity && note === previous.note &&
-        openingUnitCostMinor === previous.openingUnitCostMinor) {
-      throw new StockCountError("INVALID_INPUT", "Change the quantity, note, or opening unit cost.");
-    }
-    await tx.insert(stockCountCorrections).values({
-      countId,
-      productId,
-      revision: previous.revision,
-      previousQuantity: previous.quantity,
-      previousOpeningUnitCostMinor: previous.openingUnitCostMinor,
-      previousNote: previous.note,
-      reason,
-      accountId,
-    });
-    await tx.update(stockCountItems).set({
-      quantity: observation.quantity, note, openingUnitCostMinor, revision: previous.revision + 1,
-    }).where(target);
-  });
-  return { id: countId };
+  }
+  await tx.insert(stockCountRecords).values({ recordId: posted.id, partial: input.partial });
+  if (!resolvesReport) await supersedePendingReports(tx, productIds, { countId: posted.id });
+  return posted.id;
 }

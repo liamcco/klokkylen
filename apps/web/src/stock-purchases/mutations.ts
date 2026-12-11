@@ -1,39 +1,42 @@
 import { mutationOptions, type QueryClient } from "@tanstack/react-query";
+import type { SaveStockPurchaseBody } from "@klokkylen/contracts/stock-purchases";
 import { catalogueChangesQuery } from "~/catalogue/api";
-import { liquorProductsQuery } from "~/liquor/api";
 import { refreshInventory } from "~/inventory/cache";
-import { jsonRequest } from "~/shared/api";
-import { submitInventoryOperation } from "~/shared/inventory-operation";
-import type { receiptLine } from "./receipt-draft";
-import { stockPurchaseQuery, stockPurchaseRequest, stockPurchasesQuery } from "./api";
+import { voidRecord } from "~/records/api";
+import { suppliersQuery } from "~/suppliers/api";
+import { saveStockPurchase, stockPurchaseQuery, stockPurchasesQuery } from "./api";
 
-type StockPurchaseBody = {
-  arrivedAt: string;
-  lines: ReturnType<typeof receiptLine>["submitted"][];
-  receiptTotalMinor: number | null;
-  pantMinor?: number | null;
-  returnedPantMinor?: number;
-  receiptNote: string;
-  revision?: number;
-  reason: string;
-};
+/** A backdated save or a void re-posts later movements, so every Inköp list and detail may have changed. */
+function refreshStockPurchases(queryClient: QueryClient, except?: string) {
+  return queryClient.invalidateQueries({
+    queryKey: stockPurchasesQuery.queryKey,
+    predicate: ({ queryKey }) => except === undefined || queryKey[1] !== except,
+  });
+}
 
-export function saveStockPurchaseOptions(queryClient: QueryClient, id?: string) {
+export function saveStockPurchaseOptions(queryClient: QueryClient) {
   return mutationOptions({
-    mutationFn: (body: StockPurchaseBody) => id
-      ? stockPurchaseRequest<{ id: string }>(`/${id}/corrections`, jsonRequest("POST", body))
-      : submitInventoryOperation("/stock-purchases", body, (request) => stockPurchaseRequest<{ id: string }>("", request)),
-    onSuccess: async ({ id }, { lines }) => {
+    mutationFn: (body: SaveStockPurchaseBody) => saveStockPurchase(body),
+    onSuccess: async (saved, { lines }) => {
+      queryClient.setQueryData(stockPurchaseQuery(saved.id).queryKey, saved);
       const updatedPrices = new Set(lines.filter(({ purchasePriceMinor }) => purchasePriceMinor !== undefined)
         .map(({ productId }) => productId));
       await Promise.all([
         refreshInventory(queryClient),
-        queryClient.invalidateQueries({ queryKey: liquorProductsQuery.queryKey }),
-        queryClient.invalidateQueries({ queryKey: stockPurchasesQuery.queryKey, exact: true }),
-        queryClient.invalidateQueries({ queryKey: stockPurchaseQuery(id).queryKey, exact: true }),
+        queryClient.invalidateQueries({ queryKey: suppliersQuery.queryKey, exact: true }),
+        refreshStockPurchases(queryClient, saved.id),
         ...[...updatedPrices].map((productId) =>
           queryClient.invalidateQueries({ queryKey: catalogueChangesQuery(productId).queryKey, exact: true })),
       ]);
+    },
+  });
+}
+
+export function voidStockPurchaseOptions(queryClient: QueryClient) {
+  return mutationOptions({
+    mutationFn: ({ id, reason }: { id: string; reason: string }) => voidRecord(id, { reason }),
+    onSuccess: async () => {
+      await Promise.all([refreshInventory(queryClient), refreshStockPurchases(queryClient)]);
     },
   });
 }

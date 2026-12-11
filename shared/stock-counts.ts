@@ -1,50 +1,115 @@
+import type { LedgerErrorCode, RecordAudit, RecordStatus, StockMovement } from "./ledger";
+
 export const maxStockQuantity = 2147483647;
 
-export type StockCountSummary = {
-  id: string;
-  countedAt: string;
-  savedAt: string;
-};
+export const stockCountPaths = {
+  base: "/stock-counts",
+  /** Expected stock of every drink at a time, read by the Count review. `?at=` defaults to now. */
+  expected: "/expected",
+  bottles: "/bottles",
+  expectedBottles: "/expected-bottles",
+  detail: "/:id",
+} as const;
 
-export type ZeroCheckDrink = {
+/**
+ * A drink's expected stock at a count's effective time: the balance the saved records give just before the count,
+ * or null while the drink has no history then. A count of a drink without history records its Opening stock.
+ */
+export type ExpectedStock = {
   id: string;
   name: string;
   active: boolean;
   expectedStock: number | null;
 };
 
-export type StockObservation = {
-  quantity: number;
-  note: string | null;
+/** Uncounted drinks a full count's Zero check must resolve: any with known stock, inactive ones only while some is expected. */
+export function needsZeroCheck({ active, expectedStock }: Pick<ExpectedStock, "active" | "expectedStock">) {
+  return expectedStock !== null && (active || expectedStock > 0);
+}
+
+export type SaveStockCountBody = {
+  /** When the drinks were counted. Omit it to count at the time the count is saved. */
+  effectiveAt?: string;
+  /** A Partial stock count (Delinventering) saves only the drinks counted, without a Zero check. */
+  partial: boolean;
+  items: {
+    productId: string;
+    quantity: number;
+    note?: string | null;
+    /** Cost per unit of a drink's Opening stock. Omit it to use the drink's Förvalt inköpspris. */
+    openingUnitCostMinor?: number | null;
+  }[];
+  bottles?: BottleObservation[];
+  foundBottles?: FoundBottleObservation[];
+  note?: string | null;
+  /** Required when the effective time is more than 7 days ago. */
+  backdatingReason?: string | null;
 };
 
-export type StockCountCorrection = {
-  revision: number;
-  previousQuantity: number;
-  previousOpeningUnitCostMinor: number | null;
-  previousNote: string | null;
-  reason: string | null;
-  correctedBy: string | null;
-  correctedAt: string;
-};
-
-export type StockCountItem = StockObservation & {
+export type CountableBottle = {
+  bottleId: string;
   productId: string;
   productName: string;
-  openingUnitCostMinor: number | null;
-  openingCostCountId: string | null;
-  revision: number;
-  previousCountedAt: string | null;
-  expectedQuantity: number | null;
-  inferredSales: number;
-  stockAdjustment: number;
-  corrections: StockCountCorrection[];
+  volumeMl: number;
+  arrivedAt: string;
 };
 
-export type StockCount = StockCountSummary & {
-  savedBy: string | null;
-  report: Pick<PendingEmptyReport, "id" | "productId" | "reportedAt" | "reportedBy"> & { decision: "confirmed" | "denied"; resolvedQuantity: number } | null;
+export type ExpectedBottle = CountableBottle & { remainingMl: number };
+
+export type BottleObservation = { bottleId: string; remainingMl: number };
+
+export type FoundBottleObservation = { productId: string; remainingMl: number };
+
+export type StockCountBottle = BottleObservation & {
+  productId: string;
+  productName: string;
+  volumeMl: number;
+  found: boolean;
+  expectedMl: number | null;
+  differenceMl: number | null;
+};
+
+export type StockCountSummary = {
+  id: string;
+  status: RecordStatus;
+  effectiveAt: string;
+  recordedAt: string;
+  partial: boolean;
+  /** The count resolves a member's Empty report. */
+  fromReport: boolean;
+};
+
+export type StockCountItem = {
+  productId: string;
+  productName: string;
+  /** The counted quantity. */
+  quantity: number;
+  note: string | null;
+  /** Expected stock just before the count, and the count difference. Null once the count is void. */
+  expectedQuantity: number | null;
+  difference: number | null;
+  /** The count started tracking the drink: its quantity is the Opening stock. */
+  openingStock: boolean;
+  /** Cost per unit of the count's movement: a surplus's value, otherwise the average cost. Null once void. */
+  unitCostMinor: number | null;
+  /** A surplus valued at 0 because the drink had no average cost and no Förvalt inköpspris. */
+  unknownCost: boolean;
+  /** Stored surplus cost available when re-entering a voided count. */
+  fallbackCostMinor?: number | null;
+};
+
+export type StockCountReport = Pick<PendingEmptyReport, "id" | "productId" | "reportedAt" | "reportedBy"> & {
+  decision: "confirmed" | "denied";
+  resolvedQuantity: number;
+};
+
+export type StockCount = StockCountSummary & RecordAudit & {
+  accountId: string | null;
+  note: string | null;
+  report: StockCountReport | null;
   items: StockCountItem[];
+  bottles: StockCountBottle[];
+  movements: StockMovement[];
 };
 
 export type PendingEmptyReport = {
@@ -55,92 +120,14 @@ export type PendingEmptyReport = {
   reportedBy: string | null;
 };
 
-// Uncounted drinks the zero check must confirm: any with known stock, inactive ones only while some is expected.
-export function needsZeroCheck({ active, expectedStock }: { active: boolean; expectedStock: number | null }) {
-  return expectedStock !== null && (active || expectedStock > 0);
-}
-
-export const stockCountPaths = {
-  base: "/stock-counts",
-  zeroCheck: "/zero-check",
-  detail: "/:id",
-  correction: "/:id/items/:productId/corrections",
-} as const;
-
-export type SaveStockCountBody = {
-  countedAt?: string;
-  items: { productId: string; quantity: number; note?: string | null }[];
-};
-
-export type CorrectStockCountBody = {
-  revision: number;
-  quantity: number;
-  note?: string | null;
-  openingUnitCostMinor?: number | null;
-  reason?: string | null;
-};
-
-export type SavedStockCount = StockCountSummary & { accountId: string | null };
-export type StockCountListItem = SavedStockCount & { fromReport: boolean };
-export type StockCountDetail = StockCount & { accountId: string | null };
-export type StockCountCorrectionResult = { id: string };
-
 export type StockCountErrorCode =
   | "OPERATION_KEY_CONFLICT"
   | "INVALID_INPUT"
   | "NOT_FOUND"
-  | "STALE_REVISION"
-  | "DRAFT_CHANGED"
-  | "DRAFT_CLOSED"
-  | "DRAFT_EXPIRED"
-  | "DRAFT_REVIEW_REQUIRED"
-  | "DRAFT_UNDO_UNAVAILABLE"
-  | "DRAFT_UNDO_AVAILABLE"
-  | "CORRECTION_WINDOW_CLOSED"
-  | "OPENING_COST_CONFLICT"
+  /** A full count left out a drink the Zero check covers. */
+  | "ZERO_CHECK_REQUIRED"
+  | LedgerErrorCode
   | "STOCK_COUNTS_UNAVAILABLE"
   | "STOCK_COUNT_REQUEST_FAILED";
 
 export type StockCountErrorBody = { code: StockCountErrorCode; error: string };
-
-export type StockCountDraftItem = {
-  productId: string;
-  quantity: number | null;
-  note: string | null;
-  revision: number;
-  changedBy: string | null;
-  changedAt: string;
-  countedAt: string | null;
-  countedBy: string | null;
-};
-
-export type StockCountDraft = {
-  id: string;
-  openedAt: string;
-} & (
-  | { state: "active"; revision: number; items: StockCountDraftItem[] }
-  | { state: "expired"; activeEditors: number }
-  | { state: "finished"; countId: string; undoUntil: string | null }
-);
-
-export const stockCountDraftPaths = {
-  base: "/draft",
-  draft: "/draft/:draftId",
-  join: "/draft/:draftId/join",
-  item: "/draft/:draftId/items/:productId",
-  review: "/draft/:draftId/review",
-  finish: "/draft/:draftId/finish",
-  undo: "/draft/:draftId/undo",
-} as const;
-
-export type StockCountDraftEdit =
-  | { action: "add" }
-  | { action: "update"; revision: number | null; quantity: number | null; note: string | null }
-  | { action: "remove"; revision: number };
-
-export type StockCountDraftReview = {
-  revision: number;
-  zeroCheck: ZeroCheckDrink[];
-  purchaseProducts: string[];
-  purchaseToken: string;
-};

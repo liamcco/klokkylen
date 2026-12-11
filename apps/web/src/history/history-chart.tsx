@@ -62,7 +62,7 @@ export function HistoryChart({ kind, view, history, selected, onSelect }: {
   const heading = useId();
   const { title, unit, series, format, formatChange } = charts[kind];
   const displayedUnit = view === "liquor" && kind === "stock"
-    ? "4 cl à 40%"
+    ? "Standardglas"
     : unit;
   const items = view === "drinks" ? "drycker" : "flaskor";
   const definition = useMemo(() => {
@@ -156,7 +156,7 @@ export function HistoryChart({ kind, view, history, selected, onSelect }: {
 
   const displayed = (selected ?? history.points.at(-1))?.inventory[view];
   const start = history.points[0]?.inventory[view];
-  const summary = selected ? "Värden vid vald händelse" : "Förändring under perioden";
+  const summary = selected ? "Värden vid vald tidpunkt" : "Förändring under perioden";
 
   function summaryValue(key: keyof InventoryFigures) {
     const value = displayed?.[key];
